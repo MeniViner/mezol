@@ -1,0 +1,152 @@
+"""Local MeZol adapter for the pinned Workstream F and D packages."""
+import argparse
+import json
+from pathlib import Path
+import sys
+from time import perf_counter
+
+from incremental.promotions import quote
+from object_storage.__main__ import repository
+from serving.model import store_path
+from serving.query import DirectoryReader, Engine, ReleaseReader
+
+
+class MeteredReader:
+    def __init__(self, reader):
+        self.reader = reader
+        self.release_id = reader.release_id
+        self.bytes = 0
+        self.objects = 0
+
+    def read(self, path):
+        body = self.reader.read(path)
+        if body is not None:
+            self.bytes += len(body)
+            self.objects += 1
+        return body
+
+
+def directory(engine):
+    result = {}
+    unresolved = 0
+    for region in sorted(engine.manifest["regions"]):
+        region_data = engine._read(store_path(region), required=True)
+        unresolved += len(region_data["unresolved_stores"])
+        for ident, store in region_data["stores"].items():
+            result[ident] = {**store, "region": region}
+    return engine._response(stores=result, unresolved_count=unresolved,
+                            thresholds=engine.manifest["thresholds"])
+
+
+def candidate(offer, cell, product, line, at):
+    terms = offer["terms"]
+    cents = offer["offer_total_cents"]
+    status = offer["eligibility"]
+    # Ask C for a hypothetical quote with exactly this offer's club. No shopper
+    # eligibility leaves the browser. A basket minimum is deliberately unquoted.
+    rule = terms.get("rule")
+    if status == "membership_required" and rule and not rule["minimum_basket_cents"]:
+        scope = ()
+        proposed = quote(
+            {"value": terms, "scope": scope},
+            {"scope": scope, "value": {
+                "price_cents": cell["price_cents"], "allows_discount": cell["allows_discount"],
+                "product": {"retailer_item_code": cell["retailer_item_code"],
+                            "item_type": cell["item_type"], "weighted": product["weighted"]},
+            }},
+            at=at, quantity=int(line["quantity"]), club_ids=(terms["club_id"],),
+        )
+        cents = proposed.offer_total_cents
+        status = "club_quote" if proposed.status == "eligible" else proposed.status
+    if rule and rule["minimum_basket_cents"] and status in ("membership_required", "basket_requirement"):
+        status = "basket_requirement"
+    return {"club_id": terms["club_id"], "eligibility": status, "offer_total_cents": cents,
+            "starts_at": terms["starts_at"], "ends_at": terms["ends_at"],
+            "description": terms.get("description"), "source_timestamp": offer["source_timestamp"],
+            "minimum_basket_cents": rule["minimum_basket_cents"] if rule else None}
+
+
+def shopper_basket(response):
+    # Keep the v1 price fields the UI uses, avoiding repeat copies of raw XML
+    # trees and metadata that are already available via the directory.
+    rows = []
+    fields = ("price_status", "missing_reason", "price_cents", "line_total_cents",
+              "freshness", "comparable_unit_price", "promotion_status", "promotion_freshness", "quantity_status",
+              "source_timestamp", "observed_at", "provenance")
+    for line in response["lines"]:
+        stores = {}
+        for key, cell in line["stores"].items():
+            stores[key] = {name: cell[name] for name in fields if name in cell}
+            stores[key]["promotions"] = [
+                candidate(promo, cell, line["product"], line, response["at"])
+                for promo in cell["promotions"]
+            ]
+        rows.append({key: line[key] for key in ("product_id", "quantity", "unit")} | {"stores": stores})
+    return {key: response[key] for key in ("schema_version", "release_id", "generated_at", "at", "currency")} | {"lines": rows}
+
+
+def shopper_history(response):
+    events = []
+    for event in response["events"]:
+        before, after = event["before"], event["after"]
+        events.append({
+            "store_id": event["store_id"], "observed_at": event["observed_at"],
+            "effective_at": event.get("effective_at"),
+            "before_cents": before["price_cents"] if before else None,
+            "after_cents": after["price_cents"] if after else None,
+            "same_basis": bool(before and after and before["product"] == after["product"]),
+        })
+    return {key: response[key] for key in ("schema_version", "release_id", "generated_at",
+                                          "history_input_loaded", "has_more")} | {"events": events}
+
+
+def run(engine, request, at=None):
+    fields = {
+        "directory": set(),
+        "search": {"text", "limit"},
+        "barcode": {"code", "limit"},
+        "basket": {"lines", "regions", "store_ids"},
+        "history": {"ident", "regions", "store_ids", "limit"},
+    }
+    operation = request.get("operation")
+    if not isinstance(operation, str) or operation not in fields or request.keys() - (fields[operation] | {"operation"}):
+        raise ValueError("Unsupported request")
+    if operation == "directory":
+        return directory(engine)
+    if operation == "basket":
+        if at:
+            request = {**request, "at": at}
+        return shopper_basket(engine.execute(request))
+    if operation == "history":
+        return shopper_history(engine.execute(request))
+    return engine.execute(request)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--directory", type=Path)
+    source.add_argument("--storage-config", type=Path)
+    parser.add_argument("--at")
+    args = parser.parse_args()
+    reader = MeteredReader(ReleaseReader(repository(args.storage_config, allow_s3=False))
+                           if args.storage_config else DirectoryReader(args.directory))
+    engine = Engine(reader)
+    for row in sys.stdin:
+        began = perf_counter()
+        start = reader.bytes, reader.objects
+        try:
+            response = {"status": 200, "data": run(engine, json.loads(row), args.at)}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            response = {"status": 400}
+        except Exception:
+            response = {"status": 503}
+        response["metrics"] = {
+            "ms": round((perf_counter() - began) * 1000, 2),
+            "bytes": reader.bytes - start[0], "objects": reader.objects - start[1],
+        }
+        print(json.dumps(response, ensure_ascii=False, separators=(",", ":")), flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -177,9 +177,9 @@ export const Model = (() => {
       return {
         ...r,
         qty,
-        sum: Number.isInteger(r.each)
-          ? linePrice(r.each, qty, r.basis)
-          : r.sum ?? null,
+        sum: r.promotion && qty === r.qty
+          ? r.sum
+          : Number.isInteger(r.each) ? linePrice(r.each, qty, r.basis) : r.sum ?? null,
       };
     }).filter((r) => r.qty > 0);
   }

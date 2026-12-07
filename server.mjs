@@ -12,6 +12,7 @@ import { createStore } from './lib/store.mjs';
 import { createPool, mask } from './lib/keys.mjs';
 import { userId, validName, hashPassword, checkPassword, sign, verify, safeEqual } from './lib/auth.mjs';
 import { runtimeTelemetry } from './admin/servers.mjs';
+import { servingRoute } from './lib/serving.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -272,6 +273,7 @@ const authed = {
 };
 const MIME = { '.json': 'application/json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
 const PUBLIC = path.join(__dir, 'dist');
+const serving = servingRoute(env);
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -283,6 +285,7 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify(allowed ? telemetry.snapshot() : {error:'forbidden'}));
   }
   try {
+    if (serving && route === 'POST /api/serving/v1') return await serving(req, res);
     let handler = open[route], me = null;
     if (!handler && authed[route]) {
       me = await currentUser(req);
@@ -298,7 +301,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname.startsWith('/api/')) throw fail(404, 'not found');
     if (u.pathname === '/sally.html') { res.writeHead(302, {location:'/'}); return res.end(); }
     if (u.pathname === '/admin') { res.writeHead(302, {location:'/admin/'}); return res.end(); }
-    const rel = u.pathname === '/' ? 'index.html' : u.pathname === '/admin/' ? 'admin/index.html' : decodeURIComponent(u.pathname.slice(1));
+    const rel = ['/', '/live', '/live/'].includes(u.pathname) ? 'index.html' : u.pathname === '/admin/' ? 'admin/index.html' : decodeURIComponent(u.pathname.slice(1));
     const file = path.resolve(PUBLIC, rel);
     if (file !== PUBLIC && !file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
     const buf = await readFile(file);

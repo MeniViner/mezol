@@ -17,6 +17,8 @@ for (
     "state.js",
     "prices.js",
     "national.js",
+    "serving.js",
+    "serving-plan.js",
     "cloud.js",
     "quota.js",
     "style.css",
