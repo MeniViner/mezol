@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function hasBody(keys) {
+      let d = request.resource.data;
+      return d.keys().hasAll(keys) && d.keys().hasOnly(keys) && d.schema == 1
+        && d.body is string && d.body.size() > 0 && d.body.size() <= 900000;
+    }
+    match /households/{uid} {
+      allow get: if isOwner(uid);
+      allow create: if isOwner(uid) && hasBody(['schema','revision','body'])
+        && request.resource.data.revision is int && request.resource.data.revision == 1;
+      allow update: if isOwner(uid) && hasBody(['schema','revision','body'])
+        && request.resource.data.revision is int && request.resource.data.revision == resource.data.revision + 1;
+      match /trips/{tripId} {
+        allow get, list: if isOwner(uid);
+        allow create, update: if isOwner(uid) && hasBody(['schema','body'])
+          && tripId.matches('^trip-[a-zA-Z0-9-]{1,70}$');
+      }
+    }
+    match /aiBudget/household {
+      function validBudget() {
+        let d = request.resource.data;
+        let keys = ['minuteStart','minuteCount','dayStart','dayCount'];
+        return d.keys().hasOnly(keys) && d.keys().hasAll(keys)
+          && d.minuteStart is timestamp && d.dayStart is timestamp
+          && d.minuteCount is int && d.minuteCount >= 1 && d.minuteCount <= 15
+          && d.dayCount is int && d.dayCount >= 1 && d.dayCount <= 500;
+      }
+      function window(start,count,span) {
+        let d = request.resource.data;
+        let old = resource.data;
+        return (request.time >= old[start] + span && d[start] == request.time && d[count] == 1)
+          || (d[start] == old[start] && d[count] == old[count] + 1);
+      }
+      allow get: if request.auth != null;
+      allow create: if request.auth != null && validBudget()
+        && request.resource.data.minuteStart == request.time && request.resource.data.dayStart == request.time
+        && request.resource.data.minuteCount == 1 && request.resource.data.dayCount == 1;
+      allow update: if request.auth != null && validBudget()
+        && window('minuteStart','minuteCount',duration.value(60,'s'))
+        && window('dayStart','dayCount',duration.value(24,'h'));
+    }
+    match /sallyLists/{uid} {
+      function owner() { return request.auth != null && request.auth.uid == uid; }
+      allow get, delete: if owner();
+      allow create, update: if owner()
+        && request.resource.data.keys().hasOnly(['listId', 'items', 'departments'])
+        && request.resource.data.get('items', '') is string
+        && request.resource.data.get('items', '').size() <= 20000
+        && request.resource.data.get('departments', []) is list
+        && request.resource.data.get('departments', []).size() <= 500
+        && request.resource.data.get('departments', []).hasOnly([0,1,2,3,4,5,6,7,8,9,10,11,12])
+        && request.resource.data.listId is string
+        && request.resource.data.listId.matches('^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
+    }
+  }
+}

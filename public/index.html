@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14213d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="סל מפוצל">
+<title>סל מפוצל — איפה לקנות מה</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Karantina:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <div class="brand">
+      <span class="tag">סל מפוצל</span>
+      <p>רשימת קניות אחת, מחולקת בין הסופרים שקרובים אליך לפי המחיר הזול לכל מוצר.</p>
+    </div>
+    <div class="top-side">
+      <div class="rate" id="rate" hidden></div>
+      <button class="account-btn" id="accountBtn" hidden aria-haspopup="dialog"></button>
+    </div>
+  </div>
+</header>
+
+<p id="previewInfo" class="preview-info" hidden></p>
+<section class="landing" id="landing" hidden>
+  <div class="landing-in">
+    <div class="pitch">
+      <h1>אותה רשימת קניות, בכמה עשרות שקלים פחות.</h1>
+      <p class="lead">מדביקים רשימה, מסמנים את הסופרים שליד הבית, ומקבלים קבלה לכל סופר: מה לקנות איפה, לפי המחירים שהרשתות מחויבות לפרסם בחוק שקיפות המחירים.</p>
+    </div>
+
+    <div class="door">
+      <form class="auth" id="authForm" novalidate>
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" id="tabLogin" aria-selected="true">כניסה</button>
+          <button type="button" role="tab" id="tabRegister" aria-selected="false">הרשמה</button>
+        </div>
+        <label>שם משתמש<input type="text" id="authUser" autocomplete="username" required></label>
+        <label>סיסמה<input type="password" id="authPass" autocomplete="current-password" required></label>
+        <label id="inviteRow" hidden>קוד הזמנה<input type="text" id="authInvite" autocomplete="off"></label>
+        <p class="hint err" id="authErr" role="alert"></p>
+        <button class="btn wide" id="authSubmit">כניסה</button>
+        <p class="hint" id="authNote">הכלי פרטי, לחברים. להרשמה צריך קוד הזמנה ממי ששלח לך את הקישור.</p>
+      </form>
+
+      <article class="receipt sample" aria-label="דוגמה לתוצאה">
+        <div class="receipt-head">
+          <div><h3>שופרסל דיל</h3><p>דוגמה · 690 מ׳ ממך</p></div>
+          <div class="sub"><small>₪</small>47.68</div>
+        </div>
+        <ul class="lines">
+          <li><span class="line"><span></span><span class="what">חלב 3%<small>בקרטון, 2 ליטר</small></span><span class="price">₪29.40<small><bdi dir="ltr">2 × ₪14.70</bdi></small></span></span></li>
+          <li><span class="line"><span></span><span class="what">לחם אחיד פרוס<small>750 גרם</small></span><span class="price">₪8.38</span></span></li>
+          <li><span class="line"><span></span><span class="what">קוטג׳ 5%<small>250 גרם</small></span><span class="price">₪9.90</span></span></li>
+        </ul>
+      </article>
+    </div>
+    <ol class="how">
+        <li><span><b>מסמנים סופרים.</b> מקלידים כתובת והסניפים מסתדרים לפי מרחק ממך.</span></li>
+        <li><span><b>מדביקים רשימה.</b> שורה לכל מוצר, או קובץ. הבחירות שלך נזכרות לפעם הבאה.</span></li>
+        <li><span><b>יוצאים לקנות.</b> קבלה לכל סניף, עם סימון מה כבר בעגלה ושליחה לוואטסאפ.</span></li>
+    </ol>
+  </div>
+</section>
+
+<main class="layout" id="app" hidden>
+  <div class="inputs">
+    <section class="panel" data-view="stores" aria-labelledby="h-stores">
+      <h2 id="h-stores"><span class="step">1</span>הסופרים שלך</h2>
+      <button class="btn wide" id="editPilot" type="button" hidden>בחירת סניפים לפיילוט</button>
+      <p class="hint" id="pilotSummary" hidden></p>
+      <label id="sourcePicker" hidden>מחירון להשוואה
+        <select id="catalogSource">
+          <option value="official">מחירוני הרשתות · הסניפים שלי</option>
+          <option value="legacy">מדגם PriceIL הקודם · חמישה סניפים</option>
+        </select>
+      </label>
+      <div class="field-row">
+        <label class="grow">עיר
+          <input type="text" id="city" autocomplete="off">
+        </label>
+        <button id="loadStores" class="btn">טען סניפים</button>
+      </div>
+      <div class="field-row">
+        <label class="grow">הכתובת שלך, למיון לפי מרחק
+          <input type="text" id="addr" placeholder="למשל: דרך חברון 101" autocomplete="off">
+        </label>
+        <button id="locateAddr" class="btn quiet">אתר כתובת</button>
+        <button id="locateMe" class="btn quiet" title="שימוש במיקום של המכשיר">המיקום שלי</button>
+      </div>
+      <p class="hint" id="geoStatus"></p>
+
+      <div class="store-tools" id="storeTools" hidden>
+        <input type="search" id="storeFilter" placeholder="סינון לפי רשת או רחוב" aria-label="סינון סניפים">
+        <div class="radius" id="radius" hidden>
+          <span>סמן הכל עד</span>
+          <button class="chip" data-km="1">1 ק״מ</button>
+          <button class="chip" data-km="2">2 ק״מ</button>
+          <button class="chip" data-km="4">4 ק״מ</button>
+        </div>
+        <label class="check"><input type="checkbox" id="hidePharm" checked> בלי בתי מרקחת</label>
+        <label class="check"><input type="checkbox" id="onlySel"> רק מסומנים</label>
+        <button class="link" id="clearStores">נקה בחירה</button>
+      </div>
+      <div class="stores" id="stores" hidden></div>
+      <p class="hint" id="storeCount"></p>
+      <button class="btn wide next" data-go="list">המשך לרשימת הקניות</button>
+    </section>
+
+    <section class="panel" data-view="list" aria-labelledby="h-list">
+      <h2 id="h-list"><span class="step">2</span>רשימת הקניות</h2>
+      <details class="sally">
+        <summary>הרשימה שלי בסאלי</summary>
+        <p><a id="sallyOpen" href="https://app.heysally.co.il/" target="_blank" rel="noopener noreferrer">פתיחת סאלי</a></p>
+        <p class="hint">להשוואת מחירים, העתיקו מסאלי את שמות המוצרים והדביקו אותם בשדה הרשימה, מוצר בכל שורה.</p>
+        <form id="sallyForm" hidden>
+          <label>קישור לרשימת סאלי בחשבון שלך
+            <input id="sallyUrl" type="url" dir="ltr" required autocomplete="off" placeholder="https://app.heysally.co.il/list/…">
+          </label>
+          <div class="field-row">
+            <button class="btn quiet" type="submit">שמירת קישור</button>
+            <button class="link" type="button" id="sallyRemove" hidden>הסרת הקישור מהחשבון</button>
+          </div>
+          <p class="hint" id="sallyStatus" role="status"></p>
+        </form>
+      </details>
+      <textarea id="list" placeholder="מוצר בכל שורה, אפשר עם כמות:&#10;2 חלב 3%&#10;ביצים L&#10;לחם אחיד פרוס&#10;קוטג' 5% x3"></textarea>
+      <div class="field-row">
+        <button id="analyze" class="btn">השווה מחירים</button>
+        <label class="btn quiet file">העלה קובץ רשימה<input type="file" id="file" accept=".txt,.csv,.md,text/plain" hidden></label>
+        <span class="hint" id="progressText"></span>
+      </div>
+      <div class="bar" id="barWrap" hidden><i id="bar"></i></div>
+      <div id="items"></div>
+    </section>
+  </div>
+
+  <aside class="out" data-view="result" aria-labelledby="h-out">
+    <h2 id="h-out"><span class="step">3</span>איפה לקנות מה</h2>
+    <details class="tune" id="tune"><summary id="tuneSum">התאמת החישוב</summary>
+    <div class="settings">
+      <div class="seg" role="group" aria-label="מספר סניפים מקסימלי">
+        <span>עד</span>
+        <button data-n="1">1</button><button data-n="2">2</button><button data-n="3" class="on">3</button><button data-n="4">4</button>
+        <span>סניפים</span>
+      </div>
+      <label title="כמה ₪ צריך לחסוך כדי שיהיה שווה לעצור בסניף נוסף">עצירה נוספת שווה לי
+        <span class="shekel"><input type="number" id="extraCost" value="15" min="0" step="5"></span>
+      </label>
+      <label>מחירים מ־
+        <select id="maxAge">
+          <option value="90">3 החודשים האחרונים</option>
+          <option value="180">חצי השנה האחרונה</option>
+          <option value="240" selected>8 החודשים האחרונים</option>
+          <option value="365">השנה האחרונה</option>
+          <option value="0">כל הזמנים</option>
+        </select>
+      </label>
+    </div>
+    </details>
+    <div id="result"></div>
+  </aside>
+
+  <nav class="tabbar" aria-label="שלבים">
+    <button data-go="stores"><b>סופרים</b><span id="tabStores">בחירה</span></button>
+    <button data-go="list"><b>רשימה</b><span id="tabList">ריקה</span></button>
+    <button data-go="result"><b>קבלות</b><span id="tabResult">עוד אין</span></button>
+  </nav>
+</main>
+<dialog id="account" aria-labelledby="accTitle">
+  <div class="dlg-head"><h2 id="accTitle">האזור האישי</h2><button class="icon" id="accClose" aria-label="סגור">✕</button></div>
+  <div class="dlg-body" id="accBody"></div>
+</dialog>
+<script type="module" src="main.js"></script>
+</body>
+</html>

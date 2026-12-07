@@ -1,0 +1,50 @@
+.visit-choice {
+  flex: none;
+  display: grid;
+  gap: 7px;
+  padding: 10px 16px;
+  background: #f0f3e6;
+  color: #193f34;
+  border-bottom: 1px solid #c8d3be;
+  font-size: .83rem;
+}
+.visit-choice[hidden] {
+  display: none;
+}
+.visit-choice strong {
+  font-size: .92rem;
+}
+.visit-choice p {
+  margin: 2px 0 0;
+  line-height: 1.35;
+}
+.visit-buttons {
+  display: flex;
+  gap: 8px;
+}
+.visit-buttons button,
+.visit-settings {
+  min-height: 40px;
+  padding: 5px 12px;
+  color: #193f34;
+  background: #fffdf7;
+  border: 1px solid #aeba9f;
+  border-radius: 7px;
+  font: inherit;
+  cursor: pointer;
+}
+.visit-buttons button:first-child {
+  background: #e0e9d6;
+}
+.visit-settings {
+  width: 100%;
+  text-align: start;
+  margin-top: 9px;
+  font-size: .88rem;
+}
+@media (max-height:520px) {
+  .visit-choice {
+    max-height: 28dvh;
+    overflow-y: auto;
+  }
+}

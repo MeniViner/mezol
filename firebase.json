@@ -1,0 +1,52 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "hosting": {
+    "site": "me-zol",
+    "public": "dist",
+    "predeploy": [
+      "node hosting/build.mjs"
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          },
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          }
+        ]
+      },
+      {
+        "source": "/admin/**",
+        "headers": [
+          {"key":"Referrer-Policy","value":"no-referrer"},
+          {"key":"X-Robots-Tag","value":"noindex, nofollow"},
+          {"key":"Cross-Origin-Opener-Policy","value":"same-origin-allow-popups"},
+          {"key":"Content-Security-Policy","value":"default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://api.github.com https://meniviner.github.io https://www.over.org.il; frame-src https://me-zol.firebaseapp.com https://me-zol.web.app https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}
+        ]
+      },
+      {
+        "source": "/manifest.webmanifest",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/manifest+json"
+          }
+        ]
+      }
+    ],
+    "redirects": [
+      {
+        "source": "/sally.html",
+        "destination": "/",
+        "type": 302
+      }
+    ]
+  }
+}

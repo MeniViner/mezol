@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#193f34">
+    <title>MeZol · מרכז הניהול</title>
+    <link rel="stylesheet" href="./console.css">
+  </head>
+  <body>
+    <a class="skip" href="#main">דילוג לתוכן</a>
+    <div class="layout">
+      <aside class="rail" data-od-id="navigation">
+        <a class="brand" href="#overview"><img src="/household/citrus.svg" alt="" width="43" height="40"><span><span class="word" lang="en">MeZol</span><small>מרכז הניהול</small></span></a>
+        <label class="navsearch" for="rail-search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><span class="sr">חיפוש מסך</span><input id="rail-search" type="search" placeholder="חיפוש מסך" aria-controls="railnav" autocomplete="off"></label>
+        <div class="railscroll"><nav id="railnav" data-search="rail-search" aria-label="עמודי הניהול"></nav>
+        <p id="rail-search-result" class="navresult" role="status"></p></div>
+        <div
+          class="railfoot"><a href="https://me-zol.web.app/" target="_blank" rel="noreferrer">פתיחת אתר הקניות ↗</a></div>
+      </aside>
+      <div class="body">
+        <header class="bar">
+          <div
+            class="scope"><button class="navbtn" id="menu" aria-haspopup="dialog" aria-controls="navigation"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>תפריט</button><span class="location">מרכז הניהול</span><span id="mode"></span></div>
+          <div id="actions" class="actions"></div>
+        </header>
+        <main id="main" class="viewport" tabindex="-1">
+          <div
+            class="gate"><span class="word" lang="en">MeZol</span><h1>מרכז הניהול</h1><p>בודק את החיבור למקורות הנתונים…</p><div class="loading"></div></div>
+        </main>
+      </div>
+    </div>
+    <dialog id="navigation" aria-labelledby="menu-heading">
+      <div
+        class="dialoghead"><h2 id="menu-heading">עמודי הניהול</h2><button id="close-menu" class="btn">סגירה</button></div>
+      <label class="navsearch" for="mobile-search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><span class="sr">חיפוש מסך</span><input id="mobile-search" type="search" placeholder="חיפוש מסך" aria-controls="mobilenav" autocomplete="off"></label>
+      <div class="menuscroll"><nav id="mobilenav" class="menunav" data-search="mobile-search" aria-label="תפריט ניהול"></nav><p id="mobile-search-result" role="status" class="navresult"></p></div>
+    </dialog>
+    <div id="announce" class="sr" role="status" aria-live="polite"
+      aria-atomic="true"></div>
+    <noscript>כדי לפתוח את קונסולת הניהול יש להפעיל JavaScript בדפדפן.</noscript>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

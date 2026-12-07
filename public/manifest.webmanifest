@@ -1,0 +1,28 @@
+{
+  "name": "MeZol · הקניות של הבית",
+  "short_name": "MeZol",
+  "description": "השוואת הקנייה המשפחתית לפי סניף, עם רשימה קבועה, סל מפוצל וקבלות.",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fffaf0",
+  "theme_color": "#183f34",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "id": "/"
+}

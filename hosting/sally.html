@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>הרשימה שלי בסאלי · MeZol</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/icon-192.png">
+</head>
+<body class="sally-page">
+  <header class="sally-head"><div><strong>MeZol</strong><a href="/">חזרה להשוואת מחירים</a></div></header>
+  <main class="panel sally-account">
+    <h1>ייבוא רשימת קניות</h1>
+    <p id="identity">היכנסו לחשבון MeZol כדי לשמור את הקישור לרשימת סאלי ולפתוח אותה גם ממכשיר אחר.</p>
+    <button type="button" id="login" class="btn" disabled>כניסה עם Google</button>
+    <button type="button" id="logout" class="link" hidden>יציאה מהחשבון</button>
+    <details id="connection" hidden><summary>הרשימה המקושרת בסאלי</summary>
+    <form id="editor" hidden>
+      <label>קישור לרשימה בסאלי
+        <input type="url" id="url" dir="ltr" autocomplete="off" placeholder="https://app.heysally.co.il/list/…" required>
+      </label>
+      <div class="field-row">
+        <button class="btn" type="submit">שמירת הקישור</button>
+        <button class="link" type="button" id="remove" hidden>הסרת הקישור</button>
+      </div>
+    </form>
+    </details>
+    <p><a id="open" target="_blank" rel="noopener noreferrer" hidden>פתיחת הרשימה שלי בסאלי</a></p>
+    <form id="importer" hidden>
+      <details id="source" open><summary>הרשימה המקורית</summary>
+      <label>מוצרים להשוואה
+        <textarea id="items" required placeholder="בסאלי פותחים את תפריט שלוש הנקודות, בוחרים העתקה ומדביקים כאן."></textarea>
+      </label>
+      <p class="hint">פריטים מסומנים שנקנו יוסרו בייבוא. אם הכמות חסרה, אפשר לכתוב אותה בתחילת השורה, למשל 4 תפוחים.</p>
+      </details>
+      <section id="aiControls">
+        <button class="btn identify" type="button" id="identify">זיהוי מחלקות עם Gemini</button>
+        <p class="hint">בלחיצה יישלחו ל־Google שורות המוצרים שטרם נקנו.</p>
+      </section>
+      <section id="review" hidden aria-label="בדיקת מחלקות"></section>
+      <div class="save-actions">
+      <button id="saveItems" class="btn" type="submit">שמירת המוצרים בחשבון</button>
+      <a id="compare" href="/?sally=1" hidden>השוואת הרשימה בסניפים שלי</a></div>
+    </form>
+    <p class="hint" id="status" role="status">מתחבר לשירות החשבונות…</p>
+    <button class="link" type="button" id="retry" hidden>ניסיון חוזר</button>
+  </main>
+  <script type="module" src="/sally-account.js"></script>
+</body>
+</html>
