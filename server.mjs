@@ -14,6 +14,7 @@ import { userId, validName, hashPassword, checkPassword, sign, verify, safeEqual
 import { runtimeTelemetry } from './admin/servers.mjs';
 import { servingExecutor, servingRoute } from './lib/serving.mjs';
 import { purchaseKey, purchaseRoutes } from './lib/purchases.mjs';
+import { catalogImagesPath, catalogImagesRoute } from './lib/catalog-images.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -54,6 +55,7 @@ const saveCache = () => { clearTimeout(cacheTimer); cacheTimer = setTimeout(() =
 const inflight = new Map();
 const monitorToken = (env.MEZOL_MONITOR_TOKEN || '').trim();
 const telemetry = monitorToken ? runtimeTelemetry(pool, store, () => Object.keys(cache).length) : null;
+const catalogImages = catalogImagesRoute(env.MEZOL_CATALOG_IMAGE_ROOT);
 function upstream(pathAndQuery, key) {
   const hit = cache[pathAndQuery];
   if (hit && Date.now() - hit.t < TTL) return Promise.resolve(hit.body);
@@ -297,6 +299,7 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify(allowed ? telemetry.snapshot() : {error:'forbidden'}));
   }
   try {
+    if (u.pathname === catalogImagesPath || u.pathname.startsWith(catalogImagesPath + '/')) return await catalogImages(req, res, u);
     if (serving && route === 'POST /api/serving/v1') return await serving(req, res);
     let handler = open[route], me = null;
     if (!handler && authed[route]) {
