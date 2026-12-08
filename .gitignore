@@ -6,3 +6,14 @@ dist/
 .firebase/
 firebase-debug.log
 __pycache__/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.pem
+*.p12
+*firebase-adminsdk*.json
+*service-account*.json
+/recovery/
+/scripts/ashkelon-feed/
+/scripts/retailer-feed/
