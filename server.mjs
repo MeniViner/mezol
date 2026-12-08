@@ -15,6 +15,7 @@ import { runtimeTelemetry } from './admin/servers.mjs';
 import { servingExecutor, servingRoute } from './lib/serving.mjs';
 import { purchaseKey, purchaseRoutes } from './lib/purchases.mjs';
 import { catalogImagesPath, catalogImagesRoute } from './lib/catalog-images.mjs';
+import { firebasePurchaseAuth } from './lib/firebase-purchase-auth.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -30,6 +31,7 @@ const SESSION_DAYS = 60;
 mkdirSync(DATA_DIR, { recursive: true });
 const store = createStore(env, DATA_DIR);
 const executeServing = servingExecutor(env);
+const firebasePurchaser = firebasePurchaseAuth(env, HOST);
 const sharedKeys = [...new Set((env.PRICEIL_API_KEYS || env.PRICEIL_API_KEY || '').split(/[,\s]+/).filter(Boolean))];
 const pool = createPool({ api: API, sharedKeys, userAgent: UA });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -258,8 +260,9 @@ const open = {   // no session needed
   'POST /api/auth/login': (u, req, res) => login(req, res),
   'POST /api/auth/logout': async (u, req, res) => { res.setHeader('set-cookie', sessionCookie(req, null)); return {}; },
 };
+const purchasing = purchaseRoutes(store, executeServing, readJson);
 const authed = {
-  ...purchaseRoutes(store, executeServing, readJson),
+  ...purchasing,
   'GET /api/stores': (u, req, res, me) => getStores(need(u, 'city'), me.apiKey),
   'GET /api/search': (u, req, res, me) => searchProducts(need(u, 'q'), (u.searchParams.get('storeIds') || '').split(',').filter((x) => /^\d+$/.test(x)), me.apiKey),
   'GET /api/prices': (u, req, res, me) => getPrices(need(u, 'barcode'), me.apiKey),
@@ -303,7 +306,8 @@ const server = http.createServer(async (req, res) => {
     if (serving && route === 'POST /api/serving/v1') return await serving(req, res);
     let handler = open[route], me = null;
     if (!handler && authed[route]) {
-      me = await currentUser(req);
+      me = purchasing[route] && req.headers.authorization !== undefined
+        ? await firebasePurchaser(req) : await currentUser(req);
       if (!me) throw fail(401, 'צריך להתחבר מחדש.');
       handler = authed[route];
     }
@@ -324,7 +328,7 @@ const server = http.createServer(async (req, res) => {
     res.end(buf);
   } catch (e) {
     const status = e.code === 'ENOENT' || e.code === 'EISDIR' ? 404 : e.status || 502;
-    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ success: false, message: e.message }));
   }
 });

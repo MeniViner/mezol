@@ -9,7 +9,8 @@ import { spawn, spawnSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createInterface } from 'node:readline';
 import { createStore } from '../lib/store.mjs';
-import { purchaseService } from '../lib/purchases.mjs';
+import { purchaseService, purchaseKey, eraseFirebasePurchaseAccount } from '../lib/purchases.mjs';
+import { firebasePurchaseOwner } from '../lib/firebase-purchase-auth.mjs';
 
 const exec = promisify(execFile);
 const available = ['redis-server','redis-cli'].every(cmd => spawnSync(cmd, ['--version']).status === 0);
@@ -65,6 +66,16 @@ test('two independent services claim one stop through Redis atomic compare-and-s
   const responses = await Promise.all(services.map(service => service.mutate(owner, close, 'close-stop')));
   assert.deepEqual(responses.map(x=>x.replayed).sort(),[false,true]);
   assert.equal((await services[1].get(owner,'session')).receipts.length,1);
+  const external = firebasePurchaseOwner('demo-mezol-purchases',owner.id,owner.created);
+  await assert.rejects(services[0].get(external,'session'),err => err.status === 404);
+  const fresh = await services[1].preview(external,start);
+  await services[1].mutate(external,{...start,token:fresh.token,operationId:'create'},'confirm');
+  const key = purchaseKey(external), obsolete = await two.get(key);
+  await eraseFirebasePurchaseAccount(one,external);
+  assert.equal(await two.setIfCurrent(key,obsolete,obsolete,external),false);
+  assert.deepEqual(await two.get(key),{deleted:true});
+  await assert.rejects(services[0].get(external,'session'),err => err.status === 410);
+  assert.equal((await services[0].get(owner,'session')).receipts.length,1);
   const incarnation = {...owner,created:owner.created + 1};
   await one.set('user:'+owner.id, incarnation);
   assert.equal(await one.deleteAccount(owner, ['test-key']), false);
