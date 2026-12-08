@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { firebasePurchaseAuth, firebasePurchaseOwner } from '../lib/firebase-purchase-auth.mjs';
 import { createStore } from '../lib/store.mjs';
+import { sourceListsKey, sourceListService } from '../lib/source-lists.mjs';
 import { purchaseKey, purchaseService, eraseFirebasePurchaseAccount } from '../lib/purchases.mjs';
 
 const project = 'demo-mezol-purchases';
@@ -120,7 +121,15 @@ test('Firebase account deletion erases purchases and prevents stale confirms fro
   await service.mutate(owner,{...input,operationId:'start',token:preview},'confirm');
   const key = purchaseKey(owner);
   const before = await store.get(key);
+  const lists = sourceListService(store);
+  const command = {revision:0, operationId:'save', listId:'home', name:'פרטי', items:[]};
+  await lists.write(owner,'save-list',command);
+  const privateList = await store.get(sourceListsKey(owner));
   await eraseFirebasePurchaseAccount(store,owner);
+  assert.deepEqual(await store.get(sourceListsKey(owner)),{deleted:true});
+  assert.equal(await store.setIfCurrent(sourceListsKey(owner),privateList,privateList,owner),false);
+  await assert.rejects(lists.read(owner,'index'),err=>err.status===410);
+  await assert.rejects(lists.write(owner,'save-list',command),err=>err.status===410);
   assert.deepEqual(await store.get(key),{deleted:true});
   assert.equal(await store.setIfCurrent(key,before,before,owner),false);
   await assert.rejects(service.get(owner,'weekly'),err => err.status === 410);

@@ -9,6 +9,7 @@ import { spawn, spawnSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createInterface } from 'node:readline';
 import { createStore } from '../lib/store.mjs';
+import { sourceListsKey } from '../lib/source-lists.mjs';
 import { purchaseService, purchaseKey, eraseFirebasePurchaseAccount } from '../lib/purchases.mjs';
 import { firebasePurchaseOwner } from '../lib/firebase-purchase-auth.mjs';
 
@@ -71,7 +72,11 @@ test('two independent services claim one stop through Redis atomic compare-and-s
   const fresh = await services[1].preview(external,start);
   await services[1].mutate(external,{...start,token:fresh.token,operationId:'create'},'confirm');
   const key = purchaseKey(external), obsolete = await two.get(key);
+  const listKey = sourceListsKey(external);
+  await two.set(listKey,{revision:1});
   await eraseFirebasePurchaseAccount(one,external);
+  assert.deepEqual(await two.get(listKey),{deleted:true});
+  assert.equal(await two.setIfCurrent(listKey,{revision:1},{revision:2},external),false);
   assert.equal(await two.setIfCurrent(key,obsolete,obsolete,external),false);
   assert.deepEqual(await two.get(key),{deleted:true});
   await assert.rejects(services[0].get(external,'session'),err => err.status === 410);

@@ -50,6 +50,14 @@ test('two real Firebase emulator accounts use preview, confirm, get and close wi
     return {status:response.status, data:(await response.json()).data, cookie:response.headers.get('set-cookie')?.split(';')[0]};
   }
   const bearer = u => ({authorization:'Bearer ' + u.idToken});
+  const saveList = {revision:0,operationId:'save',listId:'home',name:'רשימת הבית',items:[{id:'milk',name:'חלב'}]};
+  assert.equal((await api('lists/v1/save-list',bearer(alice),saveList)).status,200);
+  const getList = u => api('lists/v1/list?id=home',bearer(u));
+  assert.equal((await getList(alice)).data.items[0].name,'חלב');
+  assert.equal((await getList(bob)).status,404);
+  assert.equal((await api('lists/v1/save-list',bearer(bob),{...saveList,name:'הרשימה השנייה',items:[]})).status,200);
+  assert.equal((await getList(bob)).data.items.length,0);
+  assert.equal((await getList(alice)).data.items.length,1);
   const prefix = 'purchases/v1/';
   const get = credentials => api(prefix + 'session?sessionId=weekly',credentials);
   const input = {sessionId:'weekly',revision:0,basket:{settings:{stores:[{id:'north',region:'demo'}]},
@@ -75,9 +83,11 @@ test('two real Firebase emulator accounts use preview, confirm, get and close wi
   assert.equal((await api('me/usage',bearer(alice))).status,401);
   await firebase('delete',{idToken:alice.idToken}); users.splice(users.indexOf(alice),1);
   assert.equal((await get(bearer(alice))).status,401);
+  assert.equal((await getList(alice)).status,401);
   assert.equal((await get(bearer(bob))).status,200);
   // Represent a revocation strictly after the token's second of authentication.
   const validSince = String(Math.floor(Date.now() / 1000) + 1);
   await administer('update',{localId:bob.localId,validSince});
   assert.equal((await get(bearer(bob))).status,401);
+  assert.equal((await getList(bob)).status,401);
 });

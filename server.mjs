@@ -32,7 +32,7 @@ const SESSION_DAYS = 60;
 mkdirSync(DATA_DIR, { recursive: true });
 const store = createStore(env, DATA_DIR);
 const executeServing = servingExecutor(env);
-const firebasePurchaser = firebasePurchaseAuth(env, HOST);
+const firebaseOwner = firebasePurchaseAuth(env, HOST);
 const sharedKeys = [...new Set((env.PRICEIL_API_KEYS || env.PRICEIL_API_KEY || '').split(/[,\s]+/).filter(Boolean))];
 const pool = createPool({ api: API, sharedKeys, userAgent: UA });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -261,10 +261,12 @@ const open = {   // no session needed
   'POST /api/auth/login': (u, req, res) => login(req, res),
   'POST /api/auth/logout': async (u, req, res) => { res.setHeader('set-cookie', sessionCookie(req, null)); return {}; },
 };
-const purchasing = purchaseRoutes(store, executeServing, readJson);
-const authed = {
-  ...purchasing,
+const privateShopping = {
+  ...purchaseRoutes(store, executeServing, readJson),
   ...sourceListRoutes(store, readJson),
+};
+const authed = {
+  ...privateShopping,
   'GET /api/stores': (u, req, res, me) => getStores(need(u, 'city'), me.apiKey),
   'GET /api/search': (u, req, res, me) => searchProducts(need(u, 'q'), (u.searchParams.get('storeIds') || '').split(',').filter((x) => /^\d+$/.test(x)), me.apiKey),
   'GET /api/prices': (u, req, res, me) => getPrices(need(u, 'barcode'), me.apiKey),
@@ -308,8 +310,8 @@ const server = http.createServer(async (req, res) => {
     if (serving && route === 'POST /api/serving/v1') return await serving(req, res);
     let handler = open[route], me = null;
     if (!handler && authed[route]) {
-      me = purchasing[route] && req.headers.authorization !== undefined
-        ? await firebasePurchaser(req) : await currentUser(req);
+      me = privateShopping[route] && req.headers.authorization !== undefined
+        ? await firebaseOwner(req) : await currentUser(req);
       if (!me) throw fail(401, 'צריך להתחבר מחדש.');
       handler = authed[route];
     }
