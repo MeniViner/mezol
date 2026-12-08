@@ -80,7 +80,7 @@ for (const name of ["visit-consent.js", "visit-consent.css", "visit-meter.html"]
   await asset("hosting/" + name,name);
 }
 // The owner console is fetched separately and never enters the shopper's offline cache.
-for (const name of ["index.html", "console.css", "app.js", "view.js", "data.js"]) {
+for (const name of ["index.html", "console.css", "app.js", "view.js", "data.js", "pilot-report.js", "pilot-report.css"]) {
   await asset("admin/" + name);
 }
 await asset("hosting/national-backup.json","national-backup.json");

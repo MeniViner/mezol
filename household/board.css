@@ -1,4 +1,15 @@
 /* MeZol-family-live.svg, 390 × 844 logical pixels. */
+.pilot-offline, .pilot-term { display: grid; gap: 4px; }
+.pilot-offline { margin-block-end: 14px; padding: 12px 14px; background: #fae9d5; color: #61351f; border-inline-start: 3px solid #974626; }
+.pilot-disclosure, .pilot-clubs { min-inline-size: 0; margin: 14px 0; padding: 4px 14px 10px; background: #fffdf6; color: #183f34; border: 1px solid #abb8a6; border-radius: 12px; }
+.pilot-disclosure summary { display: list-item; cursor: pointer; padding-block: 12px; min-height: 44px; font-weight: 700; }
+.pilot-disclosure summary:focus-visible, .pilot-check:focus-within { outline: 3px solid #90501f; outline-offset: 2px; }
+.pilot-disclosure p, .pilot-disclosure li, .pilot-term span { line-height: 1.55; }
+.pilot-disclosure ul { padding-inline-start: 1.3em; }
+.pilot-term { padding-block: 10px; border-top: 1px solid #ced1c0; }
+.pilot-clubs legend { padding-inline: 6px; font-weight: 700; }
+.pilot-check { display: flex; align-items: center; min-height: 48px; gap: 10px; }
+.pilot-check input { inline-size: 20px; block-size: 20px; accent-color: #183f34; }
 @font-face {
   font-family: "Frank Ruhl Libre";
   src: url("./frank-ruhl-libre.ttf") format("truetype");

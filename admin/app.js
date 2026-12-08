@@ -10,8 +10,20 @@ import {
   visitorCount,
   reason,
   renderNavigation,
+  sections,
 } from "./view.js";
 
+const pilotUI = new URLSearchParams(location.search).get("pilot-ui") === "1";
+let pilotReport, inspectPilotDirectory;
+if (pilotUI) {
+  ({ pilotReport, inspectPilotDirectory } = await import("./pilot-report.js"));
+  pages.pilot = ["בריאות פיילוט המחירים", pages.coverage[1], "דוח צל מקור מחירון שחזור"];
+  sections.find((group) => group.id === "market").items.push("pilot");
+  const css = document.createElement("link");
+  css.rel = "stylesheet";
+  css.href = new URL("./pilot-report.css", import.meta.url).href;
+  document.head.append(css);
+}
 const $ = (id) => document.getElementById(id);
 const main = $("main");
 bindNavigation();
@@ -44,6 +56,10 @@ function button(id, label, icon = "") {
     (icon ? glyph(icon) : "") + esc(label) + "</button>";
 }
 function actions() {
+  if (logged && page === "pilot") {
+    $("actions").innerHTML = button("logout", "יציאה");
+    return;
+  }
   $("actions").innerHTML = logged
     ? (button("refresh", pending ? "מרענן…" : "רענון", pages.updates[1]) +
       button("export", "ייצוא נתונים") + button("logout", "יציאה"))
@@ -77,8 +93,8 @@ function loading() {
 function show(focus = false) {
   navigation();
   actions();
-  if (snapshot && logged) {
-    main.innerHTML = draw(page, snapshot, params, mode === "cloud");
+  if (logged && (page === "pilot" || snapshot)) {
+    main.innerHTML = page === "pilot" ? pilotReport(params.view) : draw(page, snapshot, params, mode === "cloud");
     if (focus) main.querySelector("h1")?.focus({ preventScroll: true });
   }
 }
@@ -196,6 +212,7 @@ async function logout(message) {
   }
 }
 async function refresh(force = false, focusPeriodOn = null) {
+  if (page === "pilot" && logged) { show(); return; }
   const id = ++generation, target = days;
   pending = true;
   actions();
@@ -255,6 +272,7 @@ async function refresh(force = false, focusPeriodOn = null) {
     if (id !== generation) return;
     pending = false;
     actions();
+    if (page === "pilot" && logged) { show(); return; }
     if (snapshot) {
       show();
       const p = document.createElement("p");
@@ -416,6 +434,9 @@ document.addEventListener("click", (e) => {
   const buttonEl = e.target.closest("button");
   if (!buttonEl) return;
   const id = buttonEl.id;
+  if (logged && page === "pilot" && buttonEl.hasAttribute("data-directory-read")) {
+    void inspectPilotDirectory(buttonEl);
+  }
   if (id === "login") void login();
   if (id === "extra-access") void login(true);
   if (id === "logout") void logout();
@@ -445,6 +466,7 @@ document.querySelector(".skip").addEventListener("click", (e) => {
 window.addEventListener("hashchange", () => {
   route();
   show(true);
+  if (logged && page !== "pilot" && !snapshot && !pending) void refresh();
   void updateLiveVisitors();
   window.scrollTo(0, 0);
 });

@@ -112,7 +112,8 @@ export function cachedCollector(read, ttl = 4 * 60000) {
 const files = new Map([
   ["/admin/", ["index.html", "text/html; charset=utf-8"]],
   ["/admin/console.css", ["console.css", "text/css; charset=utf-8"]],
-  ...["app.js", "view.js", "data.js"].map(
+  ["/admin/pilot-report.css", ["pilot-report.css", "text/css; charset=utf-8"]],
+  ...["app.js", "view.js", "data.js", "pilot-report.js"].map(
     (n) => ["/admin/" + n, [n, "text/javascript; charset=utf-8"]],
   ),
   ["/household/citrus.svg", ["../household/citrus.svg", "image/svg+xml"]],

@@ -1,0 +1,26 @@
+.ph-report { max-width: 58rem; margin-inline: auto; color: #193f34; overflow-wrap: anywhere; }
+.ph-report h1, .ph-report h2 { font-family: var(--serif, "New Peninim MT", David, Georgia, serif); line-height: 1.15; }
+.ph-report h1 { font-size: clamp(2.1rem, 5vw, 3.2rem); margin: .35rem 0 1rem; }
+.ph-report h2 { font-size: 1.65rem; margin: 1.5rem 0 .5rem; }
+.ph-report p { line-height: 1.6; margin: .5rem 0; }
+.ph-report .ph-date { color: #52655a; font-size: .9rem; }
+.ph-report nav { display: flex; flex-wrap: wrap; gap: .2rem .6rem; margin-block: .5rem 1.2rem; border-block: 1px solid #bdc7b8; }
+.ph-report nav a { display: inline-flex; min-height: 44px; align-items: center; padding-inline: .25rem; color: #284a3b; text-decoration: none; border-block-end: 3px solid transparent; }
+.ph-report nav a[aria-current] { font-weight: bold; border-color: #193f34; }
+.ph-report a:focus-visible, .ph-report summary:focus-visible { outline: 3px solid #93471f; outline-offset: 2px; }
+.ph-highlight { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; background: #193f34; padding: clamp(1rem, 3vw, 1.6rem); border-radius: 14px; color: #fffaf0; }
+.ph-highlight h2, .ph-highlight p { color: inherit; margin: 0; }
+.ph-highlight strong { font: 650 clamp(2rem, 5vw, 3.5rem)/1 Arial, sans-serif; font-variant-numeric: tabular-nums; }
+.ph-report dl { margin: 0; }
+.ph-row { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr); gap: .5rem 1rem; padding-block: .8rem; border-block-end: 1px solid #cbd3c6; }
+.ph-row dt { font-weight: 700; }
+.ph-row dd { margin: 0; line-height: 1.55; }
+.ph-detail { border-block-end: 1px solid #cbd3c6; }
+.ph-detail summary { min-height: 44px; padding: .8rem .2rem; cursor: pointer; font-weight: 700; }
+.ph-detail p { margin: 0 .45rem .9rem; }
+.ph-reader { padding: 1rem; background: #e7eedf; border-radius: 12px; }
+.ph-reader h2 { margin: 0; }
+.ph-reader button { min-height: 44px; padding: .55rem 1rem; border: 1px solid #193f34; border-radius: 9px; background: #193f34; color: #fffaf0; font: inherit; cursor: pointer; }
+.ph-reader button:focus-visible { outline: 3px solid #93471f; outline-offset: 2px; }
+.ph-reader [role="status"]:not(:empty) { margin-top: .75rem; }
+@media (max-width: 500px) { .ph-row { grid-template-columns: 1fr; gap: .15rem; } }

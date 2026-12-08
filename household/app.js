@@ -50,6 +50,7 @@ import { comparablePlans, nationalPlans } from "./serving-plan.js";
 const params = new URLSearchParams(location.search),
   example = params.get("example") === "family";
 const pilotEnabled = params.get("national-shopping") === "1";
+const pilotUI = pilotEnabled && params.get("pilot-ui") === "1";
 const serving = pilotEnabled ? createServingClient() : null;
 const pilot = { products: new Map(), branches: new Map(), legacyBranches: new Map(), directory: null, legacy: false };
 const useServing = () => pilotEnabled && !pilot.legacy && !pilot.error;
@@ -305,14 +306,19 @@ function clubIds(id) {
     return Array.isArray(value) ? value : [];
   } catch { return []; }
 }
-function updateClubs(id, value) {
+function saveClubFields() {
   try {
     const key = "mezol:serving-clubs:" + scopeKey;
     const prefs = JSON.parse(localStorage.getItem(key) || "{}");
-    const ids = [...new Set(value.trim().split(/[\s,]+/).filter(Boolean))];
-    if (ids.length > 30 || ids.some((club) => !/^[\w-]{1,100}$/.test(club))) return false;
-    if (ids.length) prefs[id] = ids;
-    else delete prefs[id];
+    for (const field of box.querySelectorAll("[data-club]")) {
+      const id = field.dataset.club;
+      const selected = [...box.querySelectorAll("input[data-club-store]:checked")]
+        .filter((input) => input.dataset.clubStore === id).map((input) => input.value);
+      const ids = [...new Set([...selected, ...field.value.trim().split(/[\s,]+/).filter(Boolean)])];
+      if (ids.length > 30 || ids.some((club) => !/^[\w-]{1,100}$/.test(club))) return false;
+      if (ids.length) prefs[id] = ids;
+      else delete prefs[id];
+    }
     localStorage.setItem(key, JSON.stringify(prefs));
     return true;
   } catch { return false; }
@@ -389,6 +395,42 @@ function servingFallbackNotice() {
     "מוצרים וסניפים שנוספו ממקור v1 נשארים ברשימה. יוצג מחיר רק כשיש התאמה בפיד הקיים.",
     !!pilot.error, "pilotSource", "v1");
 }
+function releaseLabel(release) {
+  const value = String(release || "");
+  return /^[a-f\d]{64}$/i.test(value) ? value.slice(0, 12) : sourceTime(value) || value;
+}
+function pilotStoreName(branch) {
+  if (!pilotUI || !branch?.serving || !selectedBranches().some((other) =>
+    other.id !== branch.id && other.name === branch.name)) return branch?.name;
+  return branch.name + " · סניף " + branch.serving.id.split(":").at(-1);
+}
+function reviewableRows() {
+  const release = pilot.directory && releaseKey(pilot.directory);
+  if (!release) return [];
+  return Object.entries(S.today).flatMap(([id, qty]) => {
+    const item = get(id);
+    return servingProduct(item) && item.serving.release === release ? [] : [{ item, qty }];
+  });
+}
+function linkReview() {
+  let h = heading("רשימת הקנייה", "שיוך מוצרים למחירון",
+    "בחרו אריזה לכל שורה שתרצו לתמחר. אפשר להמשיך לערוך את השאר ברשימה.");
+  if (!useServing()) h += servingFallbackNotice();
+  else if (!pilot.directory) h += note("טוענים את גרסת המחירון…");
+  else {
+    const rows = reviewableRows();
+    h += value("גרסת המחירון שנבדקת", '<bdi>' + clean(releaseLabel(releaseKey(pilot.directory))) + '</bdi>');
+    if (!rows.length) h += note(count(S.today) ? "כל שורות הקנייה משויכות לגרסה הזו." : "רשימת הקנייה ריקה.");
+    for (const { item, qty } of rows) {
+      const previous = servingProduct(item);
+      h += row("match", item.id, clean(item.raw || item.name),
+        amountLabel(qty, item) + " · " + (previous
+          ? "שיוך קודם · <bdi>" + clean(releaseLabel(item.serving.release)) + "</bdi>"
+          : "ממתין לבחירת אריזה"), previous ? "loop" : "search");
+    }
+  }
+  setPage(h, pri("go", "today", "חזרה לרשימת הקנייה"));
+}
 function servingNotice() {
   const basket = pilotBasket();
   let h = note("מנוע המחירים הארצי · v1. מחירי מדף ומבצעים מחושבים לפי המידע שפורסם. זמינות ומחיר בקופה מתבררים בסניף.");
@@ -402,6 +444,7 @@ function servingNotice() {
   if (basket.rows.some(({ item, line, duplicate }) => !line && !duplicate && servingProduct(item))) {
     h += note("לחלק מהמוצרים השיוך שייך לגרסת מחירונים קודמת. בחרו מחדש את המוצר.", true);
   }
+  if (pilotUI && reviewableRows().length) h += btn("go", "linkReview", "בדיקת השורות הממתינות לשיוך", "paper-action", "search");
   if (basket.rows.some(({ duplicate }) => duplicate)) h += note(
     "אותו מוצר v1 מופיע בכמה שורות. אחדו את הכמויות כדי לקבל מחיר ומבצע תקינים.", true);
   const data = ui.pilotQuote?.key === basket.key ? ui.pilotQuote.data : null;
@@ -705,7 +748,10 @@ function go(name, args = {}, root = false) {
     const requested = args.reviewIndex != null
       ? ui.draftLines[args.reviewIndex]
       : get(args.id);
-    ui.altSearch = requested?.name || "";
+    ui.altSearch = (pilotUI && useServing() && !args.shelf && requested && requestedGtin(requested)) || requested?.name || "";
+    if (pilotUI && useServing() && !args.shelf && requested && requestedGtin(requested)) {
+      updatePilotSearch("match", ui.altSearch, true);
+    }
   }
   if (name === "branches") ui.branchQuery = "";
   recordNavigation(false);
@@ -755,8 +801,18 @@ function toast() {
       (ui.undo ? btn("undo", "", "ביטול", "bare") : "")
     : "";
 }
+function updateConnectionNotice() {
+  const main = box.querySelector("main");
+  if (!pilotUI || !main) return;
+  main.querySelector(".pilot-offline")?.remove();
+  if (!navigator.onLine) main.insertAdjacentHTML("afterbegin",
+    '<aside class="pilot-offline" role="status"><strong>עבודה ללא חיבור</strong><span>' +
+    (storageIssue ? "האחסון במכשיר חסום או מלא. השמירה אינה מובטחת."
+      : "אפשר לערוך את הרשימה במכשיר הזה. לבדיקת מחיר חדש דרוש חיבור.") + "</span></aside>");
+}
 function setPage(html, cta = "") {
   box.innerHTML = "<main>" + html + "</main>";
+  updateConnectionNotice();
   dock.innerHTML = cta;
   const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
   let node;
@@ -1133,6 +1189,8 @@ function today() {
     btn("catalog", "today", "חיפוש מוצר", "btn", "search") +
     btn("go", "import", "הדבקת רשימה", "btn", "paste") + "</div>";
   if (count(S.today)) {
+    if (pilotUI && useServing() && reviewableRows().length) h += btn("go", "linkReview",
+      "בדיקת השורות הממתינות לשיוך", "paper-action", "search");
     h += searchField("search", ui.search, "חיפוש ברשימה הנוכחית") +
       '<div class="chips">' +
       chip("filter", "all", "הכול", ui.filter === "all") +
@@ -1239,6 +1297,9 @@ function updatePilotSearch(kind, query, immediate = false) {
       }
       pending.ids = data.products.map((row) => {
         const product = productFromServing(row, releaseKey(data));
+        if (pilotUI && !product.pack && row.quantity && row.quantity_unit) {
+          product.reportedPack = "כמות מדווחת " + row.quantity + " " + row.quantity_unit + " · הרכב האריזה טרם אומת";
+        }
         pilot.products.set(product.id, product);
         return product.id;
       });
@@ -1252,7 +1313,7 @@ function updatePilotSearch(kind, query, immediate = false) {
 function pilotProductDetails(item) {
   const meta = item.serving;
   const branch = [...pilot.branches].find(([, store]) => store.id === meta?.storeId);
-  return [item.pack, item.brand, branch ? B[branch[0]]?.name : meta?.retailer,
+  return [item.pack || (pilotUI && item.reportedPack), item.brand, branch ? B[branch[0]]?.name : meta?.retailer,
     meta?.gtin, meta?.localCode]
     .filter(Boolean).join(" · ");
 }
@@ -1299,22 +1360,22 @@ function pilotItemKey(item, qty) {
 function requestPilotItem(item, qty) {
   const request = pilotItemKey(item, qty);
   if (!request || request.regions.length > 8) return;
-  const key = JSON.stringify(request), owner = ui, scope = scopeKey;
+  const key = JSON.stringify([item.serving.release, request]), owner = ui, scope = scopeKey;
   if (owner.pilotItem?.key === key && Date.now() - owner.pilotItem.receivedAt < 60_000 ||
       owner.pilotItemTask === key) return;
   owner.pilotItemTask = key;
   void serving.read(request).then((data) => {
-    if (owner !== ui || scope !== scopeKey || !useServing() || owner.pilotItemTask !== key) return;
+    if (owner !== ui || scope !== scopeKey || !useServing() || !pilot.directory || owner.pilotItemTask !== key) return;
     if (releaseKey(data) !== releaseKey(pilot.directory)) { void loadPilotDirectory(true); return; }
     owner.pilotItem = { key, data, receivedAt: serving.receivedAt(data) };
-    if (route.name === "item") safeRedraw();
+    if (route.name === "item" || pilotUI && route.name === "offer") safeRedraw();
   }).catch(() => {
     if (owner !== ui || scope !== scopeKey || !useServing() || owner.pilotItemTask !== key) return;
     owner.pilotItem = { key, receivedAt: Date.now(), failed: true };
-    if (route.name === "item") safeRedraw();
+    if (route.name === "item" || pilotUI && route.name === "offer") safeRedraw();
   }).finally(() => { if (owner.pilotItemTask === key) owner.pilotItemTask = null; });
 }
-function servingItemDetails(item, qty) {
+function servingItemDetails(item, qty, showActions = true) {
   if (!servingProduct(item)) return "";
   const isCurrent = pilot.directory && item.serving.release === releaseKey(pilot.directory);
   if (!isCurrent) return note(pilot.directory ? "מזהה המוצר שמור מגרסה אחרת." : "טוענים את מדריך המחירים…") +
@@ -1323,7 +1384,8 @@ function servingItemDetails(item, qty) {
   if (!request) return btn("go", "branches", "בחירת סניפי v1 להשוואה", "text-action", "pin");
   if (request.regions.length > 8) return note("בחרו סניפים בעד שמונה אזורים להשוואה.", true);
   requestPilotItem(item, qty);
-  const result = ui.pilotItem?.key === JSON.stringify(request) ? ui.pilotItem : null;
+  const key = JSON.stringify([item.serving.release, request]);
+  const result = ui.pilotItem?.key === key ? ui.pilotItem : null;
   if (result?.failed) return note("מחירי המוצר אינם זמינים כרגע.", true);
   if (!result) return note("בודקים מחירים וכיסוי בסניפים…");
   const at = Date.parse(result.data.at) + Date.now() - result.receivedAt;
@@ -1333,7 +1395,7 @@ function servingItemDetails(item, qty) {
     const cell = cells[store.id];
     const offer = checkoutCell(cell, clubIds(store.id), at, result.data.at, pilot.directory.thresholds);
     const comparable = cell?.comparable_unit_price;
-    h += value(clean(B[sid]?.name), offer ? cash(offer.sum) : "מחיר חסר");
+    h += value(clean(pilotStoreName(B[sid])), offer ? cash(offer.sum) : "מחיר חסר");
     if (!offer) {
       const reason = cell?.missing_reason || cell?.quantity_status;
       h += note(clean(missingText[reason] || freshnessText[cell?.freshness?.status] || "חסר מחיר לשורה"));
@@ -1355,9 +1417,29 @@ function servingItemDetails(item, qty) {
     if (["feed_not_loaded", "feed_freshness_unverified"].includes(cell.promotion_status)) {
       h += note("מידע המבצעים בסניף חסר או ישן.");
     }
+    if (pilotUI && cell.promotions.length) {
+      h += '<details class="pilot-disclosure"><summary>תנאי המבצע בסניף</summary>';
+      for (const promo of cell.promotions) {
+        const label = promo === offer.promotion ? "נכלל בסכום לשורה"
+          : promo.eligibility === "basket_requirement" ? "סכום הסל המזכה דורש בדיקה"
+          : promo.eligibility === "club_quote" && !clubIds(store.id).includes(promo.club_id)
+          ? "מותנה בחברות במועדון" : ({
+            conditions_unverified: "תנאי ההצעה טרם אומתו",
+            ineligible_quantity: "כמות השורה אינה מזכה בהנחה",
+            expired: "תוקף ההצעה הסתיים",
+            not_started: "ההצעה תיכנס לתוקף בהמשך",
+          }[promo.eligibility] || "ההצעה אינה כלולה בסכום לשורה");
+        h += '<div class="pilot-term"><strong>' + clean(promo.description || "הצעת המחירון") +
+          "</strong><span>" + label + "</span>" +
+          (promo.club_id && promo.club_id !== "0" ? "<span>מועדון <bdi>" + clean(promo.club_id) + "</bdi></span>" : "") +
+          (promo.minimum_basket_cents > 0 ? "<span>סף הסל לפי הפרסום " + cash(promo.minimum_basket_cents) + "</span>" : "") +
+          (sourceTime(promo.ends_at) ? "<span>עד " + clean(sourceTime(promo.ends_at)) + " · שעון ישראל</span>" : "") + "</div>";
+      }
+      h += "</details>";
+    }
   }
-  return h + btn("pilotHistory", "", "היסטוריית מחיר לפי סניף", "paper-action", "clock") +
-    btn("go", "clubs", "העדפות מועדון", "text-action", "settings");
+  return showActions ? h + btn("pilotHistory", "", "היסטוריית מחיר לפי סניף", "paper-action", "clock") +
+    btn("go", "clubs", "העדפות מועדון", "text-action", "settings") : h;
 }
 async function loadPilotHistory() {
   const item = selectedProduct(route.id), current = route, owner = ui, scope = scopeKey;
@@ -1412,6 +1494,7 @@ function requestedGtin(x) {
 function exactServingChoice(old, next) {
   if (!servingProduct(next) || weighted(old) !== weighted(next)) return false;
   if (old.serving?.id === next.serving.id) return true;
+  if (pilotUI && servingProduct(old) && (!old.size || !next.size || old.serving.units !== next.serving.units)) return false;
   if (next.serving.units > 1 && old.serving?.units !== next.serving.units) return false;
   const gtin = requestedGtin(old);
   return Boolean(gtin && gtin === next.serving.gtin &&
@@ -1796,10 +1879,12 @@ function offer() {
   );
   h += section("מה ביקשת") + '<div class="unit-line"><strong>' +
     clean(choice.old.raw || choice.old.name) + "</strong></div>";
+  if (pilotUI && servingProduct(choice.old)) h += note(clean(pilotProductDetails(choice.old)));
   h += '<div class="product-banner"><div><strong>' + clean(x.name) +
     "</strong><small>" + clean(packageInfo(x).detail) + "</small><small>" +
     clean(servingProduct(x) ? pilotProductDetails(x) : x.id) +
     '</small></div><div class="skuart">' + productArt(x) + "</div></div>";
+  if (pilotUI && route.servingPick) h += note("תמונת האריזה חסרה במחירון. אפשר לזהות אותה לפי התיאור והברקוד.");
   if (servingProduct(x)) h += note(choice.exact
     ? "אשרו שזו אותה אריזה. הכמות והשורה הקיימת יישמרו."
     : (choice.old.sku ? "זו בחירת תחליף לשורה. השינוי חל רק לאחר האישור." : "אשרו את המוצר והכמות לבקשה."));
@@ -1825,6 +1910,7 @@ function offer() {
   }
   if (choice.qty != null) {
     h += section("כמות לאישור", amountLabel(choice.qty, x));
+    if (pilotUI && useServing() && route.servingPick) h += servingItemDetails(x, choice.qty, false);
   } else {h += numField(
       "offerQty",
       weighted(x) ? "כמה ק״ג לקחת?" : "כמה אריזות לקחת?",
@@ -1848,7 +1934,8 @@ function offer() {
     pri(
       "confirmMatch",
       x.id,
-      choice.exact ? "אישור התאמה לאותה אריזה" : choice.qty == null
+      choice.exact ? "אישור התאמה לאותה אריזה" : pilotUI && route.servingPick && choice.old.sku
+        ? "אישור התחליף והכמות" : choice.qty == null
         ? "אישור המוצר והכמות"
         : "בחירת " + amountLabel(choice.qty, x),
     ),
@@ -1876,13 +1963,29 @@ function prefs() {
 }
 function clubs() {
   let h = heading("העדפות קנייה", "מועדוני לקוחות",
-    "הזינו רק מזהה מועדון כפי שמופיע במחירון, ללא מספר חבר או פרטים אישיים.");
+    pilotUI ? "בחרו את המועדון שלכם לפי ההצעה שהתקבלה מהסניף. הבחירה נשמרת במכשיר."
+      : "הזינו רק מזהה מועדון כפי שמופיע במחירון, ללא מספר חבר או פרטים אישיים.");
   const stores = selectedBranches().filter((branch) => branch.serving);
+  const release = pilot.directory && releaseKey(pilot.directory);
+  const quotes = pilotUI ? [ui.pilotItem?.data, ui.pilotQuote?.data]
+    .filter((data) => data && release && releaseKey(data) === release) : [];
   for (const branch of stores) {
     const id = branch.serving.id;
-    h += '<label class="field">' + clean(branch.name) +
+    const known = [...new Set(quotes.flatMap((data) => data.lines.flatMap((line) =>
+      (line.stores[id]?.promotions || []).map((offer) => offer.club_id)
+    )).filter((club) => typeof club === "string" && club !== "0" && /^[\w-]{1,100}$/.test(club)))];
+    const saved = clubIds(id);
+    if (pilotUI) {
+      h += '<fieldset class="pilot-clubs"><legend>' + clean(pilotStoreName(branch)) + '</legend>';
+      for (const club of known) h += '<label class="pilot-check"><input type="checkbox" data-club-store="' +
+        clean(id) + '" value="' + clean(club) + '"' + (saved.includes(club) ? " checked" : "") +
+        '><span>יש לי חברות במועדון <bdi>' + clean(club) + "</bdi></span></label>";
+      if (!known.length) h += note("בהצעות שנטענו לסניף הזה עדיין אין מזהה מועדון.");
+    }
+    h += '<label class="field">' + (pilotUI ? "מזהים נוספים מהמחירון (רשות)" : clean(branch.name)) +
       '<input data-club="' + clean(id) + '" type="text" maxlength="300" autocomplete="off" value="' +
-      clean(clubIds(id).join(", ")) + '"></label>';
+      clean(saved.filter((club) => !known.includes(club)).join(", ")) + '"></label>';
+    if (pilotUI) h += "</fieldset>";
   }
   if (!stores.length) h += callout("טרם נבחרו סניפי v1", "", false, "go", "branches");
   h += note("ההעדפות נשמרות במכשיר הזה בלבד. מבצע ייכלל רק כשכל התנאים שנתמכים אומתו.");
@@ -2096,6 +2199,7 @@ function priority() {
 function source() {
   if (useServing()) {
     const h = heading("שקיפות", "מאיפה המחיר?", "מקור v1 · " + clean(sourceTime(pilot.directory?.generated_at))) +
+      (pilotUI && pilot.directory ? value("גרסת המחירון", "<bdi>" + clean(releaseLabel(releaseKey(pilot.directory))) + "</bdi>") : "") +
       quoteNotice() + selectedBranches().map((branch) => row("go", "branches", clean(branch.name),
         clean(branch.serving ? servingBranchDetails(branch.serving) : "לסניף אין כיסוי ב־v1"), "store")).join("") +
       (pilot.directory?.unresolved_count ? note(pilot.directory.unresolved_count + " סניפים עם זהות לא מוכרעת הוחרגו.") : "") +
@@ -2429,6 +2533,23 @@ function showPlan(p, fromCompare, choices) {
       ).join("") + mapLink(sid) + "</details>";
   }
   const f = routeFacts(p, choices.single);
+  if (pilotUI && p.serving && split) {
+    const rows = [...p.rows, ...(choices.single?.rows || [])];
+    const reasons = [
+      (!p.complete || !choices.single?.complete) && "לחלק מהמוצרים חסר מחיר באחד המסלולים.",
+      rows.some((r) => r.freshness !== "fresh") && "יש מחירים שמועד המקור שלהם ישן או לא מאומת.",
+      rows.some((r) => r.fallback) && "חלק מהשורות משתמשות במחיר ממקור גיבוי.",
+      rows.some((r) => r.substitute) && "אחד המסלולים כולל תחליף למוצר שהתבקש.",
+    ].filter(Boolean);
+    h += '<details class="pilot-disclosure"><summary>למה לפצל את הסל?</summary><p>' +
+      "ההשוואה נותנת עדיפות למסלול שבו תומחרו יותר מוצרים. בכיסוי זהה נבדקת גם עלות העצירות." +
+      "</p>" + value("מוצרים שתומחרו בפיצול", p.rows.length + " מתוך " + n) +
+      (choices.single ? value("מוצרים שתומחרו בסניף אחד", choices.single.rows.length + " מתוך " + n) : "") +
+      value("עלות לכל עצירה נוספת", cash(S.prefs.cost)) +
+      (f ? "<p>שני המסלולים מכסים את אותן כמויות במחירים עדכניים. פירוט הפער מופיע מתחת למסלול.</p>"
+        : "<p>פער חיסכון אינו זמין להשוואה הזו.</p><ul>" + reasons.map((r) => "<li>" + r + "</li>").join("") + "</ul>") +
+      btn("go", "priority", "שינוי עלות עצירה", "text-action", "settings") + "</details>";
+  }
   if (f) {
     h += savingStrip(f) + callout(
       f.net < 0
@@ -3019,6 +3140,7 @@ const views = {
   offer,
   prefs,
   clubs,
+  ...(pilotUI && { linkReview }),
   account,
   branches,
   routine,
@@ -3131,9 +3253,21 @@ function render(top = false) {
       ["prefs", "העדפות וחשבון", "settings"],
     ].map(([k, t, i]) => navbtn(k, t, i, false)).join("");
   if (menu.open) menu.close();
-  if (useServing() && ["home", "compare", "drivers", "gaps", "plan", "item"].includes(name)) requestPilotBasket();
-  (views[name] || home)();
-  if (top) box.scrollTop = 0;
+  const offline = pilotUI && !navigator.onLine;
+  if (!offline && useServing() && ["home", "compare", "drivers", "gaps", "plan", "item"].includes(name)) requestPilotBasket();
+  if (offline && name === "home" && !S.active) writeList(Object.keys(S.today));
+  else if (offline && ["compare", "plan", "drivers"].includes(name)) {
+    setPage(heading("הקנייה המשפחתית", "בדיקת המחירים ממתינה לחיבור",
+      "הרשימה זמינה לעריכה. כשהחיבור יחזור נבדוק באיזו גרסה אפשר לתמחר אותה."),
+      S.active ? pri("go", "shop", "המשך הקנייה הפתוחה") : pri("go", "today", "עריכת הרשימה"));
+  } else (views[name] || home)();
+  if (top) {
+    box.scrollTop = 0;
+    if (pilotUI) {
+      const title = box.querySelector("h1");
+      if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
+    }
+  }
   box.setAttribute("data-screen", name);
   toast();
 }
@@ -3379,11 +3513,14 @@ function replaceItem(selected, quantity) {
     return;
   }
   const inSaved = route.origin === "pantry", pool = inSaved ? S.saved : S.today;
+  const destination = inSaved ? "pantry" : pilotUI && route.origin === "linkReview" ? "linkReview" : "today";
   if (servingProduct(x) && offerChoice(x).exact && pool[from]) {
-    if (servingProduct(S.known[from])) S.known[from] = { ...x, id: from };
-    else S.servingLinks[from] = x.serving;
+    if (servingProduct(S.known[from])) {
+      S.known[from] = { ...x, id: from };
+      if (S.servingLinks[from]) S.servingLinks[from] = x.serving;
+    } else S.servingLinks[from] = x.serving;
     save();
-    go(inSaved ? "pantry" : "today", {}, true);
+    go(destination, {}, true);
     flash("המוצר המדויק שויך לגרסת המחירונים");
     return;
   }
@@ -3408,7 +3545,7 @@ function replaceItem(selected, quantity) {
     }
   }
   save();
-  go(inSaved ? "pantry" : "today", {}, true);
+  go(destination, {}, true);
   flash("השיוך נשמר");
 }
 function mapLink(id) {
@@ -3556,9 +3693,7 @@ function dispatch(a, v, el) {
       }
       break;
     case "clubsSave":
-      if ([...box.querySelectorAll("[data-club]")].every(
-        (field) => updateClubs(field.dataset.club, field.value)
-      )) {
+      if (saveClubFields()) {
         back();
         flash("העדפות המועדון נשמרו במכשיר");
       } else flash("בדקו את מזהי המועדון שהוזנו.");
@@ -3810,7 +3945,7 @@ function dispatch(a, v, el) {
         : priced.includes(S.prefs.base)
         ? S.prefs.base
         : priced[0];
-      go("match", { id: v, shelf: false, origin: route.context, quoteBranch });
+      go("match", { id: v, shelf: false, origin: route.name === "linkReview" ? "linkReview" : route.context, quoteBranch });
       break;
     }
     case "reviewOffer": {
@@ -3836,6 +3971,12 @@ function dispatch(a, v, el) {
       break;
     case "confirmMatch": {
       const product = selectedProduct(v), choice = offerChoice(product);
+      if (pilotUI && route.servingPick && (!useServing() || !pilot.directory ||
+          product.serving?.release !== releaseKey(pilot.directory))) {
+        back();
+        flash("המחירון התחלף. בחרו שוב את האריזה בגרסה הזמינה.");
+        break;
+      }
       const qty = choice.qty ??
         inputQty(box.querySelector('[data-input="offerQty"]')?.value, product);
       if (!qty) {
@@ -4537,6 +4678,7 @@ async function boot() {
     switchLocal(guestKey);
     const restored = window.history.state, hash = location.hash.slice(1);
     const direct = [
+      ...(pilotUI ? ["linkReview", "clubs"] : []),
       "home",
       "today",
       "pantry",
@@ -4583,7 +4725,12 @@ async function boot() {
       navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" })
         .catch(() => {});
     }
+    if (pilotUI) window.addEventListener("offline", () => {
+      updateConnectionNotice();
+      if (["home", "compare", "plan", "drivers"].includes(route.name)) safeRedraw();
+    });
     window.addEventListener("online", () => {
+      updateConnectionNotice();
       if (pilotEnabled && !pilot.legacy) void loadPilotDirectory(true);
       else { void refreshNational(true); void refreshPrices(); }
       if (!services) void connect();
