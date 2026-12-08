@@ -17,6 +17,9 @@ assert.equal(search.release_id, release, "This reference test uses the fixed Goo
 assert.equal(search.state, "awaiting_choice");
 assert.equal(search.quote, null);
 assert.equal(search.candidates.length, 1);
+assert.equal(search.candidates[0].catalog_profile.suggested_family.department_id, "personal-care");
+assert.equal(search.candidates[0].catalog_profile.manufacturer, null);
+assert.deepEqual(search.candidates[0].catalog_profile.declared_pack, {quantity:5, unit:"יחידות"});
 const approval = { release_id: release, product_id: search.candidates[0].product.id };
 const request = { ...find, approval, quote: { store_ids: [branch], regions: ["h-live"], quantity: 2, unit: "package" } };
 const accepted = await query(request);
