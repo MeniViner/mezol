@@ -1,0 +1,869 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2210" height="2040" viewBox="0 0 2210 2040" role="img" aria-labelledby="series-title series-desc" xml:lang="he" font-family="Arial Hebrew, Arial, sans-serif">
+  <title id="series-title">MeZol | הקנייה המשפחתית</title>
+  <desc id="series-desc">עשרה מסכי טלפון, בשתי שורות מימין לשמאל. כפתורים מעבירים בין המסכים. מחירוני אשקלון מ־25 בנובמבר 2026.</desc>
+  <defs>
+    <clipPath id="phone">
+      <rect x="0" y="0" width="390" height="844" rx="27" fill="white" />
+    </clipPath>
+  </defs>
+  <g id="canvas" inkscape:groupmode="layer" inkscape:label="לוח מסכים">
+    <title>לוח מסכים</title>
+    <rect x="0" y="0" width="2210" height="2040" fill="#e8e9de" />
+    <text x="2162" y="62" font-size="38" fill="#183f34" font-weight="700" font-family="Georgia, Times New Roman, serif" direction="ltr" text-anchor="end" font-style="italic" letter-spacing="-2">MeZol</text>
+    <line x1="2039" y1="32" x2="2039" y2="67" stroke="#9da996" stroke-width="1" />
+    <text x="2019" y="57" font-size="29" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">הקנייה המשפחתית</text>
+    <text x="48" y="53" font-size="16" fill="#53665a" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">אשקלון  ·  26 בנובמבר 2026</text>
+    <line x1="48" y1="85" x2="2162" y2="85" stroke="#9da996" stroke-width="1" />
+    <text x="1772" y="987" font-size="14" fill="#53665a" font-weight="600" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">01</text>
+    <text x="2162" y="988" font-size="22" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">רשימת המקור</text>
+    <text x="2162" y="1011" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מחלקות ופריטים שדורשים תשומת לב</text>
+    <line x1="1772" y1="1025" x2="2162" y2="1025" stroke="#b9c1b1" stroke-width="1" />
+    <text x="1341" y="987" font-size="14" fill="#53665a" font-weight="600" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">02</text>
+    <text x="1731" y="988" font-size="22" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">ייבוא וקליטה</text>
+    <text x="1731" y="1011" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">תצוגה מקדימה עם שתי בקשות להבהרה</text>
+    <line x1="1341" y1="1025" x2="1731" y2="1025" stroke="#b9c1b1" stroke-width="1" />
+    <text x="910" y="987" font-size="14" fill="#53665a" font-weight="600" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">03</text>
+    <text x="1300" y="988" font-size="22" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">בדיקת כמות</text>
+    <text x="1300" y="1011" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מספר האריזות, תכולה ומחיר לשורה</text>
+    <line x1="910" y1="1025" x2="1300" y2="1025" stroke="#b9c1b1" stroke-width="1" />
+    <text x="479" y="987" font-size="14" fill="#53665a" font-weight="600" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">04</text>
+    <text x="869" y="988" font-size="22" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">חיפוש בסניף</text>
+    <text x="869" y="1011" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">בקבוק אחד מול מארז של שישה</text>
+    <line x1="479" y1="1025" x2="869" y2="1025" stroke="#b9c1b1" stroke-width="1" />
+    <text x="48" y="987" font-size="14" fill="#53665a" font-weight="600" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">05</text>
+    <text x="438" y="988" font-size="22" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">בחירת סניפים</text>
+    <text x="438" y="1011" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">פורמט, כתובת והסניף הרגיל להשוואה</text>
+    <line x1="48" y1="1025" x2="438" y2="1025" stroke="#b9c1b1" stroke-width="1" />
+    <text x="1772" y="1944" font-size="14" fill="#53665a" font-weight="600" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">06</text>
+    <text x="2162" y="1945" font-size="22" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">השוואת סל זהה</text>
+    <text x="2162" y="1968" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">סניף אחד מול פיצול בתוספת עלות עצירה</text>
+    <line x1="1772" y1="1982" x2="2162" y2="1982" stroke="#b9c1b1" stroke-width="1" />
+    <text x="1341" y="1944" font-size="14" fill="#53665a" font-weight="600" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">07</text>
+    <text x="1731" y="1945" font-size="22" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">פירוט החיסכון</text>
+    <text x="1731" y="1968" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">תרומת המוצרים להפרש בין שני סניפים</text>
+    <line x1="1341" y1="1982" x2="1731" y2="1982" stroke="#b9c1b1" stroke-width="1" />
+    <text x="910" y="1944" font-size="14" fill="#53665a" font-weight="600" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">08</text>
+    <text x="1300" y="1945" font-size="22" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">שתי תחנות</text>
+    <text x="1300" y="1968" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">סל שלם מול מחיר חלקי של סניף יחיד</text>
+    <line x1="910" y1="1982" x2="1300" y2="1982" stroke="#b9c1b1" stroke-width="1" />
+    <text x="479" y="1944" font-size="14" fill="#53665a" font-weight="600" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">09</text>
+    <text x="869" y="1945" font-size="22" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">קנייה ביד אחת</text>
+    <text x="869" y="1968" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מוצר חסר, חלופה או השארה להמשך</text>
+    <line x1="479" y1="1982" x2="869" y2="1982" stroke="#b9c1b1" stroke-width="1" />
+    <text x="48" y="1944" font-size="14" fill="#53665a" font-weight="600" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">10</text>
+    <text x="438" y="1945" font-size="22" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">סיכום ושימוש חוזר</text>
+    <text x="438" y="1968" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מה תוכנן ומה שולם לפי קבלות</text>
+    <line x1="48" y1="1982" x2="438" y2="1982" stroke="#b9c1b1" stroke-width="1" />
+  </g>
+  <view id="view-family" viewBox="1772 110 390 844" preserveAspectRatio="xMidYMid meet" />
+  <g id="family" transform="translate(1772 110)" role="group" aria-label="הקנייה המשפחתית" inkscape:groupmode="layer" inkscape:label="רשימת המקור">
+    <title>רשימת המקור</title>
+    <g clip-path="url(#phone)">
+      <rect x="0" y="0" width="390" height="844" fill="#fffaf0" />
+      <text x="24" y="27" font-size="14" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">09:41</text>
+      <rect x="298" y="23" width="3.4" height="4" rx="1" fill="#183f34" />
+      <rect x="303" y="20" width="3.4" height="7" rx="1" fill="#183f34" />
+      <rect x="308" y="17" width="3.4" height="10" rx="1" fill="#183f34" />
+      <rect x="313" y="14" width="3.4" height="13" rx="1" fill="#183f34" />
+      <path d="M323 19q7-6 14 0m-11 3q4-4 8 0m-6 3q2-2 4 0" fill="none" stroke="#183f34" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="345" y="16" width="20" height="11" rx="2.4" fill="none" stroke="#183f34" stroke-width="1" />
+      <rect x="347" y="18" width="15" height="7" rx="1" fill="#183f34" />
+      <rect x="366" y="19" width="2" height="5" rx="1" fill="#183f34" />
+      <text x="366" y="76" font-size="29" fill="#183f34" font-weight="700" font-family="Georgia, Times New Roman, serif" direction="ltr" text-anchor="end" font-style="italic" letter-spacing="-1.8">MeZol</text>
+      <a href="#view-family" aria-label="חזרה לרשימה" xlink:href="#view-family">
+        <title>חזרה לרשימה</title>
+        <g transform="translate(24 59) scale(0.833333)" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="53" y="75" font-size="15" fill="#183f34" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">ניווט</text>
+      </a>
+      <line x1="24" y1="95" x2="366" y2="95" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="127" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">הרשימה הפעילה</text>
+      <text x="366" y="171" font-size="39" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">הקנייה המשפחתית</text>
+      <g id="produce-illustration" transform="translate(23 172) scale(.91)" inkscape:groupmode="layer" inkscape:label="איור קלמנטינות">
+        <title>איור קלמנטינות</title>
+        <desc>שתי קלמנטינות וענף עלים באיור וקטורי.</desc>
+        <path d="M22 51Q44 17 84 15M54 26q8-17 28-23M59 23q-1 26 15 37" fill="none" stroke="#183f34" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M38 34Q15 36 5 18Q26 12 38 34Z" fill="#183f34" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M49 25Q36 6 16 7Q24 23 49 25Z" fill="#577556" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M65 21Q69 0 95 0Q89 16 65 21Z" fill="#183f34" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M76 17Q92 12 104 25Q88 33 76 17Z" fill="#668266" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M10 19q15 4 25 13M71 16Q84 7 91 4M79 18l18 7" fill="none" stroke="#c6d1ac" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M33 35C49 30 62 40 62 56C62 73 49 83 33 83C16 82 7 73 8 57C9 43 19 34 33 35Z" fill="#f1a266" stroke="#183f34" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M71 46C86 40 103 48 104 62C106 77 96 89 80 90C62 92 51 83 50 69C49 55 57 47 71 46Z" fill="#ed8c4a" stroke="#183f34" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="m26 35 6 5 7-6m-7 6 2-7m31 14 6 4 7-5m-7 5-1-6" fill="none" stroke="#183f34" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M15 59l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M17 65l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M21 70l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M26 73l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M31 74l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M22 66l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M95 66l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M93 73l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M90 77l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M85 80l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M78 82l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M83 76l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M34 45l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M40 46l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M66 56l1.7 -1.4" fill="none" stroke="#9b542f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="366" y="207" font-size="23" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">76 שורות קנייה</text>
+      <text x="366" y="232" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">74 סווגו למחלקות</text>
+      <a href="#view-import" aria-label="פתיחת בקשות להבהרה" xlink:href="#view-import">
+        <title>פתיחת בקשות להבהרה</title>
+        <rect x="24" y="272" width="342" height="65" rx="9" fill="#fae9d5" />
+        <rect x="361" y="284" width="3" height="41" rx="1.5" fill="#aa4f29" />
+        <text x="349" y="296" font-size="14" fill="#aa4f29" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">2 בקשות דורשות הבהרה</text>
+        <text x="349" y="317" font-size="14" fill="#183f34" font-weight="450" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">רסק לעוגה וחטיף לבית הספר בלי בוטנים</text>
+      </a>
+      <text x="366" y="371" font-size="18" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">לפי מחלקות</text>
+      <text x="24" y="371" font-size="13" fill="#53665a" font-weight="550" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">10 מחלקות</text>
+      <line x1="24" y1="383" x2="366" y2="383" stroke="#183f34" stroke-width="1.2" />
+      <a href="#view-import" aria-label="מזווה ושימורים" xlink:href="#view-import">
+        <title>מזווה ושימורים</title>
+        <text x="366" y="407" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מזווה ושימורים</text>
+        <text x="366" y="428" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">אורז, פסטה, עדשים ועוד</text>
+        <text x="24" y="416" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">26 פריטים</text>
+        <line x1="24" y1="444" x2="366" y2="444" stroke="#ced1c0" stroke-width="1" />
+      </a>
+      <a href="#view-units" aria-label="חלב וביצים" xlink:href="#view-units">
+        <title>חלב וביצים</title>
+        <text x="366" y="467" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">חלב וביצים</text>
+        <text x="366" y="488" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">חלב, גבינה, חמאה וביצים</text>
+        <text x="24" y="476" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">10 פריטים</text>
+        <line x1="24" y1="504" x2="366" y2="504" stroke="#ced1c0" stroke-width="1" />
+      </a>
+      <a href="#view-units" aria-label="קפואים" xlink:href="#view-units">
+        <title>קפואים</title>
+        <text x="366" y="527" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">קפואים</text>
+        <text x="366" y="548" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">שעועית ירוקה, שניצל תירס ועוד</text>
+        <text x="24" y="536" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">8 פריטים</text>
+        <line x1="24" y1="564" x2="366" y2="564" stroke="#ced1c0" stroke-width="1" />
+      </a>
+      <a href="#view-search" aria-label="ניקיון ונייר" xlink:href="#view-search">
+        <title>ניקיון ונייר</title>
+        <text x="366" y="587" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">ניקיון ונייר</text>
+        <text x="366" y="608" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מדיח, כביסה ונייר לבית</text>
+        <text x="24" y="596" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">8 פריטים</text>
+        <line x1="24" y1="624" x2="366" y2="624" stroke="#ced1c0" stroke-width="1" />
+      </a>
+      <a href="#view-import" aria-label="הדבקה מרשימה" xlink:href="#view-import">
+        <title>הדבקה מרשימה</title>
+        <g transform="translate(342 656) scale(0.916667)" aria-hidden="true">
+          <path d="M9 5H6a1 1 0 0 0-1 1v14h14V6a1 1 0 0 0-1-1h-3 M9 3h6v4H9z M9 11h6m-6 4h5" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="331" y="673" font-size="16" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">הדבקה מרשימה אחרת</text>
+      </a>
+      <rect x="0" y="729" width="390" height="115" fill="#fffaf0" />
+      <line x1="0" y1="729" x2="390" y2="729" stroke="#ced1c0" stroke-width="1" />
+      <a href="#view-units" aria-label="בדיקת מוצרים וכמויות" xlink:href="#view-units">
+        <title>בדיקת מוצרים וכמויות</title>
+        <rect x="20" y="746" width="350" height="58" rx="14" fill="#183f34" />
+        <text x="195" y="782" font-size="19" fill="#fffdf6" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">בדיקת מוצרים וכמויות</text>
+        <circle cx="48" cy="775" r="14" fill="#ed8c4a" />
+        <g transform="translate(39 766) scale(0.75)" aria-hidden="true">
+          <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      </a>
+      <rect x="147" y="827" width="96" height="4" rx="2" fill="#183f34" />
+    </g>
+    <rect x="0.5" y="0.5" width="389" height="843" rx="27" fill="none" stroke="#9da996" />
+  </g>
+  <view id="view-import" viewBox="1341 110 390 844" preserveAspectRatio="xMidYMid meet" />
+  <g id="import" transform="translate(1341 110)" role="group" aria-label="הדבקת רשימה" inkscape:groupmode="layer" inkscape:label="ייבוא וקליטה">
+    <title>ייבוא וקליטה</title>
+    <g clip-path="url(#phone)">
+      <rect x="0" y="0" width="390" height="844" fill="#fffaf0" />
+      <text x="24" y="27" font-size="14" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">09:41</text>
+      <rect x="298" y="23" width="3.4" height="4" rx="1" fill="#183f34" />
+      <rect x="303" y="20" width="3.4" height="7" rx="1" fill="#183f34" />
+      <rect x="308" y="17" width="3.4" height="10" rx="1" fill="#183f34" />
+      <rect x="313" y="14" width="3.4" height="13" rx="1" fill="#183f34" />
+      <path d="M323 19q7-6 14 0m-11 3q4-4 8 0m-6 3q2-2 4 0" fill="none" stroke="#183f34" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="345" y="16" width="20" height="11" rx="2.4" fill="none" stroke="#183f34" stroke-width="1" />
+      <rect x="347" y="18" width="15" height="7" rx="1" fill="#183f34" />
+      <rect x="366" y="19" width="2" height="5" rx="1" fill="#183f34" />
+      <text x="366" y="76" font-size="29" fill="#183f34" font-weight="700" font-family="Georgia, Times New Roman, serif" direction="ltr" text-anchor="end" font-style="italic" letter-spacing="-1.8">MeZol</text>
+      <a href="#view-family" aria-label="חזרה לרשימה" xlink:href="#view-family">
+        <title>חזרה לרשימה</title>
+        <g transform="translate(24 59) scale(0.833333)" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="53" y="75" font-size="15" fill="#183f34" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">ניווט</text>
+      </a>
+      <line x1="24" y1="95" x2="366" y2="95" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="127" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">ייבוא מסאלי או מהודעה</text>
+      <text x="366" y="171" font-size="39" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">הדבקת רשימה</text>
+      <text x="366" y="202" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">כל שורה נשמרת עם הניסוח והכמות שהקלדת.</text>
+      <rect x="24" y="222" width="342" height="125" rx="13" fill="#fffdf6" stroke="#ced1c0" />
+      <g transform="translate(41 237) scale(0.791667)" aria-hidden="true">
+        <path d="M9 5H6a1 1 0 0 0-1 1v14h14V6a1 1 0 0 0-1-1h-3 M9 3h6v4H9z M9 11h6m-6 4h5" fill="none" stroke="#53665a" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="349" y="253" font-size="15" fill="#183f34" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">3 שעועית ירוקה חתוכה סנפרוסט 800 גרם</text>
+      <text x="349" y="280" font-size="15" fill="#183f34" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">בצל יבש קילו וחצי</text>
+      <text x="349" y="308" font-size="15" fill="#183f34" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">חטיף לבית הספר בלי בוטנים</text>
+      <text x="349" y="331" font-size="13" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">ועוד 73 שורות</text>
+      <rect x="24" y="367" width="342" height="71" rx="12" fill="#183f34" />
+      <text x="347" y="393" font-size="18" fill="#fffdf6" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">הרשימה נקלטה</text>
+      <text x="347" y="418" font-size="14" fill="#fffdf6" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">74 שויכו למחלקה  ·  2 דורשות הבהרה</text>
+      <text x="366" y="475" font-size="18" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מה צריך לברר?</text>
+      <line x1="24" y1="487" x2="366" y2="487" stroke="#183f34" stroke-width="1.2" />
+      <a href="#view-search" aria-label="רסק בשביל העוגה" xlink:href="#view-search">
+        <title>רסק בשביל העוגה</title>
+        <text x="366" y="512" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">רסק בשביל העוגה</text>
+        <text x="366" y="533" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">איזה רסק רצית להוסיף?</text>
+        <text x="24" y="521" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">לבחירה</text>
+        <line x1="24" y1="555" x2="366" y2="555" stroke="#ced1c0" stroke-width="1" />
+      </a>
+      <a href="#view-search" aria-label="חטיף לבית הספר בלי בוטנים" xlink:href="#view-search">
+        <title>חטיף לבית הספר בלי בוטנים</title>
+        <text x="366" y="578" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">חטיף לבית הספר בלי בוטנים</text>
+        <text x="366" y="599" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">צריך לבחור מוצר ולבדוק את הסימון על האריזה.</text>
+        <line x1="24" y1="625" x2="366" y2="625" stroke="#ced1c0" stroke-width="1" />
+      </a>
+      <text x="366" y="665" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">אפשר להמשיך לקנות ולחזור לשתי השורות.</text>
+      <rect x="0" y="729" width="390" height="115" fill="#fffaf0" />
+      <line x1="0" y1="729" x2="390" y2="729" stroke="#ced1c0" stroke-width="1" />
+      <a href="#view-family" aria-label="המשך לרשימה" xlink:href="#view-family">
+        <title>המשך לרשימה</title>
+        <rect x="20" y="746" width="350" height="58" rx="14" fill="#183f34" />
+        <text x="195" y="782" font-size="19" fill="#fffdf6" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">המשך לרשימה</text>
+        <circle cx="48" cy="775" r="14" fill="#ed8c4a" />
+        <g transform="translate(39 766) scale(0.75)" aria-hidden="true">
+          <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      </a>
+      <rect x="147" y="827" width="96" height="4" rx="2" fill="#183f34" />
+    </g>
+    <rect x="0.5" y="0.5" width="389" height="843" rx="27" fill="none" stroke="#9da996" />
+  </g>
+  <view id="view-units" viewBox="910 110 390 844" preserveAspectRatio="xMidYMid meet" />
+  <g id="units" transform="translate(910 110)" role="group" aria-label="כמה אריזות?" inkscape:groupmode="layer" inkscape:label="בדיקת כמות">
+    <title>בדיקת כמות</title>
+    <g clip-path="url(#phone)">
+      <rect x="0" y="0" width="390" height="844" fill="#fffaf0" />
+      <text x="24" y="27" font-size="14" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">09:41</text>
+      <rect x="298" y="23" width="3.4" height="4" rx="1" fill="#183f34" />
+      <rect x="303" y="20" width="3.4" height="7" rx="1" fill="#183f34" />
+      <rect x="308" y="17" width="3.4" height="10" rx="1" fill="#183f34" />
+      <rect x="313" y="14" width="3.4" height="13" rx="1" fill="#183f34" />
+      <path d="M323 19q7-6 14 0m-11 3q4-4 8 0m-6 3q2-2 4 0" fill="none" stroke="#183f34" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="345" y="16" width="20" height="11" rx="2.4" fill="none" stroke="#183f34" stroke-width="1" />
+      <rect x="347" y="18" width="15" height="7" rx="1" fill="#183f34" />
+      <rect x="366" y="19" width="2" height="5" rx="1" fill="#183f34" />
+      <text x="366" y="76" font-size="29" fill="#183f34" font-weight="700" font-family="Georgia, Times New Roman, serif" direction="ltr" text-anchor="end" font-style="italic" letter-spacing="-1.8">MeZol</text>
+      <a href="#view-family" aria-label="חזרה לרשימה" xlink:href="#view-family">
+        <title>חזרה לרשימה</title>
+        <g transform="translate(24 59) scale(0.833333)" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="53" y="75" font-size="15" fill="#183f34" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">ניווט</text>
+      </a>
+      <line x1="24" y1="95" x2="366" y2="95" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="127" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">בדיקת מוצר  ·  קפואים</text>
+      <text x="366" y="171" font-size="39" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">כמה אריזות?</text>
+      <text x="366" y="202" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">קרפור היפר אשקלון צפוני</text>
+      <rect x="24" y="221" width="342" height="109" rx="12" fill="#e6ecdf" />
+      <g transform="translate(32 237) scale(0.92)">
+        <path d="m15 9 44-2-3 11 3 57q-20 6-45 0l3-56z" fill="#d5dabc" stroke="#183f34" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="m16 16 40-2m-40 53 41 1" fill="none" stroke="#56795b" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M23 51q5-16 23-20-5 17-23 20z" fill="#56795b" stroke="#183f34" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M30 57q5-16 23-20-5 17-23 20z" fill="#56795b" stroke="#183f34" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M25 43q5-16 23-20-5 17-23 20z" fill="#56795b" stroke="#183f34" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="m22 65 24-2" fill="none" stroke="#56795b" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="349" y="252" font-size="20" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">שעועית ירוקה חתוכה</text>
+      <text x="349" y="276" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">סנפרוסט  ·  800 גרם לשקית</text>
+      <text x="349" y="305" font-size="13" fill="#53665a" font-weight="550" font-family="Arial, sans-serif" direction="ltr" text-anchor="end" style="font-variant-numeric:tabular-nums">7290000104720</text>
+      <text x="366" y="370" font-size="18" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מה ביקשת</text>
+      <line x1="24" y1="382" x2="366" y2="382" stroke="#183f34" stroke-width="1.2" />
+      <text x="366" y="410" font-size="22" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">3 שקיות</text>
+      <text x="366" y="434" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">800 גרם בכל שקית</text>
+      <rect x="25" y="395" width="113" height="42" rx="10" fill="#fffdf6" stroke="#ced1c0" />
+      <text x="42" y="423" font-size="20" fill="#183f34" font-weight="600" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">−</text>
+      <text x="82" y="422" font-size="17" fill="#183f34" font-weight="700" font-family="Arial, sans-serif" direction="ltr" text-anchor="middle" style="font-variant-numeric:tabular-nums">3</text>
+      <text x="120" y="423" font-size="19" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="middle" style="font-variant-numeric:tabular-nums">+</text>
+      <line x1="24" y1="459" x2="366" y2="459" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="487" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מחיר לשקית</text>
+      <text x="366" y="508" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">לפי מחירון הסניף</text>
+      <text x="24" y="497" font-size="20" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪20.10</text>
+      <line x1="24" y1="524" x2="366" y2="524" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="547" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">משקל כולל</text>
+      <text x="366" y="568" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">לכל שלוש השקיות</text>
+      <text x="24" y="556" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">2.4 ק״ג</text>
+      <line x1="24" y1="584" x2="366" y2="584" stroke="#ced1c0" stroke-width="1" />
+      <rect x="24" y="606" width="342" height="71" rx="12" fill="#183f34" />
+      <text x="349" y="650" font-size="17" fill="#fffdf6" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">סך הכול לשורה</text>
+      <text x="40" y="653" font-size="31" fill="#fffdf6" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪60.30</text>
+      <rect x="0" y="729" width="390" height="115" fill="#fffaf0" />
+      <line x1="0" y1="729" x2="390" y2="729" stroke="#ced1c0" stroke-width="1" />
+      <a href="#view-search" aria-label="אישור 3 שקיות" xlink:href="#view-search">
+        <title>אישור 3 שקיות</title>
+        <rect x="20" y="746" width="350" height="58" rx="14" fill="#183f34" />
+        <text x="195" y="782" font-size="19" fill="#fffdf6" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">אישור 3 שקיות</text>
+        <circle cx="48" cy="775" r="14" fill="#ed8c4a" />
+        <g transform="translate(39 766) scale(0.75)" aria-hidden="true">
+          <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      </a>
+      <rect x="147" y="827" width="96" height="4" rx="2" fill="#183f34" />
+    </g>
+    <rect x="0.5" y="0.5" width="389" height="843" rx="27" fill="none" stroke="#9da996" />
+  </g>
+  <view id="view-search" viewBox="479 110 390 844" preserveAspectRatio="xMidYMid meet" />
+  <g id="search" transform="translate(479 110)" role="group" aria-label="בחירת מוצר" inkscape:groupmode="layer" inkscape:label="חיפוש בסניף">
+    <title>חיפוש בסניף</title>
+    <g clip-path="url(#phone)">
+      <rect x="0" y="0" width="390" height="844" fill="#fffaf0" />
+      <text x="24" y="27" font-size="14" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">09:41</text>
+      <rect x="298" y="23" width="3.4" height="4" rx="1" fill="#183f34" />
+      <rect x="303" y="20" width="3.4" height="7" rx="1" fill="#183f34" />
+      <rect x="308" y="17" width="3.4" height="10" rx="1" fill="#183f34" />
+      <rect x="313" y="14" width="3.4" height="13" rx="1" fill="#183f34" />
+      <path d="M323 19q7-6 14 0m-11 3q4-4 8 0m-6 3q2-2 4 0" fill="none" stroke="#183f34" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="345" y="16" width="20" height="11" rx="2.4" fill="none" stroke="#183f34" stroke-width="1" />
+      <rect x="347" y="18" width="15" height="7" rx="1" fill="#183f34" />
+      <rect x="366" y="19" width="2" height="5" rx="1" fill="#183f34" />
+      <text x="366" y="76" font-size="29" fill="#183f34" font-weight="700" font-family="Georgia, Times New Roman, serif" direction="ltr" text-anchor="end" font-style="italic" letter-spacing="-1.8">MeZol</text>
+      <a href="#view-family" aria-label="חזרה לרשימה" xlink:href="#view-family">
+        <title>חזרה לרשימה</title>
+        <g transform="translate(24 59) scale(0.833333)" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="53" y="75" font-size="15" fill="#183f34" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">ניווט</text>
+      </a>
+      <line x1="24" y1="95" x2="366" y2="95" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="127" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">התאמת מוצר  ·  משקאות</text>
+      <text x="366" y="171" font-size="39" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">בחירת מוצר</text>
+      <text x="366" y="202" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">קרפור היפר אשקלון צפוני</text>
+      <rect x="24" y="222" width="342" height="51" rx="12" fill="#fffdf6" stroke="#9da996" />
+      <g transform="translate(335 236) scale(0.916667)" aria-hidden="true">
+        <path d="M20 20l-5-5M16 10a6 6 0 1 1-12 0 6 6 0 1 1 12 0z" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="324" y="254" font-size="18" fill="#183f34" font-weight="560" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">קוקה קולה זירו</text>
+      <rect x="257" y="289" width="109" height="31" rx="15.5" fill="#183f34" />
+      <text x="311.5" y="310" font-size="13" fill="#fffdf6" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">בקבוק בודד</text>
+      <rect x="165" y="289" width="81" height="31" rx="15.5" fill="#fffdf6" stroke="#ced1c0" />
+      <text x="205.5" y="310" font-size="13" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">1.5 ליטר</text>
+      <text x="366" y="360" font-size="18" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מה ביקשת</text>
+      <text x="24" y="360" font-size="13" fill="#53665a" font-weight="550" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">3 בקבוקים</text>
+      <line x1="24" y1="372" x2="366" y2="372" stroke="#183f34" stroke-width="1.2" />
+      <line x1="24" y1="380" x2="366" y2="380" stroke="#ced1c0" stroke-width="1" />
+      <a href="#view-units" aria-label="בדיקת כמות בקבוקים" xlink:href="#view-units">
+        <title>בדיקת כמות בקבוקים</title>
+        <rect x="312" y="395" width="48" height="48" rx="9" fill="#e6ecdf" />
+        <g transform="translate(318 396) scale(0.55)">
+          <path d="m28 12 0-6h13v7l-2 2 1 13q12 10 9 22l1 22q0 5-6 5H24q-6 0-6-6l1-21q-2-11 9-22l2-13z" fill="#efe0c9" stroke="#183f34" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M19 45h30l-.4 17h-30z" fill="#566f5a" stroke="#183f34" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+          <rect x="28" y="5" width="14" height="6" rx="2" fill="#ed8c4a" stroke="#183f34" />
+        </g>
+        <text x="298" y="414" font-size="18" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">בקבוק קולה זירו</text>
+        <text x="298" y="436" font-size="14" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">1.5 ליטר לבקבוק</text>
+        <text x="24" y="420" font-size="21" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪8.20</text>
+      </a>
+      <rect x="24" y="455" width="342" height="52" rx="10" fill="#e6ecdf" />
+      <g transform="translate(335 470) scale(0.833333)" aria-hidden="true">
+        <path d="m5 12 4.5 4.5L19 7" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="323" y="486" font-size="16" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">3 בקבוקים  ·  4.5 ליטר בסך הכול</text>
+      <text x="366" y="554" font-size="18" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">אריזה אחרת</text>
+      <line x1="24" y1="566" x2="366" y2="566" stroke="#183f34" stroke-width="1.2" />
+      <rect x="312" y="578" width="48" height="48" rx="9" fill="#e6ecdf" />
+      <g transform="translate(318 579) scale(0.55)">
+        <g transform="translate(12 0) scale(.46)">
+          <g transform="translate(0 0) scale(1)">
+            <path d="m28 12 0-6h13v7l-2 2 1 13q12 10 9 22l1 22q0 5-6 5H24q-6 0-6-6l1-21q-2-11 9-22l2-13z" fill="#efe0c9" stroke="#183f34" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M19 45h30l-.4 17h-30z" fill="#566f5a" stroke="#183f34" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+            <rect x="28" y="5" width="14" height="6" rx="2" fill="#ed8c4a" stroke="#183f34" />
+          </g>
+        </g>
+        <g transform="translate(22 0) scale(.46)">
+          <g transform="translate(0 0) scale(1)">
+            <path d="m28 12 0-6h13v7l-2 2 1 13q12 10 9 22l1 22q0 5-6 5H24q-6 0-6-6l1-21q-2-11 9-22l2-13z" fill="#efe0c9" stroke="#183f34" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M19 45h30l-.4 17h-30z" fill="#566f5a" stroke="#183f34" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+            <rect x="28" y="5" width="14" height="6" rx="2" fill="#ed8c4a" stroke="#183f34" />
+          </g>
+        </g>
+        <g transform="translate(30 0) scale(.46)">
+          <g transform="translate(0 0) scale(1)">
+            <path d="m28 12 0-6h13v7l-2 2 1 13q12 10 9 22l1 22q0 5-6 5H24q-6 0-6-6l1-21q-2-11 9-22l2-13z" fill="#efe0c9" stroke="#183f34" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M19 45h30l-.4 17h-30z" fill="#566f5a" stroke="#183f34" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+            <rect x="28" y="5" width="14" height="6" rx="2" fill="#ed8c4a" stroke="#183f34" />
+          </g>
+        </g>
+        <g transform="translate(3 10) scale(.46)">
+          <g transform="translate(0 0) scale(1)">
+            <path d="m28 12 0-6h13v7l-2 2 1 13q12 10 9 22l1 22q0 5-6 5H24q-6 0-6-6l1-21q-2-11 9-22l2-13z" fill="#efe0c9" stroke="#183f34" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M19 45h30l-.4 17h-30z" fill="#566f5a" stroke="#183f34" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+            <rect x="28" y="5" width="14" height="6" rx="2" fill="#ed8c4a" stroke="#183f34" />
+          </g>
+        </g>
+        <g transform="translate(14 10) scale(.46)">
+          <g transform="translate(0 0) scale(1)">
+            <path d="m28 12 0-6h13v7l-2 2 1 13q12 10 9 22l1 22q0 5-6 5H24q-6 0-6-6l1-21q-2-11 9-22l2-13z" fill="#efe0c9" stroke="#183f34" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M19 45h30l-.4 17h-30z" fill="#566f5a" stroke="#183f34" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+            <rect x="28" y="5" width="14" height="6" rx="2" fill="#ed8c4a" stroke="#183f34" />
+          </g>
+        </g>
+        <g transform="translate(25 10) scale(.46)">
+          <g transform="translate(0 0) scale(1)">
+            <path d="m28 12 0-6h13v7l-2 2 1 13q12 10 9 22l1 22q0 5-6 5H24q-6 0-6-6l1-21q-2-11 9-22l2-13z" fill="#efe0c9" stroke="#183f34" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M19 45h30l-.4 17h-30z" fill="#566f5a" stroke="#183f34" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+            <rect x="28" y="5" width="14" height="6" rx="2" fill="#ed8c4a" stroke="#183f34" />
+          </g>
+        </g>
+        <rect x="11" y="26" width="38" height="17" rx="3" fill="none" stroke="#183f34" />
+        <line x1="14" y1="38" x2="46" y2="37" stroke="#183f34" stroke-width="1" />
+      </g>
+      <text x="298" y="599" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">שישיית קולה זירו</text>
+      <text x="298" y="621" font-size="14" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">6 בקבוקים  ·  9 ליטר למארז</text>
+      <text x="366" y="669" font-size="15" fill="#aa4f29" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">החלפה לשישייה דורשת אישור כמות חדש.</text>
+      <rect x="0" y="729" width="390" height="115" fill="#fffaf0" />
+      <line x1="0" y1="729" x2="390" y2="729" stroke="#ced1c0" stroke-width="1" />
+      <a href="#view-branches" aria-label="בחירת 3 בקבוקים בודדים" xlink:href="#view-branches">
+        <title>בחירת 3 בקבוקים בודדים</title>
+        <rect x="20" y="746" width="350" height="58" rx="14" fill="#183f34" />
+        <text x="195" y="782" font-size="19" fill="#fffdf6" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">בחירת 3 בקבוקים בודדים</text>
+        <circle cx="48" cy="775" r="14" fill="#ed8c4a" />
+        <g transform="translate(39 766) scale(0.75)" aria-hidden="true">
+          <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      </a>
+      <rect x="147" y="827" width="96" height="4" rx="2" fill="#183f34" />
+    </g>
+    <rect x="0.5" y="0.5" width="389" height="843" rx="27" fill="none" stroke="#9da996" />
+  </g>
+  <view id="view-branches" viewBox="48 110 390 844" preserveAspectRatio="xMidYMid meet" />
+  <g id="branches" transform="translate(48 110)" role="group" aria-label="הסניפים שלי" inkscape:groupmode="layer" inkscape:label="בחירת סניפים">
+    <title>בחירת סניפים</title>
+    <g clip-path="url(#phone)">
+      <rect x="0" y="0" width="390" height="844" fill="#fffaf0" />
+      <text x="24" y="27" font-size="14" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">09:41</text>
+      <rect x="298" y="23" width="3.4" height="4" rx="1" fill="#183f34" />
+      <rect x="303" y="20" width="3.4" height="7" rx="1" fill="#183f34" />
+      <rect x="308" y="17" width="3.4" height="10" rx="1" fill="#183f34" />
+      <rect x="313" y="14" width="3.4" height="13" rx="1" fill="#183f34" />
+      <path d="M323 19q7-6 14 0m-11 3q4-4 8 0m-6 3q2-2 4 0" fill="none" stroke="#183f34" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="345" y="16" width="20" height="11" rx="2.4" fill="none" stroke="#183f34" stroke-width="1" />
+      <rect x="347" y="18" width="15" height="7" rx="1" fill="#183f34" />
+      <rect x="366" y="19" width="2" height="5" rx="1" fill="#183f34" />
+      <text x="366" y="76" font-size="29" fill="#183f34" font-weight="700" font-family="Georgia, Times New Roman, serif" direction="ltr" text-anchor="end" font-style="italic" letter-spacing="-1.8">MeZol</text>
+      <a href="#view-family" aria-label="חזרה לרשימה" xlink:href="#view-family">
+        <title>חזרה לרשימה</title>
+        <g transform="translate(24 59) scale(0.833333)" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="53" y="75" font-size="15" fill="#183f34" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">ניווט</text>
+      </a>
+      <line x1="24" y1="95" x2="366" y2="95" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="127" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">אזור הקנייה  ·  אשקלון</text>
+      <text x="366" y="171" font-size="39" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">הסניפים שלי</text>
+      <text x="366" y="202" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">בחרו היכן נוח לקנות ומהו הסניף הרגיל שלכם.</text>
+      <rect x="24" y="225" width="342" height="48" rx="11" fill="#fffdf6" stroke="#ced1c0" />
+      <g transform="translate(337 239) scale(0.791667)" aria-hidden="true">
+        <path d="M20 20l-5-5M16 10a6 6 0 1 1-12 0 6 6 0 1 1 12 0z" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="323" y="255" font-size="16" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">חיפוש לפי שם או רחוב</text>
+      <rect x="341" y="307" width="23" height="23" rx="7" fill="#183f34" />
+      <g transform="translate(344 310) scale(0.708333)" aria-hidden="true">
+        <path d="m5 12 4.5 4.5L19 7" fill="none" stroke="#fffdf6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="328" y="325" font-size="17" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">קרפור היפר אשקלון צפוני</text>
+      <text x="328" y="349" font-size="14" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">הפנינים 28</text>
+      <text x="24" y="325" font-size="13" fill="#53665a" font-weight="550" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">היפרמרקט</text>
+      <line x1="24" y1="370" x2="366" y2="370" stroke="#ced1c0" stroke-width="1" />
+      <rect x="341" y="397" width="23" height="23" rx="7" fill="#183f34" />
+      <g transform="translate(344 400) scale(0.708333)" aria-hidden="true">
+        <path d="m5 12 4.5 4.5L19 7" fill="none" stroke="#fffdf6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="328" y="415" font-size="17" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">שופרסל דיל רמז</text>
+      <text x="328" y="439" font-size="14" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">דוד רמז 39</text>
+      <text x="24" y="415" font-size="13" fill="#53665a" font-weight="550" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">דיסקאונט</text>
+      <line x1="24" y1="460" x2="366" y2="460" stroke="#ced1c0" stroke-width="1" />
+      <rect x="341" y="487" width="23" height="23" rx="7" fill="#183f34" />
+      <g transform="translate(344 490) scale(0.708333)" aria-hidden="true">
+        <path d="m5 12 4.5 4.5L19 7" fill="none" stroke="#fffdf6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="328" y="505" font-size="17" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">שופרסל אקספרס אגמים</text>
+      <text x="328" y="529" font-size="14" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">עמק יזרעאל 73</text>
+      <text x="24" y="505" font-size="13" fill="#53665a" font-weight="550" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">שכונתי</text>
+      <line x1="24" y1="550" x2="366" y2="550" stroke="#ced1c0" stroke-width="1" />
+      <a href="#view-compare" aria-label="בחירת סניף רגיל" xlink:href="#view-compare">
+        <title>בחירת סניף רגיל</title>
+        <rect x="24" y="588" width="342" height="78" rx="11" fill="#e6ecdf" />
+        <text x="349" y="615" font-size="14" fill="#53665a" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">הסניף הרגיל בתרחיש הזה</text>
+        <text x="349" y="646" font-size="20" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">אקספרס אגמים</text>
+        <text x="39" y="643" font-size="14" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">שינוי</text>
+      </a>
+      <rect x="0" y="729" width="390" height="115" fill="#fffaf0" />
+      <line x1="0" y1="729" x2="390" y2="729" stroke="#ced1c0" stroke-width="1" />
+      <a href="#view-compare" aria-label="השוואה בין הסניפים" xlink:href="#view-compare">
+        <title>השוואה בין הסניפים</title>
+        <rect x="20" y="746" width="350" height="58" rx="14" fill="#183f34" />
+        <text x="195" y="782" font-size="19" fill="#fffdf6" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">השוואה בין הסניפים</text>
+        <circle cx="48" cy="775" r="14" fill="#ed8c4a" />
+        <g transform="translate(39 766) scale(0.75)" aria-hidden="true">
+          <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      </a>
+      <rect x="147" y="827" width="96" height="4" rx="2" fill="#183f34" />
+    </g>
+    <rect x="0.5" y="0.5" width="389" height="843" rx="27" fill="none" stroke="#9da996" />
+  </g>
+  <view id="view-compare" viewBox="1772 1067 390 844" preserveAspectRatio="xMidYMid meet" />
+  <g id="compare" transform="translate(1772 1067)" role="group" aria-label="איפה הכי זול?" inkscape:groupmode="layer" inkscape:label="השוואת סל זהה">
+    <title>השוואת סל זהה</title>
+    <g clip-path="url(#phone)">
+      <rect x="0" y="0" width="390" height="844" fill="#fffaf0" />
+      <text x="24" y="27" font-size="14" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">09:41</text>
+      <rect x="298" y="23" width="3.4" height="4" rx="1" fill="#183f34" />
+      <rect x="303" y="20" width="3.4" height="7" rx="1" fill="#183f34" />
+      <rect x="308" y="17" width="3.4" height="10" rx="1" fill="#183f34" />
+      <rect x="313" y="14" width="3.4" height="13" rx="1" fill="#183f34" />
+      <path d="M323 19q7-6 14 0m-11 3q4-4 8 0m-6 3q2-2 4 0" fill="none" stroke="#183f34" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="345" y="16" width="20" height="11" rx="2.4" fill="none" stroke="#183f34" stroke-width="1" />
+      <rect x="347" y="18" width="15" height="7" rx="1" fill="#183f34" />
+      <rect x="366" y="19" width="2" height="5" rx="1" fill="#183f34" />
+      <text x="366" y="76" font-size="29" fill="#183f34" font-weight="700" font-family="Georgia, Times New Roman, serif" direction="ltr" text-anchor="end" font-style="italic" letter-spacing="-1.8">MeZol</text>
+      <a href="#view-family" aria-label="חזרה לרשימה" xlink:href="#view-family">
+        <title>חזרה לרשימה</title>
+        <g transform="translate(24 59) scale(0.833333)" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="53" y="75" font-size="15" fill="#183f34" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">ניווט</text>
+      </a>
+      <line x1="24" y1="95" x2="366" y2="95" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="127" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">סל הבקרה  ·  29 מוצרים זהים</text>
+      <text x="366" y="171" font-size="39" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">איפה הכי זול?</text>
+      <text x="366" y="202" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">98 אריזות באותם ברקודים ובאותן כמויות.</text>
+      <rect x="24" y="221" width="342" height="139" rx="13" fill="#183f34" />
+      <text x="348" y="249" font-size="17" fill="#fffdf6" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">קרפור היפר אשקלון צפוני</text>
+      <text x="40" y="303" font-size="41" fill="#fffdf6" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪294.50</text>
+      <text x="348" y="298" font-size="22" fill="#fffdf6" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">פחות</text>
+      <text x="348" y="335" font-size="14" fill="#fffdf6" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">לעומת אקספרס אגמים, הסניף הרגיל בתרחיש</text>
+      <text x="366" y="397" font-size="18" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">אותו סל בסניף אחד</text>
+      <line x1="24" y1="409" x2="366" y2="409" stroke="#183f34" stroke-width="1.2" />
+      <text x="366" y="438" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">קרפור היפר צפוני</text>
+      <text x="366" y="459" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">29 מתוך 29</text>
+      <text x="24" y="448" font-size="20" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪1,299.28</text>
+      <line x1="24" y1="475" x2="366" y2="475" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="498" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">שופרסל דיל רמז</text>
+      <text x="366" y="519" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">29 מתוך 29</text>
+      <text x="24" y="508" font-size="20" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪1,407.88</text>
+      <line x1="24" y1="535" x2="366" y2="535" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="558" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">שופרסל אקספרס אגמים</text>
+      <text x="366" y="579" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">29 מתוך 29</text>
+      <text x="24" y="568" font-size="20" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪1,593.78</text>
+      <line x1="24" y1="595" x2="366" y2="595" stroke="#ced1c0" stroke-width="1" />
+      <a href="#view-drivers" aria-label="פירוט תוספת הפיצול" xlink:href="#view-drivers">
+        <title>פירוט תוספת הפיצול</title>
+        <rect x="24" y="617" width="342" height="65" rx="9" fill="#fae9d5" />
+        <rect x="361" y="629" width="3" height="41" rx="1.5" fill="#aa4f29" />
+        <text x="349" y="641" font-size="14" fill="#aa4f29" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">עצירה נוספת חוסכת עוד ₪7.20 במחירי המוצרים.</text>
+        <text x="349" y="662" font-size="14" fill="#183f34" font-weight="450" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">עלות העצירה שהוגדרה כאן היא ₪15.</text>
+      </a>
+      <rect x="0" y="729" width="390" height="115" fill="#fffaf0" />
+      <line x1="0" y1="729" x2="390" y2="729" stroke="#ced1c0" stroke-width="1" />
+      <a href="#view-drivers" aria-label="מה יצר את ההפרש?" xlink:href="#view-drivers">
+        <title>מה יצר את ההפרש?</title>
+        <rect x="20" y="746" width="350" height="58" rx="14" fill="#183f34" />
+        <text x="195" y="782" font-size="19" fill="#fffdf6" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">מה יצר את ההפרש?</text>
+        <circle cx="48" cy="775" r="14" fill="#ed8c4a" />
+        <g transform="translate(39 766) scale(0.75)" aria-hidden="true">
+          <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      </a>
+      <rect x="147" y="827" width="96" height="4" rx="2" fill="#183f34" />
+    </g>
+    <rect x="0.5" y="0.5" width="389" height="843" rx="27" fill="none" stroke="#9da996" />
+  </g>
+  <view id="view-drivers" viewBox="1341 1067 390 844" preserveAspectRatio="xMidYMid meet" />
+  <g id="drivers" transform="translate(1341 1067)" role="group" aria-label="מאיפה החיסכון?" inkscape:groupmode="layer" inkscape:label="פירוט החיסכון">
+    <title>פירוט החיסכון</title>
+    <g clip-path="url(#phone)">
+      <rect x="0" y="0" width="390" height="844" fill="#fffaf0" />
+      <text x="24" y="27" font-size="14" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">09:41</text>
+      <rect x="298" y="23" width="3.4" height="4" rx="1" fill="#183f34" />
+      <rect x="303" y="20" width="3.4" height="7" rx="1" fill="#183f34" />
+      <rect x="308" y="17" width="3.4" height="10" rx="1" fill="#183f34" />
+      <rect x="313" y="14" width="3.4" height="13" rx="1" fill="#183f34" />
+      <path d="M323 19q7-6 14 0m-11 3q4-4 8 0m-6 3q2-2 4 0" fill="none" stroke="#183f34" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="345" y="16" width="20" height="11" rx="2.4" fill="none" stroke="#183f34" stroke-width="1" />
+      <rect x="347" y="18" width="15" height="7" rx="1" fill="#183f34" />
+      <rect x="366" y="19" width="2" height="5" rx="1" fill="#183f34" />
+      <text x="366" y="76" font-size="29" fill="#183f34" font-weight="700" font-family="Georgia, Times New Roman, serif" direction="ltr" text-anchor="end" font-style="italic" letter-spacing="-1.8">MeZol</text>
+      <a href="#view-family" aria-label="חזרה לרשימה" xlink:href="#view-family">
+        <title>חזרה לרשימה</title>
+        <g transform="translate(24 59) scale(0.833333)" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="53" y="75" font-size="15" fill="#183f34" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">ניווט</text>
+      </a>
+      <line x1="24" y1="95" x2="366" y2="95" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="127" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מאקספרס אגמים לקרפור היפר</text>
+      <text x="366" y="171" font-size="39" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">מאיפה החיסכון?</text>
+      <text x="366" y="202" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">29 ברקודים משותפים  ·  98 אריזות</text>
+      <text x="24" y="264" font-size="42" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪294.50</text>
+      <text x="366" y="253" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">הפרש כולל</text>
+      <line x1="24" y1="281" x2="366" y2="281" stroke="#183f34" stroke-width="1.2" />
+      <text x="366" y="315" font-size="16" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">אורז בסמטי סוגת</text>
+      <text x="241" y="315" font-size="12.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">5 שקיות</text>
+      <text x="24" y="315" font-size="16" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪30.00</text>
+      <rect x="249" y="325" width="117" height="4" rx="2" fill="#ced1c0" />
+      <rect x="249" y="325" width="117" height="4" rx="2" fill="#183f34" />
+      <text x="366" y="366" font-size="16" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">ג׳ל כביסה פרסיל</text>
+      <text x="241" y="366" font-size="12.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">2 בקבוקים</text>
+      <text x="24" y="366" font-size="16" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪26.00</text>
+      <rect x="249" y="376" width="117" height="4" rx="2" fill="#ced1c0" />
+      <rect x="265" y="376" width="101" height="4" rx="2" fill="#183f34" />
+      <text x="366" y="417" font-size="16" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">שניצל תירס טבעול</text>
+      <text x="241" y="417" font-size="12.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">3 אריזות</text>
+      <text x="24" y="417" font-size="16" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪21.00</text>
+      <rect x="249" y="427" width="117" height="4" rx="2" fill="#ced1c0" />
+      <rect x="284" y="427" width="82" height="4" rx="2" fill="#183f34" />
+      <text x="366" y="468" font-size="16" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">פתי בר אסם</text>
+      <text x="241" y="468" font-size="12.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">3 אריזות</text>
+      <text x="24" y="468" font-size="16" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪18.00</text>
+      <rect x="249" y="478" width="117" height="4" rx="2" fill="#ced1c0" />
+      <rect x="296" y="478" width="70" height="4" rx="2" fill="#659075" />
+      <text x="366" y="519" font-size="16" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">טחינה אל ארז</text>
+      <text x="241" y="519" font-size="12.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">4 צנצנות</text>
+      <text x="24" y="519" font-size="16" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪15.20</text>
+      <rect x="249" y="529" width="117" height="4" rx="2" fill="#ced1c0" />
+      <rect x="307" y="529" width="59" height="4" rx="2" fill="#659075" />
+      <text x="366" y="575" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">יתר 24 השורות</text>
+      <text x="366" y="596" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">הפרש מצטבר</text>
+      <text x="24" y="585" font-size="20" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪184.30</text>
+      <line x1="24" y1="612" x2="366" y2="612" stroke="#ced1c0" stroke-width="1" />
+      <rect x="24" y="631" width="342" height="65" rx="9" fill="#e6ecdf" />
+      <rect x="361" y="643" width="3" height="41" rx="1.5" fill="#183f34" />
+      <text x="349" y="655" font-size="14" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מהיכן מגיע החיסכון הנוסף בפיצול?</text>
+      <text x="349" y="676" font-size="14" fill="#183f34" font-weight="450" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">קפה ₪6.00, נייר טואלט ₪0.80 ואקונומיקה ₪0.40.</text>
+      <rect x="0" y="729" width="390" height="115" fill="#fffaf0" />
+      <line x1="0" y1="729" x2="390" y2="729" stroke="#ced1c0" stroke-width="1" />
+      <a href="#view-compare" aria-label="חזרה להשוואה" xlink:href="#view-compare">
+        <title>חזרה להשוואה</title>
+        <rect x="20" y="746" width="350" height="58" rx="14" fill="#183f34" />
+        <text x="195" y="782" font-size="19" fill="#fffdf6" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">חזרה להשוואה</text>
+        <circle cx="48" cy="775" r="14" fill="#ed8c4a" />
+        <g transform="translate(39 766) scale(0.75)" aria-hidden="true">
+          <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      </a>
+      <rect x="147" y="827" width="96" height="4" rx="2" fill="#183f34" />
+    </g>
+    <rect x="0.5" y="0.5" width="389" height="843" rx="27" fill="none" stroke="#9da996" />
+  </g>
+  <view id="view-route" viewBox="910 1067 390 844" preserveAspectRatio="xMidYMid meet" />
+  <g id="route" transform="translate(910 1067)" role="group" aria-label="הסל המפוצל" inkscape:groupmode="layer" inkscape:label="שתי תחנות">
+    <title>שתי תחנות</title>
+    <g clip-path="url(#phone)">
+      <rect x="0" y="0" width="390" height="844" fill="#fffaf0" />
+      <text x="24" y="27" font-size="14" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">09:41</text>
+      <rect x="298" y="23" width="3.4" height="4" rx="1" fill="#183f34" />
+      <rect x="303" y="20" width="3.4" height="7" rx="1" fill="#183f34" />
+      <rect x="308" y="17" width="3.4" height="10" rx="1" fill="#183f34" />
+      <rect x="313" y="14" width="3.4" height="13" rx="1" fill="#183f34" />
+      <path d="M323 19q7-6 14 0m-11 3q4-4 8 0m-6 3q2-2 4 0" fill="none" stroke="#183f34" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="345" y="16" width="20" height="11" rx="2.4" fill="none" stroke="#183f34" stroke-width="1" />
+      <rect x="347" y="18" width="15" height="7" rx="1" fill="#183f34" />
+      <rect x="366" y="19" width="2" height="5" rx="1" fill="#183f34" />
+      <text x="366" y="76" font-size="29" fill="#183f34" font-weight="700" font-family="Georgia, Times New Roman, serif" direction="ltr" text-anchor="end" font-style="italic" letter-spacing="-1.8">MeZol</text>
+      <a href="#view-family" aria-label="חזרה לרשימה" xlink:href="#view-family">
+        <title>חזרה לרשימה</title>
+        <g transform="translate(24 59) scale(0.833333)" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="53" y="75" font-size="15" fill="#183f34" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">ניווט</text>
+      </a>
+      <line x1="24" y1="95" x2="366" y2="95" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="127" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">סל הבקרה המשפחתי</text>
+      <text x="366" y="171" font-size="39" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">הסל המפוצל</text>
+      <text x="366" y="202" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">54 מתוך 54 מוצרים נמצאו בשתי תחנות.</text>
+      <rect x="24" y="222" width="342" height="109" rx="13" fill="#183f34" />
+      <text x="348" y="252" font-size="16" fill="#fffdf6" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">סה״כ בקופות לפי המחירון</text>
+      <text x="40" y="307" font-size="41" fill="#fffdf6" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪2,348.00</text>
+      <text x="366" y="368" font-size="18" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מה קונים בכל תחנה</text>
+      <line x1="24" y1="380" x2="366" y2="380" stroke="#183f34" stroke-width="1.2" />
+      <circle cx="352" cy="406" r="13" fill="#e6ecdf" />
+      <text x="352" y="411" font-size="14" fill="#183f34" font-weight="700" font-family="Arial, sans-serif" direction="ltr" text-anchor="middle" style="font-variant-numeric:tabular-nums">1</text>
+      <text x="329" y="409" font-size="18" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">קרפור היפר צפוני</text>
+      <text x="329" y="432" font-size="14" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">הפנינים 28</text>
+      <text x="24" y="416" font-size="20" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪1,706.40</text>
+      <line x1="24" y1="449" x2="366" y2="449" stroke="#ced1c0" stroke-width="1" />
+      <circle cx="352" cy="474" r="13" fill="#e6ecdf" />
+      <text x="352" y="479" font-size="14" fill="#183f34" font-weight="700" font-family="Arial, sans-serif" direction="ltr" text-anchor="middle" style="font-variant-numeric:tabular-nums">2</text>
+      <text x="329" y="477" font-size="18" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">שופרסל דיל רמז</text>
+      <text x="329" y="500" font-size="14" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">דוד רמז 39</text>
+      <text x="24" y="484" font-size="20" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">₪641.60</text>
+      <line x1="24" y1="517" x2="366" y2="517" stroke="#ced1c0" stroke-width="1" />
+      <rect x="24" y="549" width="342" height="65" rx="9" fill="#fae9d5" />
+      <rect x="361" y="561" width="3" height="41" rx="1.5" fill="#aa4f29" />
+      <text x="349" y="573" font-size="14" fill="#aa4f29" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">בסניף אחד נמצאו 48 מתוך 54 במחיר ₪2,081.40.</text>
+      <text x="349" y="594" font-size="14" fill="#183f34" font-weight="450" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">חסרים שישה מוצרים להשוואת מחיר הסל המלא.</text>
+      <text x="366" y="661" font-size="14" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מחירוני סניפים  ·  25.11.2026</text>
+      <rect x="0" y="729" width="390" height="115" fill="#fffaf0" />
+      <line x1="0" y1="729" x2="390" y2="729" stroke="#ced1c0" stroke-width="1" />
+      <a href="#view-shelf" aria-label="פתיחת רשימה לסניף הראשון" xlink:href="#view-shelf">
+        <title>פתיחת רשימה לסניף הראשון</title>
+        <rect x="20" y="746" width="350" height="58" rx="14" fill="#183f34" />
+        <text x="195" y="782" font-size="19" fill="#fffdf6" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">פתיחת רשימה לסניף הראשון</text>
+        <circle cx="48" cy="775" r="14" fill="#ed8c4a" />
+        <g transform="translate(39 766) scale(0.75)" aria-hidden="true">
+          <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      </a>
+      <rect x="147" y="827" width="96" height="4" rx="2" fill="#183f34" />
+    </g>
+    <rect x="0.5" y="0.5" width="389" height="843" rx="27" fill="none" stroke="#9da996" />
+  </g>
+  <view id="view-shelf" viewBox="479 1067 390 844" preserveAspectRatio="xMidYMid meet" />
+  <g id="shelf" transform="translate(479 1067)" role="group" aria-label="בסניף עכשיו" inkscape:groupmode="layer" inkscape:label="קנייה ביד אחת">
+    <title>קנייה ביד אחת</title>
+    <g clip-path="url(#phone)">
+      <rect x="0" y="0" width="390" height="844" fill="#fffaf0" />
+      <text x="24" y="27" font-size="14" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">09:41</text>
+      <rect x="298" y="23" width="3.4" height="4" rx="1" fill="#183f34" />
+      <rect x="303" y="20" width="3.4" height="7" rx="1" fill="#183f34" />
+      <rect x="308" y="17" width="3.4" height="10" rx="1" fill="#183f34" />
+      <rect x="313" y="14" width="3.4" height="13" rx="1" fill="#183f34" />
+      <path d="M323 19q7-6 14 0m-11 3q4-4 8 0m-6 3q2-2 4 0" fill="none" stroke="#183f34" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="345" y="16" width="20" height="11" rx="2.4" fill="none" stroke="#183f34" stroke-width="1" />
+      <rect x="347" y="18" width="15" height="7" rx="1" fill="#183f34" />
+      <rect x="366" y="19" width="2" height="5" rx="1" fill="#183f34" />
+      <text x="366" y="76" font-size="29" fill="#183f34" font-weight="700" font-family="Georgia, Times New Roman, serif" direction="ltr" text-anchor="end" font-style="italic" letter-spacing="-1.8">MeZol</text>
+      <a href="#view-family" aria-label="חזרה לרשימה" xlink:href="#view-family">
+        <title>חזרה לרשימה</title>
+        <g transform="translate(24 59) scale(0.833333)" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="53" y="75" font-size="15" fill="#183f34" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">ניווט</text>
+      </a>
+      <line x1="24" y1="95" x2="366" y2="95" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="127" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">תחנה ראשונה  ·  הפנינים 28</text>
+      <text x="366" y="171" font-size="39" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">בסניף עכשיו</text>
+      <text x="366" y="202" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">קרפור היפר אשקלון צפוני</text>
+      <text x="366" y="248" font-size="18" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">מזווה ושימורים</text>
+      <line x1="24" y1="260" x2="366" y2="260" stroke="#183f34" stroke-width="1.2" />
+      <text x="366" y="290" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">טחינה גולמית אל ארז</text>
+      <text x="366" y="311" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">4 צנצנות של 500 גרם</text>
+      <text x="24" y="299" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">נאסף</text>
+      <line x1="24" y1="326" x2="366" y2="326" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="349" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">אורז בסמטי סוגת</text>
+      <text x="366" y="370" font-size="13.5" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">5 שקיות של 1 ק״ג</text>
+      <text x="24" y="358" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">על המדף</text>
+      <line x1="24" y1="385" x2="366" y2="385" stroke="#ced1c0" stroke-width="1" />
+      <rect x="0" y="410" width="390" height="434" rx="23" fill="#fffdf6" stroke="#9da996" />
+      <rect x="168" y="424" width="54" height="4" rx="2" fill="#ced1c0" />
+      <rect x="24" y="462" width="48" height="48" rx="9" fill="#e6ecdf" />
+      <g transform="translate(30 463) scale(0.55)">
+        <path d="M8 30h55l-8 31H18z" fill="#d5dabc" stroke="#183f34" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="m20 30 13-20m17 20L37 10M25 39l3 14m10-14v14m11-14-3 14" fill="none" stroke="#183f34" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="363" y="475" font-size="23" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">חסר על המדף</text>
+      <text x="363" y="505" font-size="16" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">אורז בסמטי סוגת  ·  5 שקיות</text>
+      <a href="#view-search" aria-label="חיפוש חלופה בסניף" xlink:href="#view-search">
+        <title>חיפוש חלופה בסניף</title>
+        <g transform="translate(341 539) scale(0.875)" aria-hidden="true">
+          <path d="M20 20l-5-5M16 10a6 6 0 1 1-12 0 6 6 0 1 1 12 0z" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="326" y="555" font-size="16" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">חיפוש חלופה באותו סניף</text>
+        <line x1="24" y1="572" x2="366" y2="572" stroke="#ced1c0" stroke-width="1" />
+      </a>
+      <a href="#view-route" aria-label="בדיקת הסניף הבא" xlink:href="#view-route">
+        <title>בדיקת הסניף הבא</title>
+        <g transform="translate(341 590) scale(0.875)" aria-hidden="true">
+          <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0z M14.4 10a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 1 1 4.8 0z" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="326" y="606" font-size="16" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">בדיקת מחיר בסניף הבא</text>
+        <line x1="24" y1="625" x2="366" y2="625" stroke="#ced1c0" stroke-width="1" />
+      </a>
+      <text x="363" y="666" font-size="14" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">השורה תישאר ברשימה עד שתבחרו מה לעשות.</text>
+      <rect x="0" y="729" width="390" height="115" fill="#fffaf0" />
+      <line x1="0" y1="729" x2="390" y2="729" stroke="#ced1c0" stroke-width="1" />
+      <a href="#view-finish" aria-label="השארה להמשך הקנייה" xlink:href="#view-finish">
+        <title>השארה להמשך הקנייה</title>
+        <rect x="20" y="746" width="350" height="58" rx="14" fill="#183f34" />
+        <text x="195" y="782" font-size="19" fill="#fffdf6" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">השארה להמשך הקנייה</text>
+        <circle cx="48" cy="775" r="14" fill="#ed8c4a" />
+        <g transform="translate(39 766) scale(0.75)" aria-hidden="true">
+          <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      </a>
+      <rect x="147" y="827" width="96" height="4" rx="2" fill="#183f34" />
+    </g>
+    <rect x="0.5" y="0.5" width="389" height="843" rx="27" fill="none" stroke="#9da996" />
+  </g>
+  <view id="view-finish" viewBox="48 1067 390 844" preserveAspectRatio="xMidYMid meet" />
+  <g id="finish" transform="translate(48 1067)" role="group" aria-label="אחרי הקנייה" inkscape:groupmode="layer" inkscape:label="סיכום ושימוש חוזר">
+    <title>סיכום ושימוש חוזר</title>
+    <g clip-path="url(#phone)">
+      <rect x="0" y="0" width="390" height="844" fill="#fffaf0" />
+      <text x="24" y="27" font-size="14" fill="#183f34" font-weight="650" font-family="Arial, sans-serif" direction="ltr" text-anchor="start" style="font-variant-numeric:tabular-nums">09:41</text>
+      <rect x="298" y="23" width="3.4" height="4" rx="1" fill="#183f34" />
+      <rect x="303" y="20" width="3.4" height="7" rx="1" fill="#183f34" />
+      <rect x="308" y="17" width="3.4" height="10" rx="1" fill="#183f34" />
+      <rect x="313" y="14" width="3.4" height="13" rx="1" fill="#183f34" />
+      <path d="M323 19q7-6 14 0m-11 3q4-4 8 0m-6 3q2-2 4 0" fill="none" stroke="#183f34" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="345" y="16" width="20" height="11" rx="2.4" fill="none" stroke="#183f34" stroke-width="1" />
+      <rect x="347" y="18" width="15" height="7" rx="1" fill="#183f34" />
+      <rect x="366" y="19" width="2" height="5" rx="1" fill="#183f34" />
+      <text x="366" y="76" font-size="29" fill="#183f34" font-weight="700" font-family="Georgia, Times New Roman, serif" direction="ltr" text-anchor="end" font-style="italic" letter-spacing="-1.8">MeZol</text>
+      <a href="#view-family" aria-label="חזרה לרשימה" xlink:href="#view-family">
+        <title>חזרה לרשימה</title>
+        <g transform="translate(24 59) scale(0.833333)" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="53" y="75" font-size="15" fill="#183f34" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="end">ניווט</text>
+      </a>
+      <line x1="24" y1="95" x2="366" y2="95" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="127" font-size="14" fill="#53665a" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">הקנייה המשפחתית</text>
+      <text x="366" y="171" font-size="39" fill="#183f34" font-weight="700" font-family="New Peninim MT, David, Times New Roman, serif" direction="rtl" text-anchor="start">אחרי הקנייה</text>
+      <text x="366" y="202" font-size="15" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">שתי תחנות מתוכננות  ·  אשקלון</text>
+      <rect x="24" y="222" width="342" height="103" rx="12" fill="#e6ecdf" />
+      <g transform="translate(39 247) scale(1.83333)" aria-hidden="true">
+        <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6m-6 4h6" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="349" y="253" font-size="15" fill="#53665a" font-weight="600" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">הסכום המתוכנן למוצרים</text>
+      <text x="349" y="299" font-size="34" fill="#183f34" font-weight="700" font-family="Arial, sans-serif" direction="ltr" text-anchor="end" style="font-variant-numeric:tabular-nums">₪2,348.00</text>
+      <text x="366" y="368" font-size="18" fill="#183f34" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">כמה שולם בקופה?</text>
+      <line x1="24" y1="380" x2="366" y2="380" stroke="#183f34" stroke-width="1.2" />
+      <text x="366" y="412" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">קרפור היפר צפוני</text>
+      <text x="366" y="435" font-size="14" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">הזנת סכום מהקבלה</text>
+      <rect x="24" y="394" width="82" height="36" rx="8" fill="#fffdf6" stroke="#ced1c0" />
+      <text x="65" y="418" font-size="14" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">הוספה</text>
+      <line x1="24" y1="454" x2="366" y2="454" stroke="#ced1c0" stroke-width="1" />
+      <text x="366" y="485" font-size="17" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">שופרסל דיל רמז</text>
+      <text x="366" y="508" font-size="14" fill="#53665a" font-weight="400" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">הזנת סכום מהקבלה</text>
+      <rect x="24" y="467" width="82" height="36" rx="8" fill="#fffdf6" stroke="#ced1c0" />
+      <text x="65" y="491" font-size="14" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">הוספה</text>
+      <line x1="24" y1="527" x2="366" y2="527" stroke="#ced1c0" stroke-width="1" />
+      <rect x="24" y="563" width="342" height="65" rx="9" fill="#e6ecdf" />
+      <rect x="361" y="575" width="3" height="41" rx="1.5" fill="#183f34" />
+      <text x="349" y="587" font-size="14" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">אחרי הזנת שתי הקבלות יופיע הסכום ששולם</text>
+      <text x="349" y="608" font-size="14" fill="#183f34" font-weight="450" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">וההפרש מול התכנון.</text>
+      <a href="#view-family" aria-label="שימוש חוזר ברשימה" xlink:href="#view-family">
+        <title>שימוש חוזר ברשימה</title>
+        <g transform="translate(341 664) scale(0.916667)" aria-hidden="true">
+          <path d="M19 6v5h-5 M19 11a7 7 0 1 0-1 7" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="328" y="680" font-size="16" fill="#183f34" font-weight="650" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="start">שימוש ברשימה בקנייה הבאה</text>
+      </a>
+      <rect x="0" y="729" width="390" height="115" fill="#fffaf0" />
+      <line x1="0" y1="729" x2="390" y2="729" stroke="#ced1c0" stroke-width="1" />
+      <a href="#view-family" aria-label="חזרה לרשימות שלי" xlink:href="#view-family">
+        <title>חזרה לרשימות שלי</title>
+        <rect x="20" y="746" width="350" height="58" rx="14" fill="#183f34" />
+        <text x="195" y="782" font-size="19" fill="#fffdf6" font-weight="700" font-family="Arial Hebrew, Arial, sans-serif" direction="rtl" text-anchor="middle">חזרה לרשימות שלי</text>
+        <circle cx="48" cy="775" r="14" fill="#ed8c4a" />
+        <g transform="translate(39 766) scale(0.75)" aria-hidden="true">
+          <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="#183f34" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      </a>
+      <rect x="147" y="827" width="96" height="4" rx="2" fill="#183f34" />
+    </g>
+    <rect x="0.5" y="0.5" width="389" height="843" rx="27" fill="none" stroke="#9da996" />
+  </g>
+</svg>

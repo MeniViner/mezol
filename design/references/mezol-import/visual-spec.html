@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MeZol · Grocery import specification</title>
+<style>
+:root{--ink:#14213d;--yellow:#ffd21f;--line:#d5dce6;--panel:#f2f5f9;--secondary:#4d5c73;--body:16px;--section:32px}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font:var(--body)/1.55 system-ui,sans-serif}
+main{max-width:790px;padding:28px clamp(20px,5vw,48px) 56px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:2px solid var(--ink);padding-bottom:16px}
+.brand{font-size:24px;font-weight:850;font-style:italic;letter-spacing:-1.6px}
+a{color:var(--ink);text-underline-offset:4px}a:focus-visible{outline:3px solid #305fa2;outline-offset:4px}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.1;letter-spacing:-.05em;margin:var(--section) 0 12px}
+h2{font-size:21px;letter-spacing:-.03em;line-height:1.3;margin:0 0 12px}
+p{margin:8px 0}section{margin-top:var(--section)}bdi{font-family:"Arial Hebrew",Arial,sans-serif;font-weight:650}
+dl{margin:0}dl>div{display:grid;grid-template-columns:minmax(110px, .6fr) 2fr;gap:16px;padding:10px 0;border-top:1px solid var(--line)}
+dt{font-weight:680}dd{margin:0}ul{padding-left:20px;margin:0}li+li{margin-top:8px}
+.swatch{display:inline-block;vertical-align:-1px;width:12px;height:12px;background:var(--ink);margin-right:4px;border:1px solid #14213d33}.yellow{background:var(--yellow)}
+.note{background:var(--panel);padding:12px 16px;color:var(--secondary)}
+@media(max-width:480px){dl>div{display:block}dd{margin-top:4px}}
+@media print{@page{margin:15mm}main{max-width:none;padding:0;font-size:10pt}header a{display:none}h1{font-size:24pt}section{margin-top:14pt}h1,h2{break-after:avoid}dl>div,li{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main><article>
+<header><span class="brand">MeZol</span><a href="index.html">Open the mobile mockup</a></header>
+<h1>Grocery import &amp; review</h1>
+<p>Keep the shopper’s wording visible while they decide where an item belongs. Pasting, correcting departments, and saving all happen on one signed-in screen.</p>
+
+<section><h2>Mobile layout</h2>
+<dl>
+<div><dt>Header</dt><dd>Use a navy bar with MeZol at the right and the signed-in name at the left. Keep account details outside the import flow.</dd></div>
+<div><dt>Reading order</dt><dd>Place the three-step indicator above <bdi lang="he">ייבוא רשימת קניות</bdi>. Follow the title with one sentence stating the next decision, then the source list, uncertain items and assigned departments. Keep the save area below the scrolling content.</dd></div>
+<div><dt>Spacing &amp; type</dt><dd>At 390 px wide, use 20 px side margins and 24 px between sections. Set the title at 28 px, section headings at 20 px, grocery lines at 16 px and secondary labels at 14 px. Use a Hebrew system sans serif with bold headings.</dd></div>
+<div><dt>Review rows</dt><dd>Give each unresolved row at least 72 px of height. Place the original line on the right and a department picker on the left. Let long lines wrap and rows grow. Use 48 px minimum control heights and at least 8 px between adjacent controls.</dd></div>
+<div><dt>Color</dt><dd><span class="swatch"></span>Navy <code>#14213d</code> anchors text, header and section rules. <span class="swatch yellow"></span>Shelf-label yellow <code>#ffd21f</code> marks the next action. Use white surfaces, <code>#f2f5f9</code> for the source disclosure and <code>#d5dce6</code> for dividers. Pair state colors with explicit labels.</dd></div>
+</dl></section>
+
+<section><h2>Interaction and Hebrew copy</h2>
+<dl>
+<div><dt>Paste</dt><dd>Show a multiline field labeled <bdi lang="he">רשימת הקניות המקורית</bdi> and the action <bdi lang="he">זיהוי מחלקות עם Gemini</bdi>. On empty submission, focus the field and show <bdi lang="he">יש להדביק לפחות פריט אחד כדי לזהות מחלקות.</bdi></dd></div>
+<div><dt>Identify</dt><dd>During identification, show <bdi lang="he">זיהוי המחלקות מתבצע…</bdi> and prevent duplicate submissions. On success, collapse the source under <bdi lang="he">הצגת הרשימה המקורית</bdi>. In a live integration, a failed request should keep the paste editable and offer <bdi lang="he">ניסיון נוסף</bdi>.</dd></div>
+<div><dt>Review</dt><dd>List unresolved lines under <bdi lang="he">פריטים לבדיקה</bdi>. Highlight the first <bdi lang="he">בחירת מחלקה</bdi> control in yellow. Choosing a department moves that line into its group under <bdi lang="he">פריטים ששויכו</bdi>, updates the counts and moves focus to the next decision. Each group expands for inspection and <bdi lang="he">שינוי</bdi>.</dd></div>
+<div><dt>Save</dt><dd>Keep <bdi lang="he">שמירת הרשימה</bdi> visible with a remaining-item count. Enable it and move the yellow emphasis to it when all lines have a department and the source is current. After a successful write, show where the list was saved and offer <bdi lang="he">ייבוא רשימה נוספת</bdi>.</dd></div>
+</dl></section>
+
+<section><h2>Preserving the grocery list</h2>
+<ul>
+<li>Retain the exact paste and each nonblank source line in its original order. Give duplicate lines distinct identities. Associate a department with the line’s identity. Keep the product name, punctuation, quantities and units verbatim.</li>
+<li>Preserve text direction within each grocery line. A line such as <bdi lang="he" dir="rtl">גבינה לבנה 5% – 250 גרם</bdi> must remain readable in review and after saving. Expose the full line to keyboard and screen-reader users.</li>
+<li>If the shopper edits the source, require identification again before saving. Preserve prior department choices for unchanged lines and handle identical lines in their source order.</li>
+</ul></section>
+<p class="note">The mockup starts with a sample signed-in shopper and eight grocery lines, including two awaiting review. Department suggestions are simulated. Saving uses this browser’s local storage, with a session-only fallback.</p>
+</article></main>
+</body></html>

@@ -1,0 +1,577 @@
+<!doctype html>
+<!--
+  Open Design · OD Next handheld shell — platform-neutral phone (restrained camera dot and symmetric side keys — use when the brief names no platform).
+  Presentation shell for a phone-app prototype: keep the handset markup and
+  CSS, put the product inside the APP CONTENT slot (`.phone-content`). The
+  shell sets no typography, palette, spacing, or navigation for the app.
+  Derived from the Open Design mobile-app template (Apache-2.0).
+-->
+<html lang="he">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MeZol · ייבוא רשימת קניות</title>
+  <style>
+/* OD-LAYOUT-PRIMITIVES v1 — structure only: display, flex/grid, overflow, wrapping, ratio, geometry.
+   Put this @layer first; product CSS outside the layer wins ordinary layout rules.
+   Native hidden and closed-dialog states take precedence over component display rules. */
+@layer od-layout {
+  [hidden]:not([hidden="until-found" i]) { display: none !important; }
+  dialog:not([open]) { display: none !important; }
+
+  :where(.od-stack,.od-row,.od-row-top,.od-cluster,.od-grid,.od-field,.od-stat,.od-cell,.od-tile) > :where(*) { min-width: 0; }
+
+  /* containers */
+  .od-stack   { display: flex; flex-direction: column; gap: var(--od-gap, 8px); }
+  .od-row     { display: flex; align-items: center; gap: var(--od-gap, 8px); }
+  .od-row-top { display: flex; align-items: flex-start; gap: var(--od-gap, 8px); }
+  .od-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--od-gap, 8px); }
+  .od-fill    { flex: 1 1 0; min-width: 0; }
+  .od-fixed   { flex: none; }
+  .od-grid    { display: grid; gap: var(--od-gap, 12px); grid-template-columns: repeat(var(--od-cols, 3), minmax(0, 1fr)); }
+
+  /* stacked information: each piece is its own line — never sibling inline spans */
+  .od-stat, .od-field, .od-cell { display: grid; gap: var(--od-gap, 2px); }
+  :where(.od-stat,.od-field,.od-cell) > :where(*) { display: block; }
+  .od-tile { display: grid; grid-template-rows: auto 1fr; }
+  :where(.od-tile) > :where(*) { display: block; }
+
+  /* media keeps its intrinsic ratio by default; never a distorted or cropped
+     cover by accident. height:auto lets the ratio win over an <img height="…">
+     attribute. Cropping to a uniform box is an explicit opt-in: set --od-ratio
+     AND add .od-media-cover together (per the core rule, only where a crop is
+     deliberate — tile thumbs, decorative fills — never on full-frame content). */
+  .od-media { display: block; width: 100%; height: auto; aspect-ratio: var(--od-ratio, auto); }
+  .od-media-cover { object-fit: cover; }
+
+  /* functional inline SVG icons opt into bounded geometry; content SVGs keep their own */
+  .od-icon { display: inline-block; inline-size: var(--od-icon-size, 1em); block-size: var(--od-icon-size, 1em); flex: none; }
+
+  /* data text only — authored copy is rewritten to its budget instead */
+  .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .od-clamp-2, .od-clamp-3 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .od-clamp-2 { -webkit-line-clamp: 2; }
+  .od-clamp-3 { -webkit-line-clamp: 3; }
+  .od-lines-2 { min-height: calc(2 * 1.4em); }   /* block-level reservation for a shared baseline */
+  .od-nowrap  { white-space: nowrap; }           /* 数字+单位 · 价格+起 · 日期+星期 */
+  .od-keep    { word-break: keep-all; overflow-wrap: anywhere; } /* CJK labels break at spaces / <wbr> first */
+
+  /* screen skeleton (optional): bars take their own space, the middle scrolls — no padding guessed for chrome */
+  .od-screen { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+  .od-scroll { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+
+  /* horizontal rail: the next item peeks at the edge; trailing room survives overflow */
+  .od-rail { display: flex; gap: var(--od-gap, 8px); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+             padding-inline: var(--od-rail-pad, 16px); scroll-padding-inline: var(--od-rail-pad, 16px); }
+  .od-rail::-webkit-scrollbar { display: none; }
+  :where(.od-rail) > :where(*) { flex: none; scroll-snap-align: start; }
+  :where(.od-rail) > :where(:last-child) { margin-inline-end: var(--od-rail-pad, 16px); }
+
+  .od-spacer { flex: none; visibility: hidden; pointer-events: none; }
+  .od-touch  { min-width: 44px; min-height: 44px; }
+}
+:root [hidden]:where(:not([hidden="until-found" i])) { display: none; }
+/* /OD-LAYOUT-PRIMITIVES v1 */
+
+    /* Native hidden remains authoritative over component flex/grid styles. */
+    [hidden]:not([hidden="until-found" i]) { display: none !important; }
+
+    :root {
+      --phone-screen-width: 390px;
+      --phone-screen-height: 844px;
+      --phone-bezel: 10px;
+      --phone-outer-radius: 52px;
+      --phone-screen-radius: 42px;
+      --phone-safe-top: 50px;
+      --phone-safe-bottom: 29px;
+      --phone-system-fg: #17181a;
+      --phone-screen-bg: #f8f8f9;
+      --phone-stage-bg: #eaebee;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 32px;
+      background:
+        radial-gradient(circle at 50% 15%, rgba(255,255,255,.94), transparent 35%),
+        var(--phone-stage-bg, #eaebee);
+      color: #191a1d;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .phone-frame {
+      position: relative;
+      width: calc(var(--phone-screen-width, 390px) + var(--phone-bezel, 10px) * 2);
+      height: calc(var(--phone-screen-height, 844px) + var(--phone-bezel, 10px) * 2);
+      padding: var(--phone-bezel, 10px);
+      border-radius: var(--phone-outer-radius, 52px);
+      background:
+        linear-gradient(145deg, rgba(255,255,255,.2), transparent 17%),
+        linear-gradient(160deg, #3f4146 0%, #202227 48%, #0b0c0f 100%);
+      box-shadow:
+        inset 0 0 0 1px rgba(255,255,255,.13),
+        inset 0 0 0 2px rgba(0,0,0,.85),
+        0 32px 68px -20px rgba(10,12,16,.52),
+        0 10px 24px -10px rgba(10,12,16,.32);
+      isolation: isolate;
+    }
+
+    .phone-frame::before,
+    .phone-frame::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      top: 96px;
+      bottom: 96px;
+      width: 2px;
+      background: linear-gradient(to bottom, transparent, rgba(255,255,255,.13) 16%, transparent 30%, transparent 72%, rgba(255,255,255,.07) 88%, transparent);
+    }
+    .phone-frame::before { left: 0; }
+    .phone-frame::after { right: 0; }
+
+    .hardware-button {
+      position: absolute;
+      width: 4px;
+      border-radius: 3px;
+      background: linear-gradient(90deg, #08090b, #2a2d33 60%, #08090b);
+      box-shadow: inset 0 1px rgba(255,255,255,.08);
+    }
+    .hardware-button.volume { left: -3px; top: 222px; height: 86px; }
+    .hardware-button.power { right: -3px; top: 270px; height: 82px; }
+
+    .phone-screen {
+      position: relative;
+      width: var(--phone-screen-width, 390px);
+      height: var(--phone-screen-height, 844px);
+      overflow: hidden;
+      border-radius: var(--phone-screen-radius, 42px);
+      background: var(--phone-screen-bg, #f8f8f9);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.05);
+    }
+
+    .phone-content {
+      position: absolute;
+      inset: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      padding-top: var(--phone-safe-top, 50px);
+      padding-bottom: var(--phone-safe-bottom, 29px);
+      background: var(--phone-screen-bg, #f8f8f9);
+    }
+    .phone-content::-webkit-scrollbar { display: none; }
+
+    .camera-dot {
+      position: absolute;
+      z-index: 20;
+      top: 13px;
+      left: 50%;
+      width: 10px;
+      height: 10px;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 35%, #344154 0 12%, #0a0c10 34%, #000 76%);
+      box-shadow: 0 0 0 1px rgba(255,255,255,.06);
+      pointer-events: none;
+    }
+
+    .status-bar {
+      position: absolute;
+      z-index: 15;
+      inset: 0 0 auto;
+      height: var(--phone-safe-top, 50px);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr);
+      align-items: start;
+      padding: 14px 20px 0;
+      color: var(--phone-system-fg, #17181a);
+      opacity: .8;
+      pointer-events: none;
+    }
+    .status-time {
+      justify-self: start;
+      display: flex;
+      align-items: center;
+      height: 15px;
+      font-size: 14px;
+      font-weight: 560;
+      line-height: 1;
+      letter-spacing: .01em;
+    }
+    .status-cutout-zone { width: 56px; }
+    .status-icons {
+      justify-self: end;
+      display: inline-flex;
+      align-items: center;
+      height: 15px;
+      gap: 6px;
+    }
+    .status-icons svg {
+      display: block;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.35;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .status-icons .connectivity { width: 15px; height: 12px; }
+    .status-icons .wifi { width: 15px; height: 12px; }
+    .status-icons .battery { width: 19px; height: 11px; }
+
+    .gesture-indicator {
+      position: absolute;
+      z-index: 20;
+      left: 50%;
+      bottom: 8px;
+      width: 96px;
+      height: 4px;
+      transform: translateX(-50%);
+      border-radius: 99px;
+      background: var(--phone-system-fg, #17181a);
+      opacity: .86;
+      pointer-events: none;
+    }
+
+    /* Preview-only content. Replace it without inheriting the style. */
+    .sample-app { min-height: 100%; padding: 18px 20px 34px; background: #f8f8f9; }
+    .sample-app .eyebrow { margin: 0 0 6px; color: #6b6e75; font-size: 12px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
+    .sample-app h1 { margin: 0; font-size: 29px; line-height: 1.14; letter-spacing: -.025em; }
+    .sample-app p { margin: 10px 0 25px; color: #666a72; line-height: 1.5; }
+    .sample-card { padding: 18px; border: 1px solid #e2e3e6; border-radius: 18px; background: #fff; box-shadow: 0 7px 20px rgba(20,22,28,.05); }
+    .sample-card + .sample-card { margin-top: 12px; }
+
+    /* Presentation scaling: keep the whole handset visible on short viewports. */
+    @media (max-height: 927px) { .phone-frame { zoom: 0.9; } }
+    @media (max-height: 840px) { .phone-frame { zoom: 0.82; } }
+    @media (max-height: 771px) { .phone-frame { zoom: 0.74; } }
+    @media (max-height: 702px) { .phone-frame { zoom: 0.66; } }
+    /* Narrow viewports: the handset chrome collapses and the screen fills the
+       viewport, so the app behaves like a real phone page instead of
+       scrolling sideways. */
+    @media (max-width: 480px) {
+      body { padding: 0; display: block; }
+      .phone-frame { width: 100%; height: 100dvh; padding: 0; border-radius: 0; background: none; box-shadow: none; zoom: 1; }
+      .phone-frame::before, .phone-frame::after, .hardware-button { display: none; }
+      .phone-screen { width: 100%; height: 100%; border-radius: 0; }
+    }
+
+:root {
+  --navy:#14213d; --yellow:#ffd21f; --paper:white; --soft:#f2f5f9;
+  --thin:#d5dce6; --slate:#4d5c73; --muted-button:#e6eaf0;
+  --gutter:20px; --section:24px; --unit:8px; --target:48px; --radius:8px;
+  --small:14px; --body:16px; --subhead:20px; --title:28px; --ease:160ms ease-out;
+  --phone-screen-bg:#fff; --phone-system-fg:#fff;
+  --type:Arial,"Arial Hebrew",sans-serif; --od-icon-size:20px;
+}
+body {background-color:#e8ecf1;background-image:linear-gradient(90deg,#14213d06 1px,transparent 1px),linear-gradient(#14213d06 1px,transparent 1px);background-size:32px 32px}
+.status-bar {background:var(--navy);opacity:1}
+.gesture-indicator {background:var(--navy)}
+.phone-content {overflow:hidden;background:linear-gradient(var(--navy) 0 var(--phone-safe-top),white var(--phone-safe-top));font-family:var(--type);color:var(--navy)}
+.app {background:var(--paper);font-size:var(--body);line-height:1.5;text-align:start}
+.app :is(h1,h2,p) {margin:0}
+.app h1,.app h2 {font-family:"Arial Hebrew",system-ui,sans-serif}
+.app h1 {font-size:var(--title);line-height:1.23;font-weight:800;letter-spacing:-.045em}
+.app h2 {font-size:var(--subhead);line-height:1.35;font-weight:750;letter-spacing:-.03em}
+.app :is(button,select,textarea) {font:inherit;color:inherit}
+.app button,.app select,.app summary {cursor:pointer}
+.app button {border:0;padding:0;background:transparent}
+.app :focus-visible {outline:3px solid #305fa2;outline-offset:3px}
+.topbar {display:flex;justify-content:space-between;align-items:center;padding:4px var(--gutter) 14px;background:var(--navy);color:white;gap:16px}
+.brand {font:italic 850 28px/1 system-ui,sans-serif;letter-spacing:-2px;display:flex;align-items:center;gap:7px;direction:ltr}
+.brand-mark {width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.account {font-size:var(--small);display:flex;align-items:center;gap:8px}
+.avatar {display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:1px solid #ffffff70;background:#ffffff10;--od-icon-size:16px}
+.content {padding:0 var(--gutter) var(--section);scrollbar-width:thin;scrollbar-color:var(--thin) transparent}
+.steps {display:flex;align-items:center;list-style:none;gap:12px;margin:0;padding:16px 0;border-bottom:1px solid var(--thin);font-size:var(--small);color:var(--slate)}
+.steps li {display:flex;align-items:center;gap:6px;white-space:nowrap}
+.steps li+li::before {content:"";width:16px;height:1px;background:var(--thin);margin-inline-end:2px}
+.steps [aria-current="step"] {color:var(--navy);font-weight:700}
+.step-no {width:20px;height:20px;display:inline-grid;place-items:center;border:1px solid #aab4c4;border-radius:50%;font:600 11px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+[aria-current="step"] .step-no {background:var(--navy);color:white;border-color:var(--navy)}
+.done .step-no {color:var(--navy);background:#e6ebf2;border-color:transparent;--od-icon-size:13px}
+.hero {padding:var(--section) 0 16px}
+.hero p,.hint,.footnote {color:var(--slate);font-size:var(--small)}
+.hero p {margin-top:4px;font-size:var(--body)}
+.app .source-toggle {padding:8px 12px;width:100%;min-height:52px;background:var(--soft);border:1px solid var(--thin);border-radius:var(--radius);text-align:start;font-weight:650;font-size:var(--small);--od-gap:10px}
+.source-toggle .od-fill {flex:1}.docicon {display:grid;place-items:center;--od-icon-size:21px}
+.source-count,.count,.group-count {font-variant-numeric:tabular-nums;font-size:var(--small);font-weight:500;color:var(--slate)}
+.source-toggle .chevron,.group .chevron {--od-icon-size:16px}
+.source-toggle[aria-expanded="true"] .chevron,.group[open] .chevron {transform:rotate(180deg)}
+.editor {margin-block-start:16px}
+.editor label {font-weight:700;display:block}
+textarea {width:100%;display:block;min-height:144px;resize:vertical;margin:8px 0;border:1px solid #8290a4;border-radius:var(--radius);padding:12px;line-height:1.6;background:var(--paper);text-align:start}
+.app .primary {display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:var(--target);padding:8px 14px;border:1px solid transparent;border-radius:var(--radius);background:var(--yellow);color:var(--navy);font-weight:750}
+.app .primary:disabled {background:var(--muted-button);color:var(--slate);cursor:default}
+.editor .primary {margin-block-start:12px}
+.error {color:#963629;font-size:var(--small);margin-block-start:8px!important}
+.review-section {margin-block-start:var(--section)}
+.section-head {justify-content:space-between;gap:12px;border-bottom:2px solid var(--navy);padding-block-end:8px}
+.count {font-weight:700}
+.review-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;min-height:72px;padding:8px 0;border-bottom:1px solid var(--thin)}
+.item-label {display:block;font-size:var(--body);line-height:1.55;overflow-wrap:anywhere;white-space:pre-wrap}
+.pending-row .item-label {font-weight:700}
+.pick {position:relative;display:flex;align-items:center;gap:4px;border:1px solid #9aa6b8;border-radius:6px;background:white;color:var(--navy);font-size:var(--small);font-weight:650;padding:8px 10px;min-height:var(--target);white-space:nowrap}
+.pick .od-icon {--od-icon-size:15px}
+.pick.current {background:var(--yellow);border-color:var(--yellow)}
+.pick:focus-within {outline:3px solid #305fa2;outline-offset:2px}
+.pick select {position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.group {border-bottom:1px solid var(--thin)}
+.group summary {list-style:none;display:flex;align-items:center;gap:8px;min-height:var(--target);font-size:var(--body);font-weight:650}
+.group summary::-webkit-details-marker {display:none}
+.group-count {margin-inline-start:auto}
+.group .review-row {min-height:48px;border:0;gap:8px;padding:4px 8px}
+.group .review-row:last-child {margin-block-end:8px}
+.group .pick {border:0;min-height:var(--target);font-weight:500;color:var(--slate)}
+footer {border-top:1px solid var(--thin);background:white;padding:8px var(--gutter) 4px}
+.footnote {margin-bottom:6px!important;text-align:center;line-height:1.4}
+.saved-note {padding:16px;border:1px solid var(--thin);background:var(--soft);border-radius:var(--radius)}
+.sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.od-icon {fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+@media(hover:hover) {.app .primary:enabled:hover,.pick.current:hover {background:#f3c70e}.source-toggle:hover,.pick:not(.current):hover,.group summary:hover {background:#e8edf4}}
+@media(max-width:350px) {.steps {gap:6px}.review-row {gap:8px}.content,.topbar,footer {padding-inline:16px}.steps li+li::before {width:8px}}
+@media(prefers-reduced-motion:no-preference){.chevron {transition:transform var(--ease)}}
+
+</style>
+</head>
+<body>
+  <div class="phone-frame" data-phone-shell data-platform="neutral">
+    <span class="hardware-button volume" aria-hidden="true"></span>
+    <span class="hardware-button power" aria-hidden="true"></span>
+
+    <section class="phone-screen" data-phone-screen>
+      <main class="phone-content" data-phone-content>
+
+<div class="app od-screen" dir="rtl">
+  <header class="topbar">
+    <div class="brand" aria-label="MeZol">MeZol<svg class="brand-mark" aria-hidden="true" viewBox="0 0 28 28"><path d="m3 5 3 1 3 13h14l2-10H7M10 12h11m-10 3h9"/><circle cx="11" cy="23" r="1.3"/><circle cx="21" cy="23" r="1.3"/></svg></div>
+    <div class="account"><span class="avatar" data-icon="person"></span><span>נועה לוי</span></div>
+  </header>
+  <div class="content od-scroll" id="content">
+    <ol class="steps" aria-label="שלבי הייבוא"><li><span class="step-no">1</span>הדבקה</li><li><span class="step-no">2</span>בדיקה</li><li><span class="step-no">3</span>שמירה</li></ol>
+    <div class="hero"><h1>ייבוא רשימת קניות</h1><p id="intro"></p></div>
+    <button class="source-toggle od-row" id="source-toggle" type="button" aria-expanded="false" aria-controls="editor">
+      <span class="docicon" data-icon="list"></span><span class="od-fill" id="source-label">הצגת הרשימה המקורית</span><span class="source-count" id="total"></span><span class="chevron" data-icon="down"></span>
+    </button>
+    <div class="editor" id="editor" hidden>
+      <label for="source">רשימת הקניות המקורית</label>
+      <p class="hint" id="input-hint">מדביקים את הרשימה, פריט אחד בכל שורה.</p>
+      <textarea id="source" aria-describedby="input-hint" spellcheck="false" rows="5"></textarea>
+      <p class="error" id="input-error" role="alert" hidden></p>
+      <button class="primary" type="button" id="identify">זיהוי מחלקות עם Gemini</button>
+    </div>
+    <div id="review"></div>
+    <p id="notice" class="sr" role="status" aria-live="polite"></p>
+  </div>
+  <footer id="footer"><p class="footnote" id="remaining"></p><button class="primary" type="button" id="save" aria-describedby="remaining"></button></footer>
+</div>
+<!-- APP CONTENT END -->
+      </main>
+
+      <div class="status-bar" aria-hidden="true">
+        <span class="status-time">9:41</span>
+        <span class="status-cutout-zone"></span>
+        <span class="status-icons">
+          <svg class="connectivity" viewBox="0 0 15 12"><path d="M1.5 10.5v-2m4 2v-4.5m4 4.5v-7m4 7v-9"/></svg>
+          <svg class="wifi" viewBox="0 0 16 12"><path d="M1.5 4.7a9.2 9.2 0 0 1 13 0M4.2 7.3a5.4 5.4 0 0 1 7.6 0M6.9 10a1.55 1.55 0 0 1 2.2 0"/></svg>
+          <svg class="battery" viewBox="0 0 20 11"><rect x=".75" y="1.25" width="16.5" height="8.5" rx="2"/><path d="M18.5 4v3M3.2 3.4h10.4v4.2H3.2z" fill="currentColor" stroke="none"/></svg>
+        </span>
+      </div>
+      <div class="camera-dot" aria-hidden="true"></div>
+      <div class="gesture-indicator" aria-hidden="true"></div>
+    </section>
+  </div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const art = {
+ down:'<path d="m6 9 6 6 6-6"/>',check:'<path d="m5 12 4 4L19 6"/>',
+ list:'<path d="M7 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2Z"/><path d="M15 3v5h5M9 12h7m-7 4h5"/>',
+ person:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+ save:'<path d="M6 3h12v18l-6-4-6 4Z"/>'
+};
+const icon = key => '<svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true">'+art[key]+'</svg>';
+document.querySelectorAll('[data-icon]').forEach(el => {el.innerHTML = icon(el.dataset.icon)});
+const departments = ['פירות וירקות','מוצרי חלב וביצים','מאפייה','מזווה','ממרחים ורטבים','שימורים','קפואים','בשר ודגים','משקאות','חטיפים וממתקים','פארם וניקיון','אחר'];
+const samples = [
+ 'חלב 3% – 2 קרטונים','טחינה – צנצנת אחת','עגבניות – 1 ק״ג','תירס – 2 יח׳',
+ 'גבינה לבנה 5% – 250 גרם','מלפפונים – 4 יח׳','לחם מלא – כיכר אחת','אורז בסמטי – 1 ק״ג'
+];
+const rules = [
+ [/חלב|גבינה|ביצים|יוגורט/u,1],[/עגבני|מלפפו|תפוח|בננ|גזר/u,0],
+ [/לחם|פיתה|לחמני/u,2],[/אורז|פסטה|קמח/u,3],[/שוקולד|ביסלי/u,9],
+ [/סבון|שמפו/u,10],[/סודה|מיץ/u,8]
+];
+function classify(line) {
+ const match = rules.find(([pattern]) => pattern.test(line));
+ return match ? departments[match[1]] : '';
+}
+const lines = value => value.split(/\r\n|\n|\r/).filter(line=>line.trim().length);
+const makeItems = value => lines(value).map((raw,id)=>({raw,id,department:classify(raw)}));
+let original = samples.join('\n');
+let items = makeItems(original);
+let mode = 'review', expanded = false, busy = false;
+let savedMessage = '';
+const openGroups = new Set();
+const sessionSaves = [];
+let draftID = createID();
+function createID() {return globalThis.crypto?.randomUUID?.() || Date.now()+'-'+Math.random().toString(36).slice(2)}
+$('source').value = original;
+function node(tag,cls,txt) {
+ const el = document.createElement(tag);
+ if(cls) el.className=cls;
+ if(txt!==undefined) el.textContent=txt;
+ return el;
+}
+function itemsCount(n) {return n===1?'פריט אחד':n+' פריטים'}
+function announce(message) {$('notice').textContent=message}
+function makeRow(item,first) {
+ const row=node('div','review-row'+(!item.department?' pending-row':''));
+ const text=node('bdi','item-label',item.raw);
+ text.setAttribute('dir','auto');row.append(text);
+ if(mode==='saved') return row;
+ const picker=node('label','pick'+(first?' current':''));
+ picker.append(node('span','',item.department?'שינוי':'בחירת מחלקה'));
+ picker.insertAdjacentHTML('beforeend',icon('down'));
+ const select=node('select');select.dataset.item=String(item.id);
+ select.setAttribute('aria-label','בחירת מחלקה עבור '+item.raw+(item.department?', כרגע '+item.department:''));
+ if(!item.department) {const opt=new Option('בחירת מחלקה','');opt.disabled=true;select.add(opt)}
+ departments.forEach(d=>select.add(new Option(d,d)));
+ select.value=item.department;
+ picker.append(select);row.append(picker);return row;
+}
+function section(title,count) {
+ const s=node('section','review-section'),head=node('div','section-head od-row');
+ head.append(node('h2','',title),node('span','count',itemsCount(count)));
+ s.append(head);return s;
+}
+function drawReview(pending) {
+ const root=$('review');root.replaceChildren();
+ if(mode==='entry') return;
+ if(pending.length) {
+  const uncertain=section('פריטים לבדיקה',pending.length);
+  pending.forEach((it,i)=>uncertain.append(makeRow(it,i===0)));
+  root.append(uncertain);
+ }
+ const assigned=items.filter(it=>it.department);
+ if(!assigned.length) return;
+ const ready=section('פריטים ששויכו',assigned.length);
+ const groups=new Map();
+ for(const it of assigned) {
+  if(!groups.has(it.department))groups.set(it.department,[]);
+  groups.get(it.department).push(it);
+ }
+ for(const [dept,members] of groups) {
+  const group=node('details','group');
+  group.open=openGroups.has(dept);
+  const summary=node('summary');summary.append(node('span','',dept),node('span','group-count',itemsCount(members.length)));
+  summary.insertAdjacentHTML('beforeend','<span class="chevron">'+icon('down')+'</span>');
+  group.append(summary);
+  let shown=0;
+  const more=node('button','pick','הצגת פריטים נוספים');more.type='button';
+  function addRows(){
+   const end=Math.min(shown+50,members.length);
+   for(;shown<end;shown++)group.insertBefore(makeRow(members[shown],false),more.parentNode?more:null);
+   if(shown<members.length)group.append(more);else more.remove();
+  }
+  more.addEventListener('click',addRows);
+  if(group.open)addRows();
+  group.addEventListener('toggle',()=>{
+   if(group.open){openGroups.add(dept);if(!shown)addRows()}else openGroups.delete(dept);
+  });
+  ready.append(group);
+ }
+ root.append(ready);
+}
+function render() {
+ const pending=items.filter(it=>!it.department), n=pending.length;
+ const isEntry=mode==='entry',saved=mode==='saved',changed=$('source').value!==original;
+ const stage=isEntry?0:saved?2:1;
+ document.querySelectorAll('.steps li').forEach((step,i)=>{
+  step.classList.toggle('done',i<stage);
+  if(i===stage)step.setAttribute('aria-current','step');else step.removeAttribute('aria-current');
+  step.firstElementChild.innerHTML=i<stage?icon('check'):String(i+1);
+ });
+ $('intro').textContent=isEntry?'מדביקים רשימה כדי לשייך את הפריטים למחלקות.':saved?savedMessage:
+  n?'נשאר לבחור מחלקה '+(n===1?'לפריט אחד.':'ל־'+n+' פריטים.'):'כל הפריטים שויכו. הרשימה מוכנה לשמירה.';
+ $('source-toggle').hidden=isEntry;
+ $('source-toggle').setAttribute('aria-expanded',String(expanded));
+ $('source-toggle').disabled=busy;
+ $('source-label').textContent=expanded?'סגירת הרשימה המקורית':'הצגת הרשימה המקורית';
+ $('total').textContent=itemsCount(items.length);
+ $('editor').hidden=!isEntry&&!expanded;$('source').readOnly=busy||saved;
+ $('identify').hidden=saved;$('identify').disabled=busy;
+ $('identify').textContent=busy?'זיהוי המחלקות מתבצע…':'זיהוי מחלקות עם Gemini';
+ $('footer').hidden=isEntry;
+ $('remaining').textContent=saved?'הייבוא הושלם':changed?'כדי לשמור את השינויים יש לזהות שוב את המחלקות.':
+  n?(n===1?'פריט אחד ממתין לבחירת מחלקה':n+' פריטים ממתינים לבחירת מחלקה'):'כל '+items.length+' הפריטים מוכנים לשמירה';
+ $('save').disabled=!saved&&(busy||Boolean(n)||changed);
+ $('save').innerHTML=saved?'ייבוא רשימה נוספת':icon('save')+'<span>שמירת הרשימה</span>';
+ drawReview(pending);
+}
+$('source-toggle').addEventListener('click',()=>{
+ expanded=!expanded;render();
+ if(expanded)$('source').focus();
+});
+$('source').addEventListener('input',()=>{
+ $('input-error').hidden=true;$('source').removeAttribute('aria-invalid');
+ if(mode==='review'){
+  const changed=$('source').value!==original;
+  if(changed){$('save').disabled=true;$('remaining').textContent='כדי לשמור את השינויים יש לזהות שוב את המחלקות.'}
+  else render();
+ }
+});
+$('source').addEventListener('keydown',ev=>{
+ if((ev.ctrlKey||ev.metaKey)&&ev.key==='Enter'&&!busy&&mode!=='saved'){$('identify').click();ev.preventDefault()}
+});
+$('identify').addEventListener('click',()=>{
+ if(busy)return;
+ const draft=$('source').value;
+ if(!lines(draft).length){
+  $('input-error').textContent='יש להדביק לפחות פריט אחד כדי לזהות מחלקות.';
+  $('input-error').hidden=false;$('source').setAttribute('aria-invalid','true');$('source').focus();return;
+ }
+ busy=true;render();$('review').inert=true;announce('זיהוי המחלקות מתבצע');
+ setTimeout(()=>{
+  const old=new Map();
+  items.forEach(it=>{if(!old.has(it.raw))old.set(it.raw,[]);old.get(it.raw).push(it.department)});
+  items=makeItems(draft).map(it=>{const queue=old.get(it.raw);if(queue?.length)it.department=queue.shift();return it});
+  original=draft;mode='review';expanded=false;busy=false;$('review').inert=false;
+  $('input-error').hidden=true;render();announce($('intro').textContent);
+  ($('review').querySelector('.pending-row select')||$('save')).focus();
+ },420);
+});
+$('review').addEventListener('change',ev=>{
+ if(!(ev.target instanceof HTMLSelectElement)||busy||mode!=='review')return;
+ const item=items.find(it=>it.id===Number(ev.target.dataset.item));
+ if(!item||!departments.includes(ev.target.value))return;
+ item.department=ev.target.value;render();announce(item.raw+' · '+item.department);
+ ($('review').querySelector('.pending-row select')||(!$('save').disabled?$('save'):$('source-toggle'))).focus();
+});
+$('save').addEventListener('click',()=>{
+ if(mode==='saved'){
+  mode='entry';original='';items=[];draftID=createID();expanded=false;openGroups.clear();
+  $('source').value='';$('input-error').hidden=true;render();$('source').focus();return;
+ }
+ if(mode!=='review'||busy||$('source').value!==original||!items.length||items.some(it=>!it.department))return;
+ const record={id:draftID,original,items:items.map(it=>({...it}))};
+ try{
+  localStorage.setItem('mezol-import:'+draftID,JSON.stringify(record));
+  savedMessage='הרשימה נשמרה בדפדפן הזה.';
+ }catch{
+  sessionSaves.push(record);savedMessage='הרשימה נשמרה להפעלה הנוכחית בלבד.';
+ }
+ mode='saved';expanded=false;render();$('content').scrollTop=0;announce(savedMessage);
+});
+render();
+</script>
+
+</body>
+</html>
