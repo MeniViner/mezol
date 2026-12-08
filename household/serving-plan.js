@@ -42,9 +42,13 @@ function assignment(lines, ids) {
     const { i, ...winner } = winners[index];
     return { id: line.id, qty: line.qty, ...(weighted(line) && { basis: 1000 }), ...winner };
   });
+  const complete = lines.length > 0 && missing.length === 0;
+  const total = rows.reduce((sum, row) => sum + row.sum, 0);
+  const allShelfPricesKnown = complete && rows.every((row) => Number.isSafeInteger(row.shelfSum));
+  const shelfTotal = allShelfPricesKnown ? rows.reduce((sum, row) => sum + row.shelfSum, 0) : null;
   return { ids, used: ids.filter((id) => rows.some((row) => row.sid === id)), rows, missing,
-    total: rows.reduce((sum, row) => sum + row.sum, 0),
-    complete: lines.length > 0 && missing.length === 0, serving: true };
+    total, shelfTotal, promotionSavings: shelfTotal === null ? null : shelfTotal - total,
+    complete, serving: true };
 }
 
 export function nationalPlans(lines, ids, { cost, stops, mode, base }) {

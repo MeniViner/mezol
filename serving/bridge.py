@@ -60,7 +60,15 @@ def candidate(offer, cell, product, line, at):
         status = "club_quote" if proposed.status == "eligible" else proposed.status
     if rule and rule["minimum_basket_cents"] and status in ("membership_required", "basket_requirement"):
         status = "basket_requirement"
-    return {"club_id": terms["club_id"], "eligibility": status, "offer_total_cents": cents,
+    reasons = offer.get("reason_codes", [])
+    if status == "basket_requirement":
+        reasons = list(dict.fromkeys([*reasons, "qualifying_subtotal_unverified"]))
+    elif status == "club_quote":
+        reasons = ["club_membership_checked_locally"]
+    elif status != "eligible" and not reasons:
+        reasons = [status]
+    return {"id": terms["promotion_id"], "club_id": terms["club_id"], "eligibility": status,
+            "offer_total_cents": cents, "reason_codes": reasons, "stacking": "exclusive",
             "starts_at": terms["starts_at"], "ends_at": terms["ends_at"],
             "description": terms.get("description"), "source_timestamp": offer["source_timestamp"],
             "minimum_basket_cents": rule["minimum_basket_cents"] if rule else None}
@@ -129,21 +137,30 @@ def main():
     source.add_argument("--storage-config", type=Path)
     parser.add_argument("--at")
     args = parser.parse_args()
-    reader = MeteredReader(ReleaseReader(repository(args.storage_config, allow_s3=False))
-                           if args.storage_config else DirectoryReader(args.directory))
-    engine = Engine(reader)
+    repo = repository(args.storage_config, allow_s3=False) if args.storage_config else None
+    reader = engine = None
     for row in sys.stdin:
         began = perf_counter()
-        start = reader.bytes, reader.objects
+        start = (reader.bytes, reader.objects) if reader else (0, 0)
         try:
-            response = {"status": 200, "data": run(engine, json.loads(row), args.at)}
+            request = json.loads(row)
+            # Pin one verified immutable release per request. The manifest and
+            # cached price shards always belong to that same publication.
+            release = repo.open_release() if repo else None
+            if engine is None or release is not None and release.id != reader.release_id:
+                new_reader = MeteredReader(ReleaseReader(repo, release) if repo else DirectoryReader(args.directory))
+                engine = Engine(new_reader)
+                reader = new_reader
+            start = reader.bytes, reader.objects
+            response = {"status": 200, "data": run(engine, request, args.at)}
         except (ValueError, KeyError, TypeError, AttributeError):
             response = {"status": 400}
         except Exception:
             response = {"status": 503}
         response["metrics"] = {
             "ms": round((perf_counter() - began) * 1000, 2),
-            "bytes": reader.bytes - start[0], "objects": reader.objects - start[1],
+            "bytes": reader.bytes - start[0] if reader else 0,
+            "objects": reader.objects - start[1] if reader else 0,
         }
         print(json.dumps(response, ensure_ascii=False, separators=(",", ":")), flush=True)
 
