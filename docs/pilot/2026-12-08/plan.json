@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "timezone": "Asia/Jerusalem",
+  "first_date": "2026-12-08",
+  "last_date": "2026-12-21",
+  "slot_times": [
+    "09:15",
+    "19:15"
+  ],
+  "slot_grace_minutes": 60,
+  "counted_slots": 28,
+  "cohort": [
+    {
+      "chain": "bina:goodpharm",
+      "gln": "7290058197699",
+      "subchain_id": "0",
+      "store_id": "970",
+      "legacy_key": "bina:goodpharm|0|970",
+      "canonical_id": "mezol:store:v1:7290058197699:0:970",
+      "region": "pilot-goodpharm-970"
+    }
+  ],
+  "reference_cases": [
+    {
+      "barcode": "3014260283254",
+      "quantity": 2,
+      "assertion": "Compare the local basket against two times the contemporaneous source price in integer ILS cents. Record a missing result if absent."
+    }
+  ],
+  "promotions_check": "Record observed promotion coverage and rule support at each slot. An unavailable, unverified or ineligible promotion never reduces the basket.",
+  "baseline_heads": {
+    "mezol-retailer-prices": "db2669b78688ee8aa3d8f32c1b4ac1aea82c6896",
+    "mezol-ashkelon-feed": "f90104759dfceef0ed4565aea010d95867ffe5d0",
+    "MeZol": "e6f9d9ae5fca70599abfced7421732879c88fdaa"
+  },
+  "limits": {
+    "request_count_per_slot": 32,
+    "download_bytes_per_slot": 20000000,
+    "min_domain_interval_seconds": 1.1
+  },
+  "shadow_only": true,
+  "storage_backend": "local",
+  "catch_up": "Within the grace window measure actual time. After the grace window record missed, never replay as historical success."
+}
