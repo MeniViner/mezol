@@ -329,6 +329,6 @@ const server = http.createServer(async (req, res) => {
 await initSecret();
 geo = (await store.get('geo').catch(() => null)) || {};
 server.listen(PORT, HOST, () => {
-  console.log(`סל מפוצל → http://localhost:${PORT}`);
+  console.log(`סל מפוצל → http://localhost:${server.address().port}`);
   console.log(`  storage: ${store.kind} · shared API keys: ${sharedKeys.length} · registration: ${INVITE ? 'invite code' : 'OPEN (set INVITE_CODE before sharing the link)'}`);
 });
