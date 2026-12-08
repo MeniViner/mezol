@@ -6,6 +6,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { createStore } from '../lib/store.mjs';
 import { purchaseService } from '../lib/purchases.mjs';
+import { planBasket } from '../lib/basket-plan.mjs';
+import { linePrice } from '../lib/checkout-prices.mjs';
 
 const user = { id: 'shopper', created: 1000 };
 const razor = 'ab'.repeat(16), pasta = 'cd'.repeat(16), fruit = 'ee'.repeat(16);
@@ -21,18 +23,18 @@ function prices() {
   const execute = async request => {
     state.requests.push(request);
     if (state.offline) return { status: 503 };
-    const lines = request.lines.map(({ product_id, quantity }) => {
+    const lines = request.lines.map(({ product_id, quantity, unit: requestedUnit }) => {
       const base = { [razor]: [900, 1200], [pasta]: [440, 290], [fruit]: [600, 700] }[product_id];
       const result = Object.fromEntries(request.store_ids.map(key => {
         if (!base) return [key, {price_status: 'missing'}];
         const unit = base[key === 'north' ? 0 : 1];
         const promotions = !state.expired && key === 'north' && product_id === razor && quantity === 2
-          ? [{ id: 'two-pack', eligibility: 'eligible', offer_total_cents: 1000,
+          ? [{ id: 'two-pack', eligibility: 'eligible', club_id:'0', starts_at:'2026-12-07T00:00:00Z', offer_total_cents: 1000,
             ends_at: '2026-12-09T10:00:00Z' }] : [];
         return [key, { price_status: 'listed', price_cents: unit, line_total_cents: Math.round(unit * Number(quantity)),
-          freshness: { status: 'fresh', source_timestamp: timestamp }, promotions }];
+          freshness: { status: 'fresh', source_timestamp: timestamp }, promotion_freshness:{status:'fresh'}, quantity_status:'supported', promotions }];
       }));
-      return { product_id, stores: result };
+      return { product_id, quantity:String(quantity), unit:requestedUnit, stores: result };
     });
     return { status: 200, data: { schema_version: 1, currency: 'ILS', at: timestamp, generated_at: timestamp,
       release_id: state.release, lines } };
@@ -215,11 +217,13 @@ test('HTTP routes isolate accounts, persist an unpriced receipt and erase it on 
 
 test('different partial baskets follow the chosen store order; clients cannot supply prices', async t => {
   const execute = async request => ({
-    status:200, data:{schema_version:1,currency:'ILS',at:timestamp,release_id:'r1',lines:request.lines.map(({product_id}) => {
+    status:200, data:{schema_version:1,currency:'ILS',at:timestamp,generated_at:timestamp,release_id:'r1',lines:request.lines.map(({product_id,quantity,unit}) => {
       const store = product_id === razor ? 'north' : 'south';
       const amount = store === 'north' ? 900 : 100;
-      return {product_id,stores:{[store]:{price_status:'listed',price_cents:amount,line_total_cents:amount,
-        freshness:{status:'fresh',source_timestamp:timestamp},promotions:[]}}};
+      return {product_id,quantity:String(quantity),unit,stores:Object.fromEntries(request.store_ids.map(id => [id, id === store
+        ? {price_status:'listed', quantity_status:'supported', price_cents:amount, line_total_cents:amount,
+          freshness:{status:'fresh',source_timestamp:timestamp},promotions:[]}
+        : {price_status:'missing'}]))};
     })},
   });
   const {service} = await environment(t, execute);
@@ -230,4 +234,76 @@ test('different partial baskets follow the chosen store order; clients cannot su
   assert.equal(estimate.knownSubtotalCents,900);
   assert.equal(estimate.totalCents,null);
   await assert.rejects(service.preview(user,{...input,basket:{...input.basket,changes:[{...changes[0],unitCents:1}]}}),error(400));
+});
+
+test('a shopper can choose a different whole-store option and keep its products, scope and costs', async t => {
+  const {execute,state} = prices();
+  state.release = 'a'.repeat(64);
+  const {service} = await environment(t, execute);
+  const request = {operation:'plan_basket', release_id:state.release, regions:['one'], store_ids:['north','south'],
+    lines:[{product_id:pasta,unit:'package',quantity:1,locked_store_id:'south'},
+      {product_id:razor,unit:'package',quantity:2}], max_stops:3, extra_stop_cost_cents:0};
+  const {data:compared} = await planBasket(request, execute);
+  assert.deepEqual(compared.recommended.assignments.map(row => row.store_id), ['south','north']);
+  const selection = {inputs:compared.inputs, approvalId:compared.approval_id, route:{storeId:'south'}};
+  const basket = {...initial.basket, selection};
+  const {session} = await confirm(service, {...initial, basket});
+  assert.deepEqual(session.original.selection.route, compared.single_store_options.find(row => row.store_ids[0] === 'south'));
+  assert.deepEqual(session.original.lines.map(row => row.storeId), ['south','south']);
+  assert.deepEqual(session.original.lines.map(row => row.estimateCents), [2400,290]);
+  assert.equal(session.original.lines[1].lockedStoreId, 'south');
+  await assert.rejects(service.mutate(user, close(1,'other','north',[{id:'blades',quantity:1}],null),'close-stop'),error(409));
+  const {session:paid} = await service.mutate(user, close(1,'paid','south',[{id:'blades',quantity:1}],null),'close-stop');
+  assert.equal(paid.receipts[0].comparedPlanId, compared.approval_id);
+  assert.equal(paid.receipts[0].estimate.totalCents,1200);
+  assert.equal(paid.remaining.lines.find(row => row.id === 'pasta').lockedStoreId, undefined);
+  assert.equal(paid.remaining.selection, undefined);
+  assert.deepEqual(paid.original, session.original);
+  assert.deepEqual(paid.remaining.plannedStoreIds, []);
+});
+
+test('clock ticks preserve material terms; changes to an offer, release, lock or basket require a new approval', async t => {
+  const {execute:source,state} = prices();
+  state.release = 'b'.repeat(64);
+  let tick = 0;
+  const execute = async request => {
+    const response = await source(request);
+    response.data.at = new Date(Date.parse(timestamp) + ++tick * 1000).toISOString();
+    return response;
+  };
+  const {service} = await environment(t, execute);
+  const request = {operation:'plan_basket', release_id:state.release, regions:['one'], store_ids:['north','south'],
+    lines:[{product_id:razor,unit:'package',quantity:2}, {product_id:pasta,unit:'package',quantity:1}],
+    max_stops:3, extra_stop_cost_cents:0};
+  const {data:compared} = await planBasket(request, execute);
+  const {data:later} = await planBasket(request, execute);
+  assert.equal(compared.approval_id, later.approval_id);
+  assert.notEqual(compared.snapshot_id, later.snapshot_id);
+  const selection = {inputs:compared.inputs, approvalId:compared.approval_id, route:'recommended'};
+  const draft = {...initial, basket:{...initial.basket,selection}};
+  const preview = await service.preview(user,draft);
+  assert.equal(preview.plan.selection.route.shelf_total_cents,2090);
+  assert.equal(preview.estimate.totalCents,1290);
+  assert.deepEqual(preview.plan.lines.map(row=>row.storeId), ['north','south']);
+  const changedInput = {...selection.inputs,lines:[{...request.lines[0],locked_store_id:'south'},request.lines[1]]};
+  for (const basket of [
+    {...draft.basket,changes:[line('blades',razor,1),line('pasta',pasta)]},
+    {...draft.basket,settings:{stores,maxStops:1}},
+    {...draft.basket,selection:{...selection,inputs:changedInput}},
+    {...draft.basket,selection:{...selection,approvalId:'0'.repeat(64)}},
+  ]) await assert.rejects(service.preview(user,{...draft,basket}),error(409));
+  await assert.rejects(service.preview(user,{...draft,basket:{...draft.basket,selection:{...selection,quotedCents:1}}}),error(400));
+  state.expired = true;
+  await assert.rejects(service.mutate(user,{...draft,token:preview.token,operationId:'old-offer'},'confirm'),error(409));
+  assert.equal((await service.preview(user,draft)).estimate.totalCents,2090);
+  state.release = 'c'.repeat(64);
+  await assert.rejects(service.preview(user,draft),error(409));
+  await assert.rejects(service.get(user,'trip1'),error(404));
+});
+
+test('exact gram arithmetic remains safe near the integer limit; missing prices never become zero', () => {
+  assert.equal(linePrice(35,100,1000),4);
+  assert.equal(linePrice(9007199254740991,999,1000),8998192055486250);
+  assert.equal(linePrice(null,200,1000),null);
+  assert.throws(()=>linePrice(9007199254740991,2),error(400));
 });

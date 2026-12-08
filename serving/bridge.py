@@ -122,6 +122,7 @@ def run(engine, request, at=None):
         "barcode": {"code", "limit"},
         "basket": {"lines", "regions", "store_ids"},
         "basket_for_plan": {"release_id", "lines", "regions", "store_ids"},
+        "basket_for_checkout": {"release_id", "lines", "regions", "store_ids"},
         "history": {"ident", "regions", "store_ids", "limit"},
     }
     operation = request.get("operation")
@@ -130,7 +131,7 @@ def run(engine, request, at=None):
     if operation == "directory":
         return directory(engine)
     shelf_only = operation == "basket_for_plan"
-    if shelf_only:
+    if operation in ("basket_for_plan", "basket_for_checkout"):
         # Compare before resolving store IDs. A store from a superseded
         # publication may no longer exist. This Engine owns one pinned reader.
         if not isinstance(request.get("release_id"), str) or not re.fullmatch(r"[0-9a-f]{64}", request["release_id"]):
