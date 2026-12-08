@@ -13,6 +13,7 @@ import { createPool, mask } from './lib/keys.mjs';
 import { userId, validName, hashPassword, checkPassword, sign, verify, safeEqual } from './lib/auth.mjs';
 import { runtimeTelemetry } from './admin/servers.mjs';
 import { servingExecutor, servingRoute } from './lib/serving.mjs';
+import { sourceListsKey, sourceListRoutes } from './lib/source-lists.mjs';
 import { purchaseKey, purchaseRoutes } from './lib/purchases.mjs';
 import { catalogImagesPath, catalogImagesRoute } from './lib/catalog-images.mjs';
 import { firebasePurchaseAuth } from './lib/firebase-purchase-auth.mjs';
@@ -263,6 +264,7 @@ const open = {   // no session needed
 const purchasing = purchaseRoutes(store, executeServing, readJson);
 const authed = {
   ...purchasing,
+  ...sourceListRoutes(store, readJson),
   'GET /api/stores': (u, req, res, me) => getStores(need(u, 'city'), me.apiKey),
   'GET /api/search': (u, req, res, me) => searchProducts(need(u, 'q'), (u.searchParams.get('storeIds') || '').split(',').filter((x) => /^\d+$/.test(x)), me.apiKey),
   'GET /api/prices': (u, req, res, me) => getPrices(need(u, 'barcode'), me.apiKey),
@@ -282,7 +284,7 @@ const authed = {
     return {};
   },
   'DELETE /api/me': async (u, req, res, me) => {
-    const removed = await store.deleteAccount(me, ['sally:' + me.id, 'data:' + me.id, purchaseKey(me)]);
+    const removed = await store.deleteAccount(me, ['sally:' + me.id, 'data:' + me.id, purchaseKey(me), sourceListsKey(me)]);
     if (!removed) throw fail(409, 'החשבון השתנה. יש להתחבר מחדש.');
     res.setHeader('set-cookie', sessionCookie(req, null));
     return {};
