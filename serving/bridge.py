@@ -1,10 +1,13 @@
 """Local MeZol adapter for the pinned Workstream F and D packages."""
 import argparse
+from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 import sys
 from time import perf_counter
 
+from incremental.model import instant
 from incremental.promotions import quote
 from object_storage.__main__ import repository
 from serving.model import store_path
@@ -74,21 +77,25 @@ def candidate(offer, cell, product, line, at):
             "minimum_basket_cents": rule["minimum_basket_cents"] if rule else None}
 
 
-def shopper_basket(response):
+def shopper_basket(response, *, shelf_only=False):
     # Keep the v1 price fields the UI uses, avoiding repeat copies of raw XML
     # trees and metadata that are already available via the directory.
     rows = []
-    fields = ("price_status", "missing_reason", "price_cents", "line_total_cents",
-              "freshness", "comparable_unit_price", "promotion_status", "promotion_freshness", "quantity_status",
-              "source_timestamp", "observed_at", "provenance")
+    if shelf_only:
+        fields = ("price_status", "price_cents", "line_total_cents", "freshness", "quantity_status")
+    else:
+        fields = ("price_status", "missing_reason", "price_cents", "line_total_cents",
+                  "freshness", "comparable_unit_price", "promotion_status", "promotion_freshness", "quantity_status",
+                  "source_timestamp", "observed_at", "provenance")
     for line in response["lines"]:
         stores = {}
         for key, cell in line["stores"].items():
             stores[key] = {name: cell[name] for name in fields if name in cell}
-            stores[key]["promotions"] = [
-                candidate(promo, cell, line["product"], line, response["at"])
-                for promo in cell["promotions"]
-            ]
+            if not shelf_only:
+                stores[key]["promotions"] = [
+                    candidate(promo, cell, line["product"], line, response["at"])
+                    for promo in cell["promotions"]
+                ]
         rows.append({key: line[key] for key in ("product_id", "quantity", "unit")} | {"stores": stores})
     return {key: response[key] for key in ("schema_version", "release_id", "generated_at", "at", "currency")} | {"lines": rows}
 
@@ -114,6 +121,7 @@ def run(engine, request, at=None):
         "search": {"text", "limit"},
         "barcode": {"code", "limit"},
         "basket": {"lines", "regions", "store_ids"},
+        "basket_for_plan": {"release_id", "lines", "regions", "store_ids"},
         "history": {"ident", "regions", "store_ids", "limit"},
     }
     operation = request.get("operation")
@@ -121,10 +129,28 @@ def run(engine, request, at=None):
         raise ValueError("Unsupported request")
     if operation == "directory":
         return directory(engine)
+    shelf_only = operation == "basket_for_plan"
+    if shelf_only:
+        # Compare before resolving store IDs. A store from a superseded
+        # publication may no longer exist. This Engine owns one pinned reader.
+        if not isinstance(request.get("release_id"), str) or not re.fullmatch(r"[0-9a-f]{64}", request["release_id"]):
+            raise ValueError("Expected an approved release")
+        if request["release_id"] != engine.reader.release_id:
+            return engine._response(state="review_release")
+        request = {key: request[key] for key in ("lines", "regions", "store_ids")}
+        if request["lines"] == []:
+            # Every need is still unresolved. Verify the requested store scope
+            # against this publication without inventing a placeholder product.
+            engine._regions(request["regions"], request["store_ids"])
+            clock = instant(at or datetime.now(timezone.utc).isoformat())
+            if clock < engine.manifest["generated_at"]:
+                raise ValueError("Plan time precedes this serving snapshot")
+            return engine._response(at=clock, currency="ILS", lines=[])
+        request["operation"] = operation = "basket"
     if operation == "basket":
         if at:
             request = {**request, "at": at}
-        return shopper_basket(engine.execute(request))
+        return shopper_basket(engine.execute(request), shelf_only=shelf_only)
     if operation == "history":
         return shopper_history(engine.execute(request))
     return engine.execute(request)
