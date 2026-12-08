@@ -12,7 +12,8 @@ import { createStore } from './lib/store.mjs';
 import { createPool, mask } from './lib/keys.mjs';
 import { userId, validName, hashPassword, checkPassword, sign, verify, safeEqual } from './lib/auth.mjs';
 import { runtimeTelemetry } from './admin/servers.mjs';
-import { servingRoute } from './lib/serving.mjs';
+import { servingExecutor, servingRoute } from './lib/serving.mjs';
+import { purchaseKey, purchaseRoutes } from './lib/purchases.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -27,6 +28,7 @@ const SESSION_DAYS = 60;
 
 mkdirSync(DATA_DIR, { recursive: true });
 const store = createStore(env, DATA_DIR);
+const executeServing = servingExecutor(env);
 const sharedKeys = [...new Set((env.PRICEIL_API_KEYS || env.PRICEIL_API_KEY || '').split(/[,\s]+/).filter(Boolean))];
 const pool = createPool({ api: API, sharedKeys, userAgent: UA });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -173,11 +175,15 @@ async function currentUser(req) {
   const tok = verify(cookieOf(req), SECRET);
   if (!tok) return null;
   const u = await store.get('user:' + tok.u);
-  return u && u.v === tok.v ? u : null;          // v changes on password change → old sessions die
+  // Previously issued tokens only contain their expiry. Recover their issue
+  // time so deleting and recreating a username cannot revive the old cookie.
+  const sameAccount = u && (tok.created === undefined
+    ? u.created == null || tok.exp - SESSION_DAYS * 86400000 >= u.created : tok.created === u.created);
+  return sameAccount && u.v === tok.v ? u : null;
 }
 function sessionCookie(req, user) {
   const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-  const token = user ? sign({ u: user.id, v: user.v, exp: Date.now() + SESSION_DAYS * 86400000 }, SECRET) : '';
+  const token = user ? sign({ u: user.id, created: user.created, v: user.v, exp: Date.now() + SESSION_DAYS * 86400000 }, SECRET) : '';
   return `split_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${user ? SESSION_DAYS * 86400 : 0}${secure}`;
 }
 const attempts = new Map(); // ip -> { n, reset }
@@ -251,6 +257,7 @@ const open = {   // no session needed
   'POST /api/auth/logout': async (u, req, res) => { res.setHeader('set-cookie', sessionCookie(req, null)); return {}; },
 };
 const authed = {
+  ...purchaseRoutes(store, executeServing, readJson),
   'GET /api/stores': (u, req, res, me) => getStores(need(u, 'city'), me.apiKey),
   'GET /api/search': (u, req, res, me) => searchProducts(need(u, 'q'), (u.searchParams.get('storeIds') || '').split(',').filter((x) => /^\d+$/.test(x)), me.apiKey),
   'GET /api/prices': (u, req, res, me) => getPrices(need(u, 'barcode'), me.apiKey),
@@ -269,11 +276,16 @@ const authed = {
     res.setHeader('set-cookie', sessionCookie(req, me));
     return {};
   },
-  'DELETE /api/me': async (u, req, res, me) => { await store.del('sally:' + me.id); await store.del('data:' + me.id); await store.del('user:' + me.id); res.setHeader('set-cookie', sessionCookie(req, null)); return {}; },
+  'DELETE /api/me': async (u, req, res, me) => {
+    const removed = await store.deleteAccount(me, ['sally:' + me.id, 'data:' + me.id, purchaseKey(me)]);
+    if (!removed) throw fail(409, 'החשבון השתנה. יש להתחבר מחדש.');
+    res.setHeader('set-cookie', sessionCookie(req, null));
+    return {};
+  },
 };
 const MIME = { '.json': 'application/json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
 const PUBLIC = path.join(__dir, 'dist');
-const serving = servingRoute(env);
+const serving = servingRoute(env, executeServing);
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
