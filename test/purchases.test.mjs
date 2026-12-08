@@ -307,3 +307,25 @@ test('exact gram arithmetic remains safe near the integer limit; missing prices 
   assert.equal(linePrice(null,200,1000),null);
   assert.throws(()=>linePrice(9007199254740991,2),error(400));
 });
+
+test('open volume and pieces preserve their units through public comparison and private approval', async t => {
+  const {state,execute} = prices();
+  state.release = 'a'.repeat(64);
+  const {service} = await environment(t,execute);
+  const scope = {operation:'plan_basket',release_id:state.release,regions:['one'],store_ids:['north','south'],
+    max_stops:3,extra_stop_cost_cents:0};
+  const {data:compared} = await planBasket({...scope,lines:[
+    {product_id:razor,quantity:1,unit:'package'},
+    {product_id:null,quantity:250,unit:'ml'},
+    {product_id:null,quantity:3,unit:'piece'},
+  ]},execute);
+  const selection = {inputs:compared.inputs,approvalId:compared.approval_id,route:'recommended'};
+  const basket = {settings:{stores},selection,changes:[
+    line('razor',razor),line('juice',null,250,'ml'),line('produce',null,3,'piece'),
+  ]};
+  const {session} = await confirm(service,{...initial,basket});
+  assert.deepEqual(session.original.lines.map(row=>[row.unit,row.estimateCents]),[['package',900],['ml',null],['piece',null]]);
+  const changes = [basket.changes[0],line('juice',null,250,'package'),basket.changes[2]];
+  await assert.rejects(service.preview(user,{sessionId:'different-trip',revision:0,basket:{...basket,changes}}),error(409));
+  await assert.rejects(planBasket({...scope,lines:[{product_id:razor,quantity:1,unit:'ml'}]},execute),error(400));
+});

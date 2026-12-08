@@ -2,7 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -58,6 +61,18 @@ test('two real Firebase emulator accounts use preview, confirm, get and close wi
   assert.equal((await api('lists/v1/save-list',bearer(bob),{...saveList,name:'הרשימה השנייה',items:[]})).status,200);
   assert.equal((await getList(bob)).data.items.length,0);
   assert.equal((await getList(alice)).data.items.length,1);
+  const snapshot = path.join(dir,'old-demo.json');
+  await writeFile(snapshot, JSON.stringify({version:1,saved:{milk:1},today:{},known:{milk:{name:'חלב',basis:1}}}));
+  const cli = fileURLToPath(new URL('../scripts/migrate-legacy-lists.mjs',import.meta.url));
+  const invoke = async action => {
+    const {stdout} = await promisify(execFile)(process.execPath, [cli,snapshot,'--source','demo','--select','saved',action],
+      {env:{PATH:process.env.PATH,MEZOL_LISTS_ORIGIN:new URL(origin).origin,MEZOL_LISTS_BEARER:alice.idToken}});
+    return JSON.parse(stdout);
+  };
+  assert.equal((await invoke('--apply')).listCount,2);
+  assert.equal((await invoke('--apply')).replayed,true);
+  assert.equal((await api('lists/v1/index',bearer(bob))).data.lists.length,1);
+  assert.equal((await invoke('--undo')).listCount,1);
   const prefix = 'purchases/v1/';
   const get = credentials => api(prefix + 'session?sessionId=weekly',credentials);
   const input = {sessionId:'weekly',revision:0,basket:{settings:{stores:[{id:'north',region:'demo'}]},
