@@ -8,12 +8,12 @@ const concurrency = Number(concurrencyArg);
 const iterations = Number(iterationsArg);
 assert.ok(Number.isInteger(concurrency) && concurrency > 0 && concurrency <= 8);
 assert.ok(Number.isInteger(iterations) && iterations >= concurrency && iterations <= 64);
-const { region, stores, baskets, expectedComplete } = JSON.parse(await readFile(caseFile, 'utf8'));
+const { region, stores: defaultStores, baskets, expectedComplete: defaultComplete } = JSON.parse(await readFile(caseFile, 'utf8'));
 const headers = { 'content-type': 'application/json', accept: 'application/json' };
 if (process.env.MEZOL_BENCH_INTEGRATION_KEY) headers['x-mezol-integration-key'] = process.env.MEZOL_BENCH_INTEGRATION_KEY;
 if (process.env.MEZOL_BENCH_ID_TOKEN) headers.authorization = 'Bearer ' + process.env.MEZOL_BENCH_ID_TOKEN;
 
-async function quote(lines) {
+async function quote({ lines, stores, expectedComplete }) {
   const start = performance.now();
   const response = await fetch(new URL('/api/serving/v1', base), {
     method: 'POST', headers, redirect: 'error',
@@ -48,15 +48,17 @@ function percentiles(values) {
 }
 
 for (const needs of [6, 30, 50]) {
-  const lines = baskets[String(needs)];
-  assert.equal(lines.length, needs);
-  const first = await quote(lines);
+  const fixture = baskets[String(needs)];
+  const selected = Array.isArray(fixture)
+    ? { lines: fixture, stores: defaultStores, expectedComplete: defaultComplete } : fixture;
+  assert.equal(selected.lines.length, needs);
+  const first = await quote(selected);
   assert.ok(!first.error, 'First request failed: ' + first.error);
   const completed = [], errors = {};
   await Promise.all(Array.from({ length: concurrency }, (_, offset) => (async () => {
     for (let index = offset; index < iterations; index += concurrency) {
       try {
-        const result = await quote(lines);
+        const result = await quote(selected);
         if (result.error) errors[result.error] = (errors[result.error] ?? 0) + 1;
         else if (result.release === first.release) completed.push(result);
         else errors.release_changed = (errors.release_changed ?? 0) + 1;
@@ -68,7 +70,7 @@ for (const needs of [6, 30, 50]) {
   })()));
   console.log(JSON.stringify({
     needs, concurrency, attempted: iterations, completed: completed.length, errors,
-    release: first.release, completeStores: first.complete,
+    release: first.release, storeIds: selected.stores, completeStores: first.complete,
     firstRequestMs: Math.round(first.elapsed),
     endToEndMs: percentiles(completed.map(item => item.elapsed)),
     firstByteMs: percentiles(completed.map(item => item.ttfb)),
