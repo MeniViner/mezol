@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { performance } from 'node:perf_hooks';
+
+const [origin, caseFile, concurrencyArg = '4', iterationsArg = '32'] = process.argv.slice(2);
+const base = new URL(origin);
+const concurrency = Number(concurrencyArg);
+const iterations = Number(iterationsArg);
+assert.ok(Number.isInteger(concurrency) && concurrency > 0 && concurrency <= 8);
+assert.ok(Number.isInteger(iterations) && iterations >= concurrency && iterations <= 64);
+const { region, stores, baskets, expectedComplete } = JSON.parse(await readFile(caseFile, 'utf8'));
+const headers = { 'content-type': 'application/json', accept: 'application/json' };
+if (process.env.MEZOL_BENCH_INTEGRATION_KEY) headers['x-mezol-integration-key'] = process.env.MEZOL_BENCH_INTEGRATION_KEY;
+if (process.env.MEZOL_BENCH_ID_TOKEN) headers.authorization = 'Bearer ' + process.env.MEZOL_BENCH_ID_TOKEN;
+
+async function quote(lines) {
+  const start = performance.now();
+  const response = await fetch(new URL('/api/serving/v1', base), {
+    method: 'POST', headers, redirect: 'error',
+    body: JSON.stringify({ operation: 'basket', regions: [region], store_ids: stores, lines }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const ttfb = performance.now() - start;
+  if (!response.ok) {
+    await response.body?.cancel();
+    return { error: 'HTTP ' + response.status, ttfb };
+  }
+  const result = await response.json();
+  assert.equal(result.source_context.kind, 'retailer_snapshot');
+  assert.equal(result.lines.length, lines.length);
+  assert.ok(Object.keys(result.stores).length >= expectedComplete);
+  const complete = Object.values(result.comparisons).filter(value => value.complete).length;
+  assert.ok(complete >= expectedComplete, 'Incomplete real basket');
+  const timing = /(?:^|,)\s*serving;dur=([0-9.]+)/.exec(response.headers.get('server-timing') ?? '');
+  return {
+    elapsed: performance.now() - start, ttfb, complete, release: result.release_id,
+    compute: timing ? Number(timing[1]) : undefined,
+  };
+}
+
+function percentiles(values) {
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+  const percentile = (value) => sorted.length ? Math.round(sorted[Math.ceil(value * sorted.length) - 1]) : null;
+  return { p50: percentile(0.5), p95: percentile(0.95) };
+}
+
+for (const needs of [6, 30, 50]) {
+  const lines = baskets[String(needs)];
+  assert.equal(lines.length, needs);
+  const first = await quote(lines);
+  assert.ok(!first.error, 'First request failed: ' + first.error);
+  const completed = [], errors = {};
+  await Promise.all(Array.from({ length: concurrency }, (_, offset) => (async () => {
+    for (let index = offset; index < iterations; index += concurrency) {
+      try {
+        const result = await quote(lines);
+        if (result.error) errors[result.error] = (errors[result.error] ?? 0) + 1;
+        else if (result.release === first.release) completed.push(result);
+        else errors.release_changed = (errors.release_changed ?? 0) + 1;
+      } catch (error) {
+        const kind = error.code === 'ERR_ASSERTION' ? 'invalid_response' : 'transport';
+        errors[kind] = (errors[kind] ?? 0) + 1;
+      }
+    }
+  })()));
+  console.log(JSON.stringify({
+    needs, concurrency, attempted: iterations, completed: completed.length, errors,
+    release: first.release, completeStores: first.complete,
+    firstRequestMs: Math.round(first.elapsed),
+    endToEndMs: percentiles(completed.map(item => item.elapsed)),
+    firstByteMs: percentiles(completed.map(item => item.ttfb)),
+    readerMs: percentiles(completed.map(item => item.compute)),
+  }));
+  if (completed.length !== iterations) process.exitCode = 1;
+}

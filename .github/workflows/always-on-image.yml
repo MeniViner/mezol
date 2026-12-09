@@ -1,7 +1,7 @@
 name: Build Northflank integration image
 on:
   push:
-    branches: [codex/mezol-always-on, codex/mezol-v07-backend]
+    branches: [codex/mezol-always-on, codex/mezol-v07-backend, codex/mezol-backend-expansion]
 permissions:
   contents: read
   packages: write
