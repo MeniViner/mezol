@@ -5,7 +5,7 @@ from itertools import combinations
 import json
 import re
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZIP_STORED, ZipFile
 
 
 def packaged_prices(bundle, region):
@@ -15,8 +15,13 @@ def packaged_prices(bundle, region):
         for name in sorted(archive.namelist()):
             if not name.startswith(segment) or not name.endswith('.json.gz'):
                 continue
+            if archive.getinfo(name).compress_type != ZIP_STORED:
+                raise ValueError('Expected a stored regional price shard')
             with gzip.GzipFile(fileobj=archive.open(name)) as stream:
-                for product, row in json.load(stream).items():
+                payload = stream.read(6_000_001)
+                if len(payload) > 6_000_000:
+                    raise ValueError('Price shard exceeds the serving decode limit')
+                for product, row in json.loads(payload).items():
                     if row['product']['weighted']:
                         continue
                     for store, offer in row['stores'].items():
@@ -56,6 +61,6 @@ if __name__ == '__main__':
     parser.add_argument('archive', type=Path)
     parser.add_argument('region')
     args = parser.parse_args()
-    if not re.fullmatch('[a-z][a-z0-9-]{0,39}', args.region) or args.archive.stat().st_size > 16_000_000:
+    if not re.fullmatch('[a-z][a-z0-9-]{0,39}', args.region) or args.archive.stat().st_size > 24_000_000:
         parser.error('Expected a bounded regional archive')
     print(json.dumps({'region': args.region, 'baskets': select(packaged_prices(args.archive, args.region))}))
