@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { parseShoppingText } from '../../../sdk/client.mjs';
 import { useApp, type Draft, type Need } from '../app';
@@ -6,6 +6,7 @@ import { Button, ButtonLink, Card, Icon, Money, Notice, Page, ProductThumb, Shee
 import { OpenShoppingContexts, shoppingPath } from '../shopping/contexts';
 import { usePlanningQuote } from '../shopping/planning-quote';
 import { categoryFor, needStatuses, readQuantity, units } from './model';
+import { GettingStarted } from './getting-started';
 
 export type Announce = (message: string) => void;
 export const defaultDraftName = 'קנייה שבועית';
@@ -67,8 +68,8 @@ export function useWrite(announce?: Announce) {
   return { busy, error, run };
 }
 
-function QuickAdd({ target, announce, placeholder }: {
-  target?: string; announce: Announce; placeholder: string;
+function QuickAdd({ target, announce, placeholder, firstProduct = false }: {
+  target?: string; announce: Announce; placeholder: string; firstProduct?: boolean;
 }) {
   const navigate = useNavigate();
   const { target: destination, save, missing } = useListTarget(target);
@@ -95,7 +96,7 @@ function QuickAdd({ target, announce, placeholder }: {
   }
   return <div className="mz-list-stack-8">
     <form className="mz-quick" onSubmit={submit}>
-      <input value={text} onChange={event => setText(event.target.value)} placeholder={placeholder} aria-label={placeholder} maxLength={400}
+      <input id={firstProduct ? 'mz-first-product' : undefined} value={text} onChange={event => setText(event.target.value)} placeholder={placeholder} aria-label={placeholder} maxLength={400}
         onPaste={event => {
           const raw = event.clipboardData.getData('text/plain');
           if (raw.length <= 400 && !/[\r\n]/u.test(raw)) return;
@@ -193,15 +194,25 @@ function HomePlanning({ draft, unresolved, announce }: { draft: Draft; unresolve
         </ButtonLink>
       </div>
     </Card>
-    <QuickAdd announce={announce} placeholder="מה חסר בבית? (הוספה לקנייה השבועית)" />
+    <QuickAdd announce={announce} placeholder="מה חסר בבית? (הוספה לקנייה השבועית)" firstProduct />
   </>;
 }
 
 export function Home({ announce }: { announce: Announce }) {
-  const { draft, identity, lists, listSync, trip, storageError } = useApp();
+  const { actorKey, draft, identity, lists, listSync, trip, storageError } = useApp();
+  const guideKey = 'mezol-v07:guide-dismissed:' + actorKey;
+  const [guideOpen, setGuideOpen] = useState(() => {
+    if (draft || trip || lists.length) return false;
+    try { return localStorage.getItem(guideKey) !== '1'; } catch { return true; }
+  });
+  function closeGuide() {
+    setGuideOpen(false);
+    try { localStorage.setItem(guideKey, '1'); } catch { /* The guide can be reopened from Home. */ }
+  }
   const unavailable = identity && ['unavailable', 'permission_denied'].includes(listSync.status);
   const planning = draft && draft.items.length > 0;
   const active = trip;
+  useEffect(() => { if (planning || active) setGuideOpen(false); }, [Boolean(planning), active?.id]);
   const items = draft?.items ?? [];
   const unresolved = items.filter(row => {
     const status = (row.intent as { status?: string } | undefined)?.status;
@@ -210,9 +221,10 @@ export function Home({ announce }: { announce: Announce }) {
   const total = Math.max(0, active?.total ?? 0);
   const collected = Math.max(0, Math.min(total, active?.collected ?? 0));
   return <>
-    <TopBar brand><Link className="mz-icon-link" aria-label="סריקת ברקוד" to="/scan"><Icon name="barcode_scanner" /></Link></TopBar>
+    <TopBar brand><Button tone="quiet" onClick={() => setGuideOpen(true)}>איך מתחילים?</Button><Link className="mz-icon-link" aria-label="סריקת ברקוד" to="/scan"><Icon name="barcode_scanner" /></Link></TopBar>
     <Page className={'mz-lists-page mz-home-page' + (planning ? ' mz-home-planning' : '')}>
       {storageError && <Notice tone="error">האחסון המקומי אינו זמין כרגע. לא ניתן לשמור שינויים במכשיר.</Notice>}
+      {guideOpen && <GettingStarted onClose={closeGuide} />}
       {active ? <>
         <div className="mz-list-stack-4"><span className="mz-tag mz-tag-green mz-fit">בקנייה עכשיו</span><h1>{active.title}</h1></div>
         <div className="mz-hairline mz-active-progress">
@@ -233,7 +245,7 @@ export function Home({ announce }: { announce: Announce }) {
           <h1>מה צריך לקנות היום?</h1>
           <p className="subtle">אין קנייה פעילה כרגע. אפשר להקליד מוצר ראשון או להתחיל מרשימה קבועה.</p>
         </div>
-        <QuickAdd announce={announce} placeholder="מה חסר בבית? (למשל: 2 חלב, ביצים)" />
+        <QuickAdd announce={announce} placeholder="מה חסר בבית? (למשל: 2 חלב, ביצים)" firstProduct />
         <ButtonLink to="/add" tone="primary">הכנת רשימת קניות</ButtonLink>
       </section>}
       <OpenShoppingContexts />

@@ -38,6 +38,8 @@ type AppState = {
   eraseGuestData(): Promise<void>;
   regions: string[];
   setRegions(regions: string[]): void;
+  preferredStores: { region: string; ids: string[] };
+  setPreferredStores(value: { region: string; ids: string[] }): void;
   theme: Theme;
   setTheme(theme: Theme): void;
   online: boolean;
@@ -179,6 +181,21 @@ export function AppProvider({ config, auth, integration, children }: {
     const value = readPreference(namespace + ':regions', config.regions ?? (config.dataMode === 'fixture' ? ['demo-region'] : []));
     return Array.isArray(value) ? value.filter(entry => typeof entry === 'string').slice(0, 10) : [];
   });
+  const preferredKey = namespace + ':preferred-stores:' + actorKey;
+  const [preferredValue, setPreferredValue] = useState<{ key: string; value: { region: string; ids: string[] } }>();
+  const preferredStores = useMemo(() => {
+    if (preferredValue?.key === preferredKey) return preferredValue.value;
+    const saved = readPreference<{ region?: unknown; ids?: unknown } | null>(preferredKey, null);
+    return {
+      region: typeof saved?.region === 'string' ? saved.region : '',
+      ids: Array.isArray(saved?.ids) ? saved.ids.filter((id): id is string => typeof id === 'string' && id.length <= 150).slice(0, 12) : [],
+    };
+  }, [preferredKey, preferredValue]);
+  function setPreferredStores(value: { region: string; ids: string[] }) {
+    const next = { region: value.region, ids: [...new Set(value.ids)].slice(0, 12) };
+    setPreferredValue({ key: preferredKey, value: next });
+    storePreference(preferredKey, next);
+  }
 
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
@@ -604,9 +621,15 @@ export function AppProvider({ config, auth, integration, children }: {
           await shoppingDevice.eraseLocal({ confirmScope: guestScope });
           if (!identity) setTripValue(null);
         }
+        const guestPreferenceKey = namespace + ':preferred-stores:guest:' + guestKey;
+        try {
+          localStorage.removeItem(guestPreferenceKey);
+          localStorage.removeItem('mezol-v07:guide-dismissed:guest:' + guestKey);
+        } catch { /* Guest data is already erased from the device store. */ }
+        if (!identity) setPreferredValue({ key: guestPreferenceKey, value: { region: '', ids: [] } });
       });
     },
-    theme, setTheme, regions, setRegions, online, ready: ready && authReady && (!identity || !!localAccount || !!storageError), storageError,
+    theme, setTheme, regions, setRegions, preferredStores, setPreferredStores, online, ready: ready && authReady && (!identity || !!localAccount || !!storageError), storageError,
     offline, library: guest, lists: view.lists, drafts: view.drafts,
     draft: view.drafts.find(row => row.id === view.activeDraftId) ?? null,
     saveDraft, composeDraft, saveList, undo, moveItem, changeList, refreshLibrary,

@@ -68,7 +68,7 @@ function packLabel(product: Product) {
 }
 
 function useArea(initialScope = '', initialSelected?: string[]) {
-  const { api, regions, dataMode, setRegions } = useApp();
+  const { api, regions, preferredStores, setPreferredStores, dataMode, setRegions } = useApp();
   const [region, setRegion] = useState(initialScope);
   const [options, setOptions] = useState<RegionsReply['regions']>([]);
   const [storeData, setStoreData] = useState<StoresReply['stores']>([]);
@@ -105,7 +105,8 @@ function useArea(initialScope = '', initialSelected?: string[]) {
   }, [api, scope, retry]);
   const stores = scope === resolvedScope ? storeData : [];
   const selected = chosen.area === scope ? chosen.ids.filter(id => stores.some(store => store.id === id))
-    : stores.slice(0, dataMode === 'fixture' ? 3 : 0).map(store => store.id as string);
+    : preferredStores.region === scope && preferredStores.ids.length ? preferredStores.ids.filter(id => stores.some(store => store.id === id))
+      : stores.slice(0, dataMode === 'fixture' ? 3 : 0).map(store => store.id as string);
   return {
     scope, options, stores, selected, error, loading,
     refresh: () => setRetry(i => i + 1),
@@ -114,6 +115,7 @@ function useArea(initialScope = '', initialSelected?: string[]) {
       if (area) setRegions([area]);
       setRegion(area);
       setChosen({ area, ids });
+      setPreferredStores({ region: area, ids });
     },
   };
 }

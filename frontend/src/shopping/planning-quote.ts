@@ -94,12 +94,15 @@ function mappedDirectory(reply: DirectoryReply, fixture: boolean): Directory {
   };
 }
 
-function chosenStores(directory: Directory | null, selection: Selection, policy: Policy | null, closed: readonly (string | null)[]) {
+function chosenStores(directory: Directory | null, selection: Selection, policy: Policy | null, closed: readonly (string | null)[], preferred: { region: string; ids: string[] }) {
   const excluded = new Set([...excludedStores(policy), ...closed]);
   const stores = (directory?.stores ?? []).filter(store => !excluded.has(store.id));
   if (selection.stores) return stores.filter(store => selection.stores!.includes(store.id));
-  const preferred = new Set(policy?.stores.filter(row => row.role !== 'excluded').map(row => row.storeId));
-  const allowed = stores.filter(store => preferred.has(store.id));
+  if (preferred.ids.length && stores.some(store => store.region === preferred.region)) {
+    return stores.filter(store => store.region === preferred.region && preferred.ids.includes(store.id));
+  }
+  const accountPreferred = new Set(policy?.stores.filter(row => row.role !== 'excluded').map(row => row.storeId));
+  const allowed = stores.filter(store => accountPreferred.has(store.id));
   return allowed.length ? allowed : stores;
 }
 
@@ -118,7 +121,7 @@ async function lookupContext(api: Api, { key, scope, draftId, regions, fixture, 
 export function usePlanningQuote({ active, enabled = true, directoryOnly = false, locks = noLocks }: {
   active?: Session | null; enabled?: boolean; directoryOnly?: boolean; locks?: Record<string, string>;
 } = {}) {
-  const { api, draft, regions, identity, scope, actorKey, online, mode, dataMode } = useApp();
+  const { api, draft, regions, preferredStores, identity, scope, actorKey, online, mode, dataMode } = useApp();
   const eligible = enabled && (!identity || Boolean(scope));
   const remaining = active?.remaining;
   const contextId = active?.sessionId ?? draft?.id;
@@ -145,12 +148,12 @@ export function usePlanningQuote({ active, enabled = true, directoryOnly = false
   const [context, setContext] = useState<PricingContext>();
   const cachedContext = useRef<PricingContext | undefined>(undefined);
   const visible = context?.key === contextKey ? context : undefined;
-  const selectedStores = chosenStores(visible?.directory ?? null, selection, visible?.policy ?? null, active?.receipts.map(receipt => receipt.storeId) ?? []);
+  const selectedStores = chosenStores(visible?.directory ?? null, selection, visible?.policy ?? null, active?.receipts.map(receipt => receipt.storeId) ?? [], preferredStores);
   const settings = selection.settings;
   const max = mode === 'convenience' ? 1 : settings.max;
   const draftId = draft?.id;
   const items = useMemo(() => remaining ? remaining.lines.map(asChange) : (draft?.items ?? []).map(fromDraft), [remaining, draft?.items]);
-  const requestKey = JSON.stringify([contextKey, items, active?.revision, directoryOnly, selection.stores, locks, max, settings]);
+  const requestKey = JSON.stringify([contextKey, items, active?.revision, directoryOnly, selection.stores, preferredStores, locks, max, settings]);
   const [result, setResult] = useState<{ key: string; reply: Grouped }>();
   const [holds, setHolds] = useState<{ key: string; names: string[] }>();
   const [request, setRequest] = useState<RequestStatus>();
@@ -211,7 +214,7 @@ export function usePlanningQuote({ active, enabled = true, directoryOnly = false
         setContext(ctx);
       }
       if (directoryOnly) return;
-      const stores = chosenStores(ctx.directory, selection, ctx.policy, active?.receipts.map(receipt => receipt.storeId) ?? []);
+      const stores = chosenStores(ctx.directory, selection, ctx.policy, active?.receipts.map(receipt => receipt.storeId) ?? [], preferredStores);
       if (!ctx.directory || !stores.length) return;
       const storeIds = stores.map(row => row.id);
       if (storeIds.length > 12) throw new Error('יש לבחור עד 12 סניפים להשוואה.');
