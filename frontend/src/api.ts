@@ -45,11 +45,15 @@ async function fetchWithRetryAfter(input: RequestInfo | URL, init?: RequestInit)
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-export function makeApi(dataMode: DataMode, token: () => Promise<string | null>, integration?: IntegrationSession): Api {
+export function makeApi(
+  dataMode: DataMode, token: () => Promise<string | null>, integration?: IntegrationSession, publicApiOrigin?: string,
+): Api {
+  const guestOrigin = dataMode === 'online' && !integration ? publicApiOrigin : undefined;
   const options = {
     token,
-    origin: integration?.origin ?? location.origin,
+    origin: integration?.origin ?? guestOrigin ?? location.origin,
     integrationKey: integration?.key,
+    publicApi: Boolean(guestOrigin),
     fetcher: fetchWithRetryAfter,
   };
   const client = createMeZolClient(options);

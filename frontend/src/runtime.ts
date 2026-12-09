@@ -13,9 +13,11 @@ export type RuntimeConfig = {
   firebase?: FirebaseConfig;
   regions?: string[];
   hostedIntegration?: { origin: string };
+  publicApi?: { origin: string };
 };
 const defaultConfig: RuntimeConfig = { dataMode: 'online' };
 const configCacheKey = 'mezol-v07:runtime-public';
+const approvedPublicApiOrigin = 'https://p01--mezol-retailer-api--2h52f6452ygr.code.run';
 const approvedIntegrationOrigin = 'https://mezol-backend-integration.onrender.com';
 
 export function validateRuntimeConfig(value: unknown): RuntimeConfig {
@@ -28,6 +30,9 @@ export function validateRuntimeConfig(value: unknown): RuntimeConfig {
   const dataMode = raw.dataMode === 'fixture' && (local || hosted) ? 'fixture' : 'online';
   const result: RuntimeConfig = { dataMode };
   if (hosted) result.hostedIntegration = { origin: approvedIntegrationOrigin };
+  const publicApi = location.protocol === 'https:' &&
+    raw.dataMode !== 'fixture' && raw.publicApi?.origin === approvedPublicApiOrigin;
+  if (publicApi) result.publicApi = { origin: approvedPublicApiOrigin };
   if (Array.isArray(raw.regions)) {
     result.regions = raw.regions.filter(entry => typeof entry === 'string' && entry.length > 0 && entry.length <= 100).slice(0, 10);
   }
@@ -36,7 +41,7 @@ export function validateRuntimeConfig(value: unknown): RuntimeConfig {
     const demo = local && dataMode === 'fixture' && f.projectId.startsWith('demo-');
     const authEmulator = demo && typeof f.authEmulator === 'string' && /^http:\/\/(127\.0\.0\.1|localhost):[0-9]+$/.test(f.authEmulator) ? f.authEmulator : undefined;
     const firestoreEmulator = demo && typeof f.firestoreEmulator === 'string' && /^(127\.0\.0\.1|localhost):[0-9]+$/.test(f.firestoreEmulator) ? f.firestoreEmulator : undefined;
-    if (hosted ? f.projectId === 'me-zol' : demo ? authEmulator : !f.projectId.startsWith('demo-')) {
+    if ((hosted || publicApi) ? f.projectId === 'me-zol' : demo ? authEmulator : !f.projectId.startsWith('demo-')) {
       result.firebase = { projectId: f.projectId, apiKey: f.apiKey, appId: f.appId, authDomain: typeof f.authDomain === 'string' ? f.authDomain : undefined, authEmulator, firestoreEmulator };
     }
   }

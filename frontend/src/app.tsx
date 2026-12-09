@@ -223,7 +223,7 @@ export function AppProvider({ config, auth, integration, children }: {
     if (signingOut.current || !identity || auth?.currentUser !== identity) return null;
     const token = await identity.getIdToken();
     return !signingOut.current && auth.currentUser === identity ? token : null;
-  }, integration), [auth, config.dataMode, identity, integration]);
+  }, integration, config.publicApi?.origin), [auth, config.dataMode, config.publicApi?.origin, identity, integration]);
 
   useEffect(() => () => api.clearCache(), [api]);
 
