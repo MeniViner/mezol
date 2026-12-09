@@ -1514,6 +1514,7 @@ export interface components {
                 id: components["schemas"]["OwnerId"];
                 revision: number;
                 count: number;
+                name?: string;
             } & {
                 [key: string]: unknown;
             })[];
@@ -1573,6 +1574,7 @@ export interface components {
             } & {
                 [key: string]: unknown;
             };
+            name?: string;
         } & {
             [key: string]: unknown;
         };
@@ -3307,6 +3309,9 @@ export interface operations {
                         listRevision: number;
                         itemIds: components["schemas"]["OwnerId"][];
                     }[];
+                    name?: string;
+                    /** @description Activate the new draft. Omission preserves the legacy behavior of activating it. */
+                    activate?: boolean;
                 };
             };
         };
@@ -3351,6 +3356,11 @@ export interface operations {
                     operationId: string;
                     draftId: string;
                     items: components["schemas"]["ListItem"][];
+                    name?: string;
+                    /** @description Activate this draft as part of the same write. False or omission preserves the active selection. */
+                    activate?: boolean;
+                    /** @description Create a new draft atomically. The identifier must not already exist. */
+                    create?: boolean;
                 };
             };
         };
