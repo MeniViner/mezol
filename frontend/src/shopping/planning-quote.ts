@@ -111,7 +111,7 @@ async function lookupContext(api: Api, { key, scope, draftId, regions, fixture, 
 }): Promise<PricingContext> {
   const policy = scope ? await readPolicy(api, scope, draftId, signal) : null;
   const reply = await api.catalog<{ regions: Region[] }>({ operation: 'regions', limit: 100 }, { signal });
-  const target = (regions.length ? regions : reply.regions.slice(0, 1).map(row => row.id)).slice(0, 8);
+  const target = (regions.length || !fixture ? regions : reply.regions.slice(0, 1).map(row => row.id)).slice(0, 8);
   const directory = target.length
     ? mappedDirectory(await api.catalog<DirectoryReply>({ operation: 'stores', regions: target, limit: 100 }, { signal }), fixture)
     : null;

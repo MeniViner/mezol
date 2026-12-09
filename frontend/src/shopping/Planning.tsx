@@ -1,3 +1,4 @@
+import { regionLabel } from '../lists/nearby-region';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -383,8 +384,9 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
     {page === '/plan' && display && <div className="action-bar shopping-actions"><Button disabled={loading || waiting || !online || showStale} onClick={() => void preview(choice)}>לסקירת התוכנית</Button></div>}
     {settingsOpen && <Sheet title="סניפים והעדפות לקנייה" onClose={() => setSettingsOpen(false)}>
       <div className="shopping-stack">
-        {!!availableRegions.length && <label>אזור<select value={planningRegions[0] ?? regions[0] ?? availableRegions[0].id} onChange={e => { quote.setRegions([e.target.value]); setLocks({}); setUndoLock(null); }}>
-          {availableRegions.map(region => <option key={region.id} value={region.id}>{region.label ?? region.name ?? region.id}</option>)}
+        {!!availableRegions.length && <label>אזור<select value={planningRegions[0] ?? regions[0] ?? ''} onChange={e => { quote.setRegions(e.target.value ? [e.target.value] : []); setLocks({}); setUndoLock(null); }}>
+          <option value="">בחירת אזור קנייה</option>
+          {availableRegions.map(region => <option key={region.id} value={region.id}>{regionLabel(region)}</option>)}
         </select></label>}
         <fieldset className="shopping-fieldset"><legend>מחירונים לסניפים</legend>
           {selected === null && selectedStores.length > 12 && <Notice>יש לבחור עד 12 סניפים.</Notice>}

@@ -1,127 +1,158 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../app';
-import { Button, ButtonLink, Icon, Notice } from '../ui';
+import { Button, Notice, Sheet } from '../ui';
+import { nearbyRegion, regionLabel, type ShoppingRegion } from './nearby-region';
 
-type Region = { id: string; label?: string; name?: string; display_name?: string };
-type Store = { id: string | null; name?: string; address?: string; city?: string };
-const regionLabel = (row: Region) => row.label ?? row.name ?? row.display_name ??
-  (row.id === 'ashkelon' ? 'אשקלון' : row.id === 'demo-region' ? 'אזור לדוגמה' : row.id);
+type Store = { id: string | null; name?: string; address?: string };
+type StorePage = { stores: Store[]; next_cursor: string | null };
+type LocationState = { status: 'locating' } | { status: 'message'; text: string } |
+  { status: 'suggestion'; region: ShoppingRegion };
 
 export function GettingStarted({ onClose }: { onClose: () => void }) {
-  const { api, regions, setRegions, preferredStores, setPreferredStores, dataMode } = useApp();
+  const { api, regions, setRegions, preferredStores, setPreferredStores, dataMode, online } = useApp();
   const region = regions[0] ?? '';
-  const [options, setOptions] = useState<Region[]>([]);
-  const [stores, setStores] = useState<Store[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [options, setOptions] = useState<ShoppingRegion[]>([]);
+  const [page, setPage] = useState<{ region: string; rows: Store[]; cursor: string | null }>();
   const [loadingRegions, setLoadingRegions] = useState(true);
-  const [loadingStores, setLoadingStores] = useState(false);
-  const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [regionError, setRegionError] = useState('');
+  const [storeError, setStoreError] = useState('');
+  const [regionRetry, setRegionRetry] = useState(0);
+  const [storeRetry, setStoreRetry] = useState(0);
+  const [locationState, setLocationState] = useState<LocationState>();
+  const positionRequest = useRef(0);
+  const moreRequest = useRef<AbortController | null>(null);
+  const available = options.find(row => row.id === region);
+  const currentPage = page?.region === region ? page : undefined;
+  const chosen = preferredStores.region === region ? preferredStores.ids : [];
+
+  useEffect(() => () => { positionRequest.current += 1; }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoadingRegions(true);
-    setError('');
-    api.catalog<{ regions: Region[] }>({ operation: 'regions', limit: 100 }, { signal: controller.signal })
+    setRegionError('');
+    api.catalog<{ regions: ShoppingRegion[] }>({ operation: 'regions', limit: 100 },
+      { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) })
       .then(reply => { if (!controller.signal.aborted) setOptions(reply.regions ?? []); })
-      .catch(() => { if (!controller.signal.aborted) setError('לא הצלחנו לטעון את אזורי הקנייה. אפשר לנסות שוב.'); })
+      .catch(() => { if (!controller.signal.aborted) setRegionError('טעינת האזורים נכשלה.'); })
       .finally(() => { if (!controller.signal.aborted) setLoadingRegions(false); });
     return () => controller.abort();
-  }, [api, retry]);
+  }, [api, regionRetry, online]);
 
   useEffect(() => {
+    if (!available) return;
     const controller = new AbortController();
-    setStores([]);
-    setCursor(null);
-    if (!region || !options.some(row => row.id === region)) return () => controller.abort();
-    setLoadingStores(true);
-    setError('');
-    api.catalog<{ stores: Store[]; next_cursor: string | null }>({ operation: 'stores', regions: [region], limit: 64 }, { signal: controller.signal })
+    setPage(undefined);
+    setLoadingMore(false);
+    setStoreError('');
+    api.catalog<StorePage>({ operation: 'stores', regions: [region], limit: 64 },
+      { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) })
       .then(reply => {
-        if (controller.signal.aborted) return;
-        setStores((reply.stores ?? []).filter(row => Boolean(row.id)));
-        setCursor(reply.next_cursor ?? null);
+        if (!controller.signal.aborted) setPage({ region, rows: reply.stores.filter(row => row.id), cursor: reply.next_cursor });
       })
-      .catch(() => { if (!controller.signal.aborted) setError('לא הצלחנו לטעון את הסניפים באזור. אפשר לנסות שוב.'); })
-      .finally(() => { if (!controller.signal.aborted) setLoadingStores(false); });
-    return () => controller.abort();
-  }, [api, region, options, retry]);
+      .catch(() => { if (!controller.signal.aborted) setStoreError('טעינת הסניפים נכשלה.'); });
+    return () => {
+      controller.abort();
+      moreRequest.current?.abort();
+    };
+  }, [api, region, available, storeRetry, online]);
 
-  const chosen = preferredStores.region === region ? preferredStores.ids : [];
   function chooseRegion(value: string) {
+    positionRequest.current += 1;
+    setLocationState(undefined);
+    if (value === region) return;
+    setPage(undefined);
+    setStoreError('');
+    setLoadingMore(false);
     setRegions(value ? [value] : []);
     setPreferredStores({ region: value, ids: [] });
   }
-  function chooseStore(id: string, checked: boolean) {
-    setPreferredStores({ region, ids: checked ? [...chosen, id] : chosen.filter(value => value !== id) });
-  }
-  async function moreStores() {
-    if (!cursor || loadingStores) return;
-    setLoadingStores(true);
-    setError('');
-    try {
-      const reply = await api.catalog<{ stores: Store[]; next_cursor: string | null }>({ operation: 'stores', regions: [region], limit: 64, cursor });
-      setStores(current => [...new Map([...current, ...reply.stores.filter(row => Boolean(row.id))].map(row => [row.id, row])).values()]);
-      setCursor(reply.next_cursor ?? null);
-    } catch { setError('לא הצלחנו לטעון סניפים נוספים. אפשר לנסות שוב.'); }
-    finally { setLoadingStores(false); }
+
+  function locate() {
+    if (!navigator.geolocation) {
+      setLocationState({ status: 'message', text: 'המכשיר לא מאפשר גישה למיקום. אפשר לבחור עיר ידנית.' });
+      return;
+    }
+    const request = ++positionRequest.current;
+    setLocationState({ status: 'locating' });
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (request !== positionRequest.current) return;
+      const suggestion = nearbyRegion(options, coords);
+      if (suggestion) setLocationState({ status: 'suggestion', region: suggestion });
+      else setLocationState({ status: 'message', text: coords.accuracy > 3000
+        ? 'המיקום לא מדויק מספיק. אפשר לבחור עיר ידנית.'
+        : 'לא מצאנו אזור קנייה עם מחירונים זמינים בקרבת המיקום. אפשר לבחור עיר אחרת או להמשיך לרשימה.' });
+    }, error => {
+      if (request !== positionRequest.current) return;
+      setLocationState({ status: 'message', text: error.code === 1
+        ? 'לא התקבלה הרשאת מיקום. אפשר לבחור עיר ידנית.'
+        : 'לא הצלחנו לקבל את המיקום. אפשר לנסות שוב או לבחור עיר ידנית.' });
+    }, { timeout: 9000, maximumAge: 0 });
   }
 
-  return <section className="mz-start" aria-labelledby="mz-start-title">
-    <header className="mz-start-head">
-      <div><span className="mz-tag mz-tag-green">מתחילים כאן</span><h2 id="mz-start-title">בואו נכין את הקנייה הראשונה</h2>
-        <p className="subtle">בוחרים אזור וסניפים, מוסיפים מוצרים, ואז רואים השוואת מחירים.</p>
-        <Button className="mz-start-primary" onClick={() => { onClose(); requestAnimationFrame(() => document.getElementById('mz-first-product')?.focus()); }}>
-          <Icon name="add" /> להוסיף מוצר ראשון
-        </Button></div>
-      <Button tone="quiet" onClick={onClose} aria-label="סגירת מדריך ההתחלה">סגירה</Button>
-    </header>
-    <div className="mz-start-step">
-      <span className="mz-start-number">1</span>
-      <div className="mz-start-content"><h3>איפה קונים?</h3>
-        <p>בחרו אזור קנייה. אין צורך לתת גישה למיקום המכשיר.</p>
-        <label className="mz-list-stack-4">אזור קנייה
-          <select className="mz-input" value={region} disabled={loadingRegions} onChange={event => chooseRegion(event.target.value)}>
-            <option value="">בחירת עיר או אזור</option>
-            {region && !options.some(row => row.id === region) && <option value={region}>{regionLabel({ id: region })}</option>}
-            {options.map(row => <option key={row.id} value={row.id}>{regionLabel(row)}</option>)}
-          </select>
-        </label>
-        {loadingRegions && <small role="status" className="subtle">טוענים אזורים…</small>}
-      </div>
+  async function moreStores() {
+    if (!currentPage?.cursor || loadingMore) return;
+    const controller = new AbortController();
+    moreRequest.current = controller;
+    setLoadingMore(true);
+    setStoreError('');
+    try {
+      const reply = await api.catalog<StorePage>({ operation: 'stores', regions: [region], limit: 64, cursor: currentPage.cursor },
+        { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
+      if (controller.signal.aborted) return;
+      const rows = [...new Map([...currentPage.rows, ...reply.stores.filter(row => row.id)].map(row => [row.id, row])).values()];
+      setPage({ region, rows, cursor: reply.next_cursor });
+    } catch { if (!controller.signal.aborted) setStoreError('טעינת סניפים נוספים נכשלה.'); }
+    finally {
+      if (moreRequest.current === controller) moreRequest.current = null;
+      if (!controller.signal.aborted) setLoadingMore(false);
+    }
+  }
+
+  return <Sheet title="אזור קנייה וסניפים" onClose={onClose}>
+    <div className="mz-area-settings">
+      {dataMode === 'online' && <div className="mz-list-stack-8">
+        <Button tone="secondary" onClick={locate} disabled={loadingRegions || !!regionError || !options.length || locationState?.status === 'locating'}>
+          {locationState?.status === 'locating' ? 'מזהים מיקום…' : 'זיהוי לפי המיקום שלי'}
+        </Button>
+        <small className="subtle">המיקום משמש לחיפוש באזור ונשאר במכשיר.</small>
+        {locationState?.status === 'message' && <p className="subtle" role="status">{locationState.text}</p>}
+        {locationState?.status === 'suggestion' && <div className="mz-area-suggestion">
+          <p role="status">אזור קנייה קרוב עם מחירונים זמינים</p>
+          <Button tone="secondary" onClick={() => chooseRegion(locationState.region.id)}>
+            בחירה ב{regionLabel(locationState.region)}
+          </Button>
+        </div>}
+      </div>}
+      <label className="mz-list-stack-4">אזור קנייה
+        <select className="mz-input" value={region} disabled={loadingRegions} onChange={event => chooseRegion(event.target.value)}>
+          <option value="">בחירת עיר ידנית</option>
+          {region && !available && <option value={region}>{regionLabel({ id: region })}</option>}
+          {options.map(row => <option key={row.id} value={row.id}>{regionLabel(row)}</option>)}
+        </select>
+      </label>
+      {loadingRegions && <p className="subtle" role="status">טוענים אזורי קנייה…</p>}
+      {regionError && <Notice tone="error">{regionError} <Button tone="quiet" onClick={() => setRegionRetry(value => value + 1)}>ניסיון חוזר</Button></Notice>}
+      {!loadingRegions && !regionError && !options.length && <p className="subtle">אין אזורים עם מחירונים זמינים כרגע.</p>}
+      {available && !currentPage && !storeError && <p className="subtle" role="status">טוענים סניפים…</p>}
+      {storeError && <Notice tone="error">{storeError} <Button tone="quiet" onClick={() => {
+        if (currentPage) void moreStores();
+        else setStoreRetry(value => value + 1);
+      }}>ניסיון חוזר</Button></Notice>}
+      {currentPage && (currentPage.rows.length ? <fieldset className="mz-area-branches">
+        <legend>סניפים להשוואה</legend>
+        {currentPage.rows.map(store => <label className="mz-choice-check" key={store.id}>
+          <input type="checkbox" checked={chosen.includes(store.id!)} disabled={chosen.length >= 12 && !chosen.includes(store.id!)}
+            onChange={event => setPreferredStores({ region, ids: event.target.checked ? [...chosen, store.id!] : chosen.filter(id => id !== store.id) })} />
+          <span><strong>{store.name?.trim() || store.address?.trim() || 'סניף ללא שם'}</strong>
+            {store.address && <small className="subtle">{store.address}</small>}</span>
+        </label>)}
+        {currentPage.cursor && <Button tone="quiet" disabled={loadingMore} onClick={() => void moreStores()}>עוד סניפים</Button>}
+        <p className="subtle" role="status">{chosen.length === 1 ? 'סניף אחד נבחר' : chosen.length > 1 ?
+          `${chosen.length} סניפים נבחרו` : 'אפשר להשאיר פתוח ולהשוות בין הסניפים הזמינים בעיר.'}</p>
+      </fieldset> : <p className="subtle">אין סניפים עם מחירונים זמינים בעיר הזאת כרגע.</p>)}
+      <Button onClick={onClose}>חזרה לרשימה</Button>
     </div>
-    <div className="mz-start-step">
-      <span className="mz-start-number">2</span>
-      <div className="mz-start-content"><h3>באילו סופרים תרצו להשוות?</h3>
-        <p>בחרו את הסניפים שמתאימים לכם. הבחירה תופיע בחיפוש ובהשוואת הקנייה במכשיר הזה.</p>
-        {!region ? <p className="subtle">הסניפים יוצגו אחרי בחירת אזור.</p> : loadingStores && !stores.length ?
-          <p role="status" className="subtle">טוענים סניפים…</p> : !stores.length ?
-          <p className="subtle">אין סניפים מזוהים באזור הזה כרגע. אפשר עדיין להכין רשימה.</p> : <>
-            <div className="mz-start-stores" role="group" aria-label="בחירת סניפים להשוואה">
-              {stores.map(store => <label className="mz-choice-check" key={store.id}>
-                <input type="checkbox" checked={chosen.includes(store.id!)} disabled={chosen.length >= 12 && !chosen.includes(store.id!)}
-                  onChange={event => chooseStore(store.id!, event.target.checked)} />
-                <span><strong>{store.name?.trim() || store.address?.trim() || 'סניף ללא שם'}</strong>
-                  {store.address && <small className="subtle">{store.address}</small>}</span>
-              </label>)}
-            </div>
-            {cursor && <Button tone="quiet" disabled={loadingStores} onClick={() => void moreStores()}>עוד סניפים</Button>}
-            <small className="subtle">{chosen.length ? chosen.length === 1 ? 'סניף אחד נבחר' : `${chosen.length} סניפים נבחרו` : 'ללא בחירה נשווה את הסניפים הזמינים באזור.'}</small>
-          </>}
-      </div>
-    </div>
-    <div className="mz-start-step">
-      <span className="mz-start-number">3</span>
-      <div className="mz-start-content"><h3>מוסיפים את המוצר הראשון</h3>
-        <p>אפשר לכתוב בשדה שמתחת למדריך, למשל „2 חלב”. לחיפוש אריזה מדויקת בקטלוג בחרו חיפוש מוצר, או סרקו ברקוד.</p>
-        <div className="mz-start-actions">
-          <Button onClick={() => { onClose(); requestAnimationFrame(() => document.getElementById('mz-first-product')?.focus()); }}><Icon name="edit" /> להקליד מוצר</Button>
-          <ButtonLink to="/search" tone="secondary"><Icon name="search" /> חיפוש מוצר</ButtonLink>
-          <ButtonLink to="/scan" tone="quiet"><Icon name="barcode_scanner" /> סריקת ברקוד</ButtonLink>
-        </div>
-        {dataMode === 'online' && <small className="subtle">המחירים הם אומדן לפי מחירונים זמינים, ואינם מאשרים מלאי בסניף.</small>}
-      </div>
-    </div>
-    {error && <Notice tone="error">{error} <Button tone="quiet" onClick={() => setRetry(value => value + 1)}>ניסיון חוזר</Button></Notice>}
-  </section>;
+  </Sheet>;
 }
