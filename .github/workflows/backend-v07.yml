@@ -84,7 +84,7 @@ jobs:
             -e MEZOL_PUBLIC_ORIGIN=https://stage.example.org -e MEZOL_INTEGRATION_KEY="$key" \
             -e SESSION_SECRET="$session" mezol-integration:test
           trap 'docker logs mezol-test; docker rm -f mezol-test' EXIT
-          curl --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:10000/healthz
+          curl --fail --retry 20 --retry-all-errors --retry-delay 1 --max-time 3 http://127.0.0.1:10000/healthz
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: stage.example.org' http://127.0.0.1:10000/readyz)" = 403
           curl --fail --max-time 20 -H 'Host: stage.example.org' -H "X-MeZol-Integration-Key: $key" \
             http://127.0.0.1:10000/readyz | jq -e '.kind == "synthetic_fixture" and (.durable == false)'
