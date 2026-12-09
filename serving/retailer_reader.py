@@ -12,7 +12,7 @@ from serving.query import DirectoryReader, Engine, IntegrityError
 
 CACHE_BYTES = 6_000_000
 CACHE_OBJECTS = 192
-CATALOG = re.compile(r"serving/mezol/v1/catalog/(search|barcode)/[0-9a-f]{2}\.json\.gz")
+CATALOG = re.compile(r"serving/mezol/v1/catalog/(search|barcode|products)/[0-9a-f]{2}\.json\.gz")
 REGION_PATH = re.compile(r"(?:serving/mezol/v1/regions|history/mezol/v1)/([^/]+)/")
 
 
@@ -114,6 +114,9 @@ class RegionalEngine(DecodedEngine):
         # evicted until the request's JSON has returned to Node.
         self.reader.reader.pin(sources)
         self.manifest["history_input_loaded"] = any(meta["history"] for meta in sources.values())
+        self.manifest["search_index"] = "regional-compact-v2" if any(
+            meta.get("index") == "regional-compact-v2" for meta in sources.values()
+        ) else "regional-edges-v1"
 
     def _read(self, path, *, required=False):
         kind = CATALOG.fullmatch(path)
@@ -123,11 +126,15 @@ class RegionalEngine(DecodedEngine):
         # Reuse the parsed index for each region and merge only the requested
         # catalog bucket. Never assemble (or retain) a national index.
         for region in self.reader.reader.sources:
-            entries = self._decoded((region, path), lambda: self.reader.read_catalog(region, path), True) or []
-            for row in entries:
+            entries = self._decoded((region, path), lambda: self.reader.read_catalog(region, path), True)
+            if kind[1] == "products":
+                for ident, row in (entries or {}).items():
+                    found.setdefault(ident, row)
+                continue
+            for row in entries or []:
                 existing = found.get(row["id"])
                 if existing is None:
                     found[row["id"]] = {**row, "listed_regions": [region]} if kind[1] == "search" else row
                 elif kind[1] == "search":
                     existing["listed_regions"].append(region)
-        return [found[key] for key in sorted(found)]
+        return found if kind[1] == "products" else [found[key] for key in sorted(found)]
