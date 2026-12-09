@@ -70,6 +70,7 @@ test('regional releases download only needed shards, retain one request pin and 
         conditional++;
         return new Response(null, { status: 304 });
       }
+      if (active === newest) return new Response(active.manifest, { headers: { etag: tag(active.id) } });
       return response(active.manifest, active.id);
     }
     loads.push(pathname);
@@ -124,6 +125,14 @@ test('regional releases download only needed shards, retain one request pin and 
   active = previous;
   await awaitPointer(previous);
   assert.equal((await runtime.execute(query)).data.stores[0].name, 'Old Ashkelon');
+  assert.equal(loads.filter(path => path.endsWith('/ashkelon')).length, 2);
+
+  const manifest = JSON.parse(previous.manifest);
+  manifest.regions.ashkelon.price_baseline_at = new Date(Date.parse(timestamp) - 60_000).toISOString();
+  const differentClaims = Buffer.from(JSON.stringify(manifest));
+  active = { ...previous, manifest: differentClaims, id: id(differentClaims) };
+  await awaitPointer(active);
+  assert.equal((await runtime.execute(query)).status, 503, 'a reused digest cannot inherit fresh unverified metadata');
   assert.equal(loads.filter(path => path.endsWith('/ashkelon')).length, 2);
   assert.ok(conditional > 0);
 });
