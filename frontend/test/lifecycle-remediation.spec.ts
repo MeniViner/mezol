@@ -228,3 +228,57 @@ test('two tabs cannot both implicitly replace the active shopping context', asyn
   await expect(loser.getByText('בקנייה עכשיו', { exact: true })).toBeVisible();
   await expect(loser.getByRole('link', { name: /המשך קנייה ·/ })).toHaveCount(0);
 });
+
+test('J08 visit preferences save department order and release an opted-in wake lock on exit', async ({ page }) => {
+  await page.addInitScript(() => {
+    const events: string[] = [];
+    Object.assign(window, { visitDeviceEvents: events });
+    Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => {
+      events.push('locked');
+      return { release: async () => { events.push('released'); } };
+    } } });
+    Object.defineProperty(navigator, 'vibrate', { value: () => { events.push('vibrated'); return true; } });
+  });
+  const events = () => page.evaluate(() => (window as Window & { visitDeviceEvents?: string[] }).visitDeviceEvents);
+  await page.goto('/add');
+  await page.getByRole('textbox', { name: 'מה צריך לקנות?' }).fill('לחם ביתי\nגבינה לבנה');
+  await page.getByRole('button', { name: 'סקירת רשימת המוצרים' }).click();
+  await page.getByRole('button', { name: 'הוספת 2 פריטים לרשימה' }).click();
+  await expect(page.locator('.mz-item-row')).toHaveCount(2);
+  await page.goto('/compare');
+  await startManual(page);
+  const filters = page.getByRole('group', { name: 'סינון לפי מחלקה' }).getByRole('button');
+  const first = (await filters.nth(1).innerText()).trim();
+  const second = (await filters.nth(2).innerText()).trim();
+  await page.getByRole('button', { name: 'אפשרויות קנייה' }).click();
+  await page.getByRole('button', { name: 'סדר מחלקות' }).click();
+  await page.getByRole('button', { name: 'מעלה · ' + second }).click();
+  await page.getByRole('button', { name: 'שמירת הסדר' }).click();
+  await expect(filters.nth(1)).toHaveText(second);
+  await expect(page.getByRole('button', { name: 'אפשרויות קנייה' })).toBeFocused();
+  await page.reload();
+  await expect(filters.nth(1)).toHaveText(second);
+  await expect(filters.nth(2)).toHaveText(first);
+
+  const breadMenu = page.getByRole('button', { name: 'פעולות עבור לחם ביתי' });
+  await breadMenu.click();
+  await page.getByRole('button', { name: 'שינוי מחלקה' }).click();
+  await page.getByLabel('מחלקה', { exact: true }).selectOption('טרם סווג');
+  await page.getByRole('button', { name: 'שמירת המחלקה' }).click();
+  const reclassified = page.locator('.shopping-department').filter({ has: page.getByRole('heading', { name: 'טרם סווג' }) });
+  await expect(reclassified.getByText('לחם ביתי', { exact: true })).toBeVisible();
+  await expect(breadMenu).toBeFocused();
+
+  await page.getByRole('button', { name: 'אפשרויות קנייה' }).click();
+  const menu = page.getByRole('dialog', { name: 'אפשרויות בסניף' });
+  await expect.poll(events).toEqual([]);
+  await menu.getByRole('button', { name: 'שמירת המסך דולק' }).click();
+  await menu.getByRole('button', { name: 'רטט קצר אחרי איסוף' }).click();
+  await expect.poll(events).toEqual(['locked']);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'סימון איסוף: לחם ביתי' }).click();
+  await expect(page.getByRole('button', { name: 'החזרה למדף: לחם ביתי' })).toBeVisible();
+  await expect.poll(events).toEqual(['locked', 'vibrated']);
+  await page.getByRole('link', { name: 'סיום בסניף', exact: true }).click();
+  await expect.poll(events).toEqual(['locked', 'vibrated', 'released']);
+});

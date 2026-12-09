@@ -7,14 +7,16 @@ import { shoppingScanSession } from '../../../sdk/client.mjs';
 import { shoppingPath } from './contexts';
 import { formatQuantity, friendlyError, localDate } from './Planning';
 import { PromotionReview } from './promotion-review';
-import { openStores, scopedLines } from './journal';
+import { openStores, scopedLines, type Device } from './journal';
 import { aggregateEstimate, moneyInput } from './model';
 import type { Decision, Estimate, Line, Receipt, Session, SessionCommand, Visit } from './model';
+import { useVisitLayout, useVisitWakeLock } from './visit-preferences';
 
 type Execute = (command: SessionCommand) => Promise<Session | null>;
 type Reallocation = (row: Line, store: string, quantity: number, product?: { productId: string; name: string; approval: Line['approval']; packageTarget: NonNullable<Line['packageTarget']> }) => Promise<boolean>;
 type Props = {
   page: string;
+  device: Device | null;
   session: Session;
   busy: boolean;
   execute: Execute;
@@ -40,7 +42,9 @@ const categories = [
   [/ניקוי|נייר|היגיינ|גליל/, 'ניקיון וטואלטיקה'],
   [/לחם|חלה|מאפ/, 'לחם ומאפים'],
 ] as const;
-function department(name: string) { return categories.find(([pattern]) => pattern.test(name))?.[1] ?? 'מוצרים נוספים'; }
+const unclassified = 'טרם סווג';
+const departmentOptions = [...categories.map(([, label]) => label), unclassified];
+function department(name: string) { return categories.find(([pattern]) => pattern.test(name))?.[1] ?? unclassified; }
 function unitName(unit: Line['unit']) { return unit === 'g' ? 'גרם' : unit === 'ml' ? 'מ״ל' : unit === 'package' ? 'אריזות' : 'יחידות'; }
 function moneyOrUnknown(cents: number | null) { return cents == null ? 'לא הוזן סכום' : <Money cents={cents}/>; }
 const emptyEstimate: Estimate = {totalCents:null,knownSubtotalCents:null,lines:0,priced:0};
@@ -367,7 +371,7 @@ function StopCheckout({ session, store, name, picked, estimate, pending, busy, e
   </Page>;
 }
 
-export function VisitScreens({ page, session, currentStore, chooseStore, storeName, execute, busy, reallocation, addNeed, pending }: Props) {
+export function VisitScreens({ page, device, session, currentStore, chooseStore, storeName, execute, busy, reallocation, addNeed, pending }: Props) {
   const navigate = useNavigate();
   const [query] = useSearchParams();
   const [quantity, setQuantity] = useState<Line | null>(null);
@@ -378,10 +382,18 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
   const [reorder, setReorder] = useState(false);
   const [skipping, setSkipping] = useState(false);
   const [retained, setRetained] = useState<string[]>([]);
+  const [orderDraft, setOrderDraft] = useState<string[] | null>(null);
+  const [departmentDraft, setDepartmentDraft] = useState<{ item: Line; value: string } | null>(null);
+  const [haptics, setHaptics] = useState(false);
+  const visitMenuTrigger = useRef<HTMLButtonElement>(null);
   const forSession = (path: string) => shoppingPath(path, session.sessionId);
   const stores = openStores(session);
   const store = stores.includes(currentStore) ? currentStore : stores[0] ?? null;
   const name = storeName(store);
+  const visitKey = JSON.stringify([session.sessionId, store]);
+  const wake = useVisitWakeLock(page === '/shop' && stores.length && !session.finished ? visitKey : null);
+  const visitLayout = useVisitLayout(device, 'visit-layout:' + (store ?? 'manual:' + session.sessionId));
+  const groupOf = (item: Line) => visitLayout.layout.departments[item.productId ?? item.id] ?? department(item.name);
   const requestedVisit = query.get('visit');
   const closedVisit = page === '/checkout/close' && requestedVisit !== null && session.receipts.some(receipt =>
     (receipt.storeId ?? 'manual') === requestedVisit);
@@ -393,8 +405,8 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
   const picked = baseLines.flatMap(row => pickedById.has(row.id) ? [{ ...row, quantity: pickedById.get(row.id)! }] : []);
   const unpicked = baseLines.filter(row => (pickedById.get(row.id) ?? 0) < row.quantity);
   const openUnallocated = session.remaining.lines.filter(row => row.storeId === null && store !== null && !session.cart?.some(pick => pick.id === row.id));
-  const groupOpen = (group: string) => baseLines.some(row => department(row.name) === group && (pickedById.get(row.id) ?? 0) < row.quantity);
-  const groups = [...new Set(baseLines.map(row => department(row.name)))].sort((a, b) => Number(groupOpen(b)) - Number(groupOpen(a)));
+  const available = [...new Set(baseLines.map(groupOf))];
+  const groups = [...new Set([...visitLayout.layout.order.filter(group => available.includes(group)), ...available])];
   const visit: Visit = session.visits?.find(value => value.storeId === store) ?? { storeId: store, allocatedNeeds: baseLines.length, fullyCollectedNeeds: 0, cart: emptyEstimate };
   const estimate = visit.cart;
   const row = session.remaining.lines.find(value => value.id === query.get('need'));
@@ -404,13 +416,39 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
   const percent = visit.allocatedNeeds ? 100 * visit.fullyCollectedNeeds / visit.allocatedNeeds : 0;
   useEffect(() => {
     setFilter('');
+    setOrderDraft(null);
+    setDepartmentDraft(null);
+    setHaptics(false);
     setSkipping(false);
     setRetained([]);
   }, [store, session.sessionId]);
 
   async function collect(row: Line, quantity: number) {
     const result = await execute({ action: 'collect', pick: { id: row.id, quantity, storeId: store } });
-    if (result) setQuantity(null);
+    if (result) {
+      setQuantity(null);
+      if (haptics && quantity > 0) {
+        try { navigator.vibrate?.(24); }
+        catch { /* Collection is already saved if device feedback is unavailable. */ }
+      }
+    }
+  }
+  function moveGroup(index: number, direction: number) {
+    setOrderDraft(previous => {
+      if (!previous) return previous;
+      const next = [...previous];
+      const target = index + direction;
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
+  function closeOrder() {
+    setOrderDraft(null);
+    requestAnimationFrame(() => visitMenuTrigger.current?.focus());
+  }
+  function closeDepartment(item: Line) {
+    setDepartmentDraft(null);
+    requestAnimationFrame(() => document.getElementById('shopping-actions-' + item.id)?.focus());
   }
   async function endTrip() {
     const choices = session.remaining.lines.map(value => ({ id: value.id, action: decisions[value.id] }));
@@ -534,7 +572,7 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
   }
   if (!stores.length || session.finished) return <Page><TopBar title="מצב קנייה" back="/"/>{pending}<ButtonLink to={forSession('/summary')}>לסיכום הקנייה</ButtonLink></Page>;
   return <Page className="shopping-page shopping-task-page">
-    <TopBar title={name} back="/"><button className="shopping-icon" type="button" aria-label="אפשרויות קנייה" onClick={() => setGlobalMenu(true)}><Icon name="more_horiz"/></button></TopBar>
+    <TopBar title={name} back="/"><button ref={visitMenuTrigger} className="shopping-icon" type="button" aria-label="אפשרויות קנייה" onClick={() => setGlobalMenu(true)}><Icon name="more_horiz"/></button></TopBar>
     <div className="shopping-stack">
       {pending}
       <Card className="shopping-progress">
@@ -548,7 +586,7 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
         {groups.map(group => <button type="button" key={group} aria-pressed={filter === group} onClick={() => setFilter(group)}>{group}</button>)}
       </div>
       {groups.filter(group => !filter || filter === group).map(group => {
-        const groupLines = baseLines.filter(item => department(item.name) === group);
+        const groupLines = baseLines.filter(item => groupOf(item) === group);
         const left = groupLines.filter(item => (pickedById.get(item.id) ?? 0) < item.quantity).length;
         return <section key={group} className="shopping-department">
           <div className="shopping-between"><h2>{group}</h2><small>{left ? 'נותרו ' + left : 'הושלם'}</small></div>
@@ -560,13 +598,13 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
                 onClick={() => (item.unit === 'g' || item.condition || item.requirements && !item.approval) && !complete ? setQuantity(item) : void collect(item, complete ? 0 : item.quantity)}>
                 <Icon name={complete ? 'check_circle' : 'radio_button_unchecked'} filled={complete}/>
               </button>
-              <div className="shopping-identity"><ProductThumb name={item.name} category={department(item.name) === 'ניקיון וטואלטיקה' ? 'ניקוי' : department(item.name)}/><div>
+              <div className="shopping-identity"><ProductThumb name={item.name} category={group === 'ניקיון וטואלטיקה' ? 'ניקוי' : group}/><div>
                 <strong className={complete ? 'shopping-collected' : undefined}>{item.name}</strong>
                 {complete && <span className="shopping-tag shopping-positive">נאסף</span>}
                 <div className="subtle">{formatQuantity(item)} · אומדן <Money cents={item.estimateCents}/></div>
                 {count > 0 && !complete && <div className="shopping-warning-text"><bdi>{count}</bdi> נאספו, היתרה פתוחה</div>}
               </div></div>
-              <button type="button" aria-label={'פעולות עבור ' + item.name} className="shopping-icon" onClick={() => setMenu(item)}><Icon name="more_horiz"/></button>
+              <button id={'shopping-actions-' + item.id} type="button" aria-label={'פעולות עבור ' + item.name} className="shopping-icon" onClick={() => setMenu(item)}><Icon name="more_horiz"/></button>
             </div>;
           })}
         </section>;
@@ -585,11 +623,44 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
       <Button tone="secondary" disabled={busy} onClick={() => { setQuantity(menu); setMenu(null); }}>עדכון כמות</Button>
       <ButtonLink tone="secondary" to={forSession('/shop/missing?need=' + encodeURIComponent(menu.id))} onClick={() => setMenu(null)}>המוצר חסר</ButtonLink>
       <ButtonLink tone="secondary" to={forSession('/shop/shelf?need=' + encodeURIComponent(menu.id))} onClick={() => setMenu(null)}>עדכון מחיר מדף</ButtonLink>
+      <Button tone="secondary" onClick={() => { setDepartmentDraft({ item: menu, value: groupOf(menu) }); setMenu(null); }}>שינוי מחלקה</Button>
     </div></Sheet>}
     {globalMenu && <Sheet title="אפשרויות בסניף" onClose={() => setGlobalMenu(false)}><div className="shopping-stack">
       <ButtonLink tone="secondary" to={forSession('/transition')}>סניפים ויתרה</ButtonLink>
       <ButtonLink tone="secondary" to={shoppingPath('/plan', session.sessionId, { replan: true })}>תכנון יתרה</ButtonLink>
+      {groups.length > 1 && <Button tone="secondary" onClick={() => { setOrderDraft(groups); setGlobalMenu(false); }}>סדר מחלקות</Button>}
+      {wake.supported && <Button tone="secondary" aria-pressed={wake.enabled} onClick={wake.toggle}>שמירת המסך דולק</Button>}
+      {typeof navigator.vibrate === 'function' && <Button tone="secondary" aria-pressed={haptics} onClick={() => setHaptics(value => !value)}>רטט קצר אחרי איסוף</Button>}
+      {wake.error && <Notice tone="warning">{wake.error}</Notice>}
       <ButtonLink tone="quiet" to="/">השהיה וחזרה לבית</ButtonLink>
+    </div></Sheet>}
+    {orderDraft && <Sheet title="סדר מחלקות" onClose={closeOrder}><div className="shopping-stack">
+      {orderDraft.map((group, index) => <div key={group} className="shopping-line shopping-between">
+        <strong>{group}</strong><div className="shopping-row-actions">
+          <Button tone="quiet" disabled={index === 0} aria-label={'מעלה · ' + group} onClick={() => moveGroup(index, -1)}>מעלה</Button>
+          <Button tone="quiet" disabled={index === orderDraft.length - 1} aria-label={'מטה · ' + group} onClick={() => moveGroup(index, 1)}>מטה</Button>
+        </div>
+      </div>)}
+      {visitLayout.error && <Notice tone="warning">{visitLayout.error}</Notice>}
+      <Button onClick={async () => {
+        if (await visitLayout.save(current => ({ ...current, order: [...orderDraft, ...current.order.filter(group => !orderDraft.includes(group))] }))) {
+          closeOrder();
+        }
+      }}>שמירת הסדר</Button>
+    </div></Sheet>}
+    {departmentDraft && <Sheet title="שינוי מחלקה" onClose={() => closeDepartment(departmentDraft.item)}><div className="shopping-stack">
+      <label htmlFor="visit-department">מחלקה</label>
+      <select id="visit-department" value={departmentDraft.value} onChange={event => setDepartmentDraft({ ...departmentDraft, value: event.target.value })}>
+        {departmentOptions.map(value => <option key={value}>{value}</option>)}
+      </select>
+      {visitLayout.error && <Notice tone="warning">{visitLayout.error}</Notice>}
+      <Button onClick={async () => {
+        const { item, value } = departmentDraft;
+        if (await visitLayout.save(current => ({ ...current, departments: { ...current.departments, [item.productId ?? item.id]: value } }))) {
+          setFilter('');
+          closeDepartment(item);
+        }
+      }}>שמירת המחלקה</Button>
     </div></Sheet>}
     {quantitySheet}
   </Page>;
