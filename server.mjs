@@ -5,6 +5,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { cloudAccess, cloudContract, prepareCloudIntegration } from './lib/cloud-integration.mjs';
+import { retailerRelease } from './lib/retailer-release.mjs';
 import { prepareStage, claimStage, stageRouteAllowed } from './lib/stage.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync, mkdirSync, mkdtempSync } from 'node:fs';
@@ -48,7 +49,8 @@ const SESSION_DAYS = 60;
 
 mkdirSync(DATA_DIR, { recursive: true });
 const store = createStore(env, DATA_DIR);
-const executeServing = servingExecutor(env);
+const releaseRefresh = cloud?.retailer ? retailerRelease(env, cloud.retailer) : null;
+const executeServing = releaseRefresh?.execute ?? servingExecutor(env);
 function checkedOrigin(value) {
   try {
     const url=new URL(value);
@@ -365,12 +367,17 @@ const handle = async (req, res) => {
     if (cloud && cloudAccess(cloud, req, res, route, u.pathname, privateShopping)) return;
     if (cloud && route === 'GET /readyz') {
       if (!admitApi(req.socket.remoteAddress)) throw fail(429, 'API request budget reached');
+      const activeRelease = releaseRefresh?.readiness();
+      if (releaseRefresh && !activeRelease) throw fail(503, 'Retailer release unavailable');
       const probe = await executeServing({ operation: 'regions' });
       if (probe.status !== 200) throw fail(503, 'Reader unavailable');
       if (cloud.privateEnabled) await store.get('geo');
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ kind: 'synthetic_fixture', release_id: cloud.release, revision: cloud.revision,
-        fixture: cloud.variant, durable: cloud.privateEnabled, uptime_seconds: Math.floor(process.uptime()),
+      const evidence = activeRelease
+        ? { ...activeRelease, release_id: probe.data.release_id }
+        : { kind: 'synthetic_fixture', release_id: cloud.release, fixture: cloud.variant };
+      return res.end(JSON.stringify({ ...evidence, revision: cloud.revision,
+        durable: cloud.privateEnabled, uptime_seconds: Math.floor(process.uptime()),
         node_rss_bytes: process.memoryUsage.rss() }));
     }
     if (!v07Enabled && /^\/api\/[^/]+\/v1(?:\/|$)/.test(u.pathname)) throw fail(404,'not found');
@@ -415,7 +422,10 @@ const handle = async (req, res) => {
       return res.end(JSON.stringify(estimate));
     }
     if (u.pathname === catalogImagesPath || u.pathname.startsWith(catalogImagesPath + '/')) return await catalogImages(req, res, u);
-    if (serving && route === 'POST /api/serving/v1') return await serving(req, res);
+    if (serving && route === 'POST /api/serving/v1') {
+      if (cloud?.retailer) await firebaseOwner(req);
+      return await serving(req, res);
+    }
     let handler = open[route], me = null;
     if (!handler && authed[route]) {
       me = privateShopping[route] && req.headers.authorization !== undefined
@@ -458,6 +468,7 @@ if (stage || cloud) {
 await initSecret();
 geo = cloud?.privateEnabled ? {} : (await store.get('geo').catch(() => null)) || {};
 server.listen(PORT, HOST, () => {
+  if (cloud?.retailer) return console.log('Authenticated retailer integration listening');
   if (cloud) return console.log('Restricted cloud integration listening with synthetic fixture ' + cloud.release);
   if (stage) return console.log('Isolated mTLS staging ' + publicOrigin + ' synthetic ' + stage.release);
   console.log(`סל מפוצל → http://localhost:${server.address().port}`);

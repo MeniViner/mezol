@@ -181,7 +181,10 @@ def main():
     source.add_argument("--directory", type=Path)
     source.add_argument("--storage-config", type=Path)
     parser.add_argument("--at")
+    parser.add_argument("--release-id")
     args = parser.parse_args()
+    if args.release_id and (not args.directory or not re.fullmatch(r"[a-f0-9]{64}", args.release_id)):
+        parser.error("A verified release ID requires an immutable directory")
     repo = repository(args.storage_config, allow_s3=False) if args.storage_config else None
     open_current = repo.serving_cursor() if repo and hasattr(repo, "serving_cursor") else (repo.open_release if repo else None)
     reader = engine = None
@@ -195,7 +198,12 @@ def main():
             try:
                 release = open_current() if open_current else None
                 if engine is None or release is not None and release.id != reader.release_id:
-                    new_reader = MeteredReader(ReleaseReader(repo, release) if repo else DirectoryReader(args.directory))
+                    if repo:
+                        reader = ReleaseReader(repo, release)
+                    else:
+                        reader = DirectoryReader(args.directory)
+                        reader.release_id = args.release_id
+                    new_reader = MeteredReader(reader)
                     engine = Engine(new_reader)
                     reader = new_reader
             except Exception as error:
