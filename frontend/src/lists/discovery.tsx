@@ -364,7 +364,7 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
       </form>
       <div className="mz-choice-row">
         <Button tone="secondary" onClick={() => { setFilterDraft(selected); setFilters(true); }}><Icon name="tune" /> מסננים{selectedCount ? ' (' + selectedCount + ')' : ''}</Button>
-        <Button tone="secondary" onClick={() => setPicker(true)}><Icon name="storefront" />{area.selected.length ? area.selected.length + ' סניפים' : 'בחירת סניפים'}</Button>
+        <Button tone="secondary" onClick={() => setPicker(true)}><Icon name="storefront" />{area.selected.length ? area.selected.length === 1 ? 'סניף אחד' : area.selected.length + ' סניפים' : 'בחירת סניפים'}</Button>
       </div>
       {selectedCount > 0 && <div className="mz-choice-row" aria-label="מסננים פעילים">
         {activeFilters.flatMap(({ key, label }) => !label ? [] : [<Button key={key} type="button" tone="quiet"

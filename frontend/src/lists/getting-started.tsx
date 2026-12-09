@@ -4,6 +4,8 @@ import { Button, ButtonLink, Icon, Notice } from '../ui';
 
 type Region = { id: string; label?: string; name?: string; display_name?: string };
 type Store = { id: string | null; name?: string; address?: string; city?: string };
+const regionLabel = (row: Region) => row.label ?? row.name ?? row.display_name ??
+  (row.id === 'ashkelon' ? 'אשקלון' : row.id === 'demo-region' ? 'אזור לדוגמה' : row.id);
 
 export function GettingStarted({ onClose }: { onClose: () => void }) {
   const { api, regions, setRegions, preferredStores, setPreferredStores, dataMode } = useApp();
@@ -81,8 +83,8 @@ export function GettingStarted({ onClose }: { onClose: () => void }) {
         <label className="mz-list-stack-4">אזור קנייה
           <select className="mz-input" value={region} disabled={loadingRegions} onChange={event => chooseRegion(event.target.value)}>
             <option value="">בחירת עיר או אזור</option>
-            {region && !options.some(row => row.id === region) && <option value={region}>{region}</option>}
-            {options.map(row => <option key={row.id} value={row.id}>{row.label ?? row.name ?? row.display_name ?? (row.id === 'demo-region' ? 'אזור לדוגמה' : row.id)}</option>)}
+            {region && !options.some(row => row.id === region) && <option value={region}>{regionLabel({ id: region })}</option>}
+            {options.map(row => <option key={row.id} value={row.id}>{regionLabel(row)}</option>)}
           </select>
         </label>
         {loadingRegions && <small role="status" className="subtle">טוענים אזורים…</small>}

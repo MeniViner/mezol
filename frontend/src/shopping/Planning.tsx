@@ -364,7 +364,7 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
       {page === '/compare' && <button className="shopping-text-btn" type="button" onClick={() => setSettingsOpen(true)}><Icon name="storefront"/> בחירת סניפים</button>}
     </TopBar>
     <div className="shopping-stack">
-      {page === '/compare' && <div><h1>השוואת הקנייה</h1><p className="subtle">{title} · {needs.length} צרכים · {selectedStores.length} סניפים שנבחרו</p></div>}
+      {page === '/compare' && <div><h1>השוואת הקנייה</h1><p className="subtle">{title} · {needs.length} צרכים · {selectedStores.length === 1 ? 'סניף אחד נבחר' : `${selectedStores.length} סניפים שנבחרו`}</p></div>}
       {notice}
       {directory?.coverageNotice && <Notice tone="warning">{directory.coverageNotice}</Notice>}
       <div className={page === '/plan' ? 'shopping-plan-controls' : undefined}>

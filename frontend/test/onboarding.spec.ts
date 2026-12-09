@@ -30,6 +30,9 @@ test('first visit chooses an area and branch, then saves the first need', async 
   await page.reload();
   await expect(page.getByRole('combobox', { name: 'אזור קנייה' })).toHaveValue('ashkelon');
   await expect(page.getByRole('checkbox', { name: /סופר מרכז/ })).toBeChecked();
+  await page.getByRole('link', { name: 'חיפוש מוצר' }).click();
+  await expect(page.getByRole('button', { name: 'סניף אחד' })).toBeVisible();
+  await page.goto('/');
   await page.getByRole('button', { name: 'להקליד מוצר' }).click();
   await expect(page.getByRole('heading', { name: 'בואו נכין את הקנייה הראשונה' })).toHaveCount(0);
   const input = page.getByRole('textbox', { name: /מה חסר/ });
@@ -38,6 +41,6 @@ test('first visit chooses an area and branch, then saves the first need', async 
   await page.getByRole('button', { name: 'הוספת מוצר', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'קנייה שבועית' })).toBeVisible();
   await page.goto('/compare');
-  await expect(page.getByText('1 סניפים שנבחרו')).toBeVisible();
+  await expect(page.getByText('סניף אחד נבחר')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
