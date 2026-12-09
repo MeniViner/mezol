@@ -632,7 +632,7 @@ export default function ShoppingFeature() {
   </div></Page>;
 
   return <>
-    <VisitScreens key={session.sessionId} page={page} session={session} busy={busy || Boolean(status) && !mayContinueOffline} execute={execute} storeName={storeName} chooseStore={chooseStore} currentStore={currentStore} reallocation={reallocation} addNeed={addNeed} pending={statusRow}/>
+    <VisitScreens key={session.sessionId} page={page} device={device} session={session} busy={busy || Boolean(status) && !mayContinueOffline} execute={execute} storeName={storeName} chooseStore={chooseStore} currentStore={currentStore} reallocation={reallocation} addNeed={addNeed} pending={statusRow}/>
     {amendment && <Sheet title="סקירת שינוי ביתרת הקנייה" onClose={() => setAmendment(null)}><div className="shopping-stack">
       <p>רכישות שכבר נסגרו נשמרות. ההצעה מתייחסת ליתרה.</p>
       <p><strong><Money cents={amendment.review.estimate.totalCents ?? amendment.review.estimate.knownSubtotalCents}/></strong> · {amendment.review.estimate.priced}/{amendment.review.estimate.lines} שורות תומחרו</p>
