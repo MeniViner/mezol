@@ -11,5 +11,5 @@ export default defineConfig({
     baseURL: process.env.MEZOL_E2E_URL || 'http://127.0.0.1:4397',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: 'chrome' } }],
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: process.env.MEZOL_E2E_BUNDLED_CHROMIUM ? undefined : 'chrome' } }],
 });
