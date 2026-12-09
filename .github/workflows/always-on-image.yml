@@ -1,0 +1,25 @@
+name: Build Northflank integration image
+on:
+  push:
+    branches: [codex/mezol-always-on, codex/mezol-v07-backend]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false}
+      - name: Build and publish the fixture-free image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mezol-retailer-api:$GITHUB_SHA"
+          docker build --target retailer -f Dockerfile.integration \
+            --build-arg "MEZOL_IMAGE_REVISION=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$image" .
+          docker run --rm --entrypoint /bin/sh "$image" -c 'node --check server.mjs && test ! -e /opt/mezol-fixtures'
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"

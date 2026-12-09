@@ -96,11 +96,11 @@ export function createMeZolClient({
   if (!Number.isSafeInteger(cacheEntries) || cacheEntries < 0 || cacheEntries > 100)
     throw new TypeError('Invalid cache bound');
   const cache = new Map();
-  async function call(path, { body, privateData = false, signal, method } = {}) {
+  async function call(path, { body, privateData = false, useBearer = privateData, signal, method } = {}) {
     const headers = { accept: 'application/json' };
     if (integrationKey) headers['x-mezol-integration-key'] = integrationKey;
     if (body !== undefined) headers['content-type'] = 'application/json';
-    if (privateData && token) {
+    if (useBearer && token) {
       const current = await token();
       if (!current) throw apiError(401);
       headers.authorization = 'Bearer ' + current;
@@ -140,7 +140,7 @@ export function createMeZolClient({
     const key = cacheable ? stable(request) : null;
     let value;
     try {
-      value = await call('/api/serving/v1', { body: request, signal });
+      value = await call('/api/serving/v1', { body: request, signal, useBearer: Boolean(integrationKey && token) });
     } catch (error) {
       if (
         !fallbackRelease ||

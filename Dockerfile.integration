@@ -1,5 +1,5 @@
 FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS node
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git libstdc++6 \
     && groupadd --gid 1000 node && useradd --uid 1000 --gid node --create-home node \
@@ -12,10 +12,8 @@ COPY sdk ./sdk
 COPY household/measure.js ./household/measure.js
 COPY serving ./serving
 COPY docs/backend-v0.7/openapi.json docs/backend-v0.7/integration-lock.json ./docs/backend-v0.7/
-COPY scripts/build-backend-fixture.py ./scripts/
-COPY test/fixtures/mezol-v07-r7.json ./test/fixtures/
 ENV MEZOL_SERVING_ROOT=/opt/mezol-reader MEZOL_SERVING_PYTHON=/opt/mezol-python/bin/python \
-    MEZOL_FIXTURE_ROOT=/opt/mezol-fixtures PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1
 RUN set -eu; \
     revision="$(node -p 'require("./docs/backend-v0.7/integration-lock.json").national_revision')"; \
     printf '%s\n' "$revision" | grep -Eq '^[0-9a-f]{40}$'; \
@@ -25,14 +23,24 @@ RUN set -eu; \
     test "$(git -C "$MEZOL_SERVING_ROOT" rev-parse HEAD)" = "$revision"; \
     python -m venv /opt/mezol-python; \
     "$MEZOL_SERVING_PYTHON" -m pip install --no-cache-dir -r "$MEZOL_SERVING_ROOT/requirements-audit.txt"; \
-    chown -R node:node "$MEZOL_SERVING_ROOT"; \
-    install -d -o node -g node "$MEZOL_FIXTURE_ROOT"
+    chown -R node:node "$MEZOL_SERVING_ROOT"
+ENV NODE_ENV=production MEZOL_CLOUD_INTEGRATION=1 PORT=10000
+EXPOSE 10000
+CMD ["node", "server.mjs"]
+
+FROM runtime AS retailer
+ARG MEZOL_IMAGE_REVISION
+ENV MEZOL_CLOUD_DATA=retailer MEZOL_IMAGE_REVISION=$MEZOL_IMAGE_REVISION
+USER node
+
+FROM runtime AS integration
+COPY scripts/build-backend-fixture.py ./scripts/
+COPY test/fixtures/mezol-v07-r7.json ./test/fixtures/
+ENV MEZOL_FIXTURE_ROOT=/opt/mezol-fixtures
+RUN install -d -o node -g node "$MEZOL_FIXTURE_ROOT"
 USER node
 RUN set -eu; \
     export PYTHONPATH="$MEZOL_SERVING_ROOT"; \
     for variant in r7 r8; do \
       "$MEZOL_SERVING_PYTHON" -P scripts/build-backend-fixture.py "$MEZOL_FIXTURE_ROOT/$variant" --variant "$variant"; \
     done
-ENV NODE_ENV=production MEZOL_CLOUD_INTEGRATION=1 PORT=10000
-EXPOSE 10000
-CMD ["node", "server.mjs"]
