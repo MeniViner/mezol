@@ -28,13 +28,13 @@ function fixtureSource(fixture = r7, alter = () => {}) {
         if (unitCents == null) return [store,{price_status:'missing'}];
         const cell = {price_status:'listed',quantity_status:'supported',price_cents:unitCents,
           line_total_cents:Math.round(unitCents * Number(quantity)),freshness:{status:'fresh',source_timestamp:fixture.sourceAt},
-          promotion_freshness:{status:'fresh'},promotions:[]};
+          promotion_freshness:{status:'fresh',source_timestamp:fixture.sourceAt},promotions:[]};
         alter(cell, row.id, store, Number(quantity));
         return [store,cell];
       }))};
     });
     return {status:200,data:{schema_version:1,currency:'ILS',release_id:fixture.releaseId,
-      at:fixture.asOf,generated_at:fixture.generatedAt,lines:records}};
+      at:fixture.asOf,generated_at:fixture.generatedAt,shelf_fresh_hours:24,lines:records}};
   };
 }
 

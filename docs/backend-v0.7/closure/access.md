@@ -37,7 +37,7 @@ const getIdentity = async () => {
   if (!user) throw Error('Sign in to the test project');
   return {uid:user.uid, idToken:await user.getIdToken()};
 };
-const api = createMeZolClient({token:async () => (await getIdentity()).idToken});
+const api = createMeZolClient({mutualTls:true, token:async () => (await getIdentity()).idToken});
 const storage = await openOfflineShopping();
 const device = await storage.activate((await api.read('account','profile')).scope);
 const bind = householdClient({project,getIdentity});

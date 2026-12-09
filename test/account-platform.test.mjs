@@ -94,7 +94,7 @@ test('private store/club scoping and offer evidence govern foreground notices; a
     offer_total_cents:1200,minimum_basket_cents:null};
   const cell={price_status:'listed',freshness:timing,quantity_status:'supported',price_cents:700,line_total_cents:1400,
     promotions:[promotion],promotion_freshness:timing};
-  reply={release_id:release,schema_version:1,at:iso(appTime),generated_at:iso(appTime-5000),currency:'ILS',lines:[
+  reply={release_id:release,schema_version:1,at:iso(appTime),shelf_fresh_hours:24,generated_at:iso(appTime-5000),currency:'ILS',lines:[
     {product_id:product,unit:'package',quantity:'2',stores:{[storeId]:cell}}]};
   history={release_id:release,history_input_loaded:true,events:[
     {store_id:storeId,observed_at:iso(appTime-1000),before_cents:900,after_cents:700,same_basis:true}]};
@@ -104,6 +104,9 @@ test('private store/club scoping and offer evidence govern foreground notices; a
   const both=await account.offers(user,check);
   assert.deepEqual(both.candidates.map(c=>c.kind),['promotion','price-drop']);
   assert.equal(both.candidates[0].estimatedOfferCents,1200);
+  cell.promotion_freshness={...timing,source_timestamp:iso(appTime+1)};
+  assert.deepEqual((await account.offers(user,check)).candidates.map(c=>c.kind),['price-drop']);
+  cell.promotion_freshness=timing;
   assert.deepEqual((await account.offers(user,check)).candidates,both.candidates);
   assert.ok(!JSON.stringify(publicRequests).includes('same'));
   assert.ok(!JSON.stringify(publicRequests).includes('חלב'));
@@ -125,6 +128,21 @@ test('private store/club scoping and offer evidence govern foreground notices; a
   pause=false;pending();
   await assert.rejects(inFlight,status(409));
 });
+test('branch-specific manual order is reversible without learning and does not become a learned sequence', async t=>{
+  const {account,write}=await fixture(t);
+  const order={storeId,source:'manual',departments:['חלב','ביצים'],consentRevision:0};
+  await write('department-order',0,order);
+  const state=await account.read(user,'profile');
+  assert.deepEqual(state.profile.approvedOrders,[{storeId,source:'manual',departments:order.departments}]);
+  assert.deepEqual(state.departmentSuggestions,[]);
+  assert.deepEqual((await account.read(other,'profile')).profile.approvedOrders,[]);
+  for (const patch of [{source:'invented'},{departments:['א',' א ']},{departments:[]}])
+    await assert.rejects(write('department-order',1,{...order,...patch}),status(400));
+  await assert.rejects(write('department-order',1,{...order,consentRevision:1}),status(409));
+  await write('department-order',1,{...order,departments:null});
+  assert.deepEqual((await account.read(user,'profile')).profile.approvedOrders,[]);
+});
+
 test('coarse private measurements and suggested department orders require explicit consent, history and selection',async t=>{
   const {account,write,lists,store}=await fixture(t);
   const measurement={journey:'first-list',durationMs:1000,clarifications:1,completed:true,consentRevision:0};

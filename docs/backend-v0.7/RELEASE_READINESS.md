@@ -1,5 +1,7 @@
 # MeZol 2.0 v0.7 — engineering handoff
 
+See the [9 December release-blocker verification](closure/README.md) for the current paired candidate. This page records the original handoff.
+
 ## תקציר מנהלים
 
 **אפשר להתחיל לחבר את הפרונט החדש לשרת המקומי. ההפצה לציבור עדיין חסומה.** היישום, מנוע המחירים, חישובי הקנייה וההרשאות נבדקים יחד דרך חוזים מוגדרים. האינטגרציה משתמשת בשני ענפים מוצמדים. הקוד עלה לביקורת בשתי טיוטות. [טיוטת היישום](https://github.com/MeniViner/mezol/pull/1) · [טיוטת הנתונים](https://github.com/MeniViner/mezol-retailer-prices/pull/11)

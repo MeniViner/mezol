@@ -32,12 +32,12 @@ function prices() {
           ? [{ id: 'two-pack', eligibility: 'eligible', club_id:'0', starts_at:'2026-12-07T00:00:00Z', offer_total_cents: 1000,
             ends_at: '2026-12-09T10:00:00Z' }] : [];
         return [key, { price_status: 'listed', price_cents: unit, line_total_cents: Math.round(unit * Number(quantity)),
-          freshness: { status: 'fresh', source_timestamp: timestamp }, promotion_freshness:{status:'fresh'}, quantity_status:'supported', promotions }];
+          freshness: { status: 'fresh', source_timestamp: timestamp }, promotion_freshness:{status:'fresh',source_timestamp:timestamp}, quantity_status:'supported', promotions }];
       }));
       return { product_id, quantity:String(quantity), unit:requestedUnit, stores: result };
     });
     return { status: 200, data: { schema_version: 1, currency: 'ILS', at: timestamp, generated_at: timestamp,
-      release_id: state.release, lines } };
+      release_id: state.release, shelf_fresh_hours:24, lines } };
   };
   return { state, execute };
 }

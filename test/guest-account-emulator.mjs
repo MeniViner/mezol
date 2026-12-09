@@ -120,8 +120,13 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   assert.deepEqual((await api('account/v1/export',bob)).data.lists,[]);
 
   const consent=await api('account/v1/consents',alice,{scope:target.scope,revision:exported.revision,operationId:'consent',
-    settings:{learning:true,personalization:true}});
+    settings:{learning:true,personalization:true,measurement:true}});
   assert.equal(consent.status,200);
+  const measured=await api('account/v1/measure-journey',alice,{
+    scope:target.scope,revision:consent.data.revision,operationId:'consume-metrics',
+    consentRevision:1,journey:'first-list',durationMs:25000,clarifications:1,completed:true,
+  });
+  assert.equal(measured.status,200);
   await page.evaluate(async({token,scope})=>{
     const {openOfflineShopping}=await import('/api/sdk/v1/offline-shopping.mjs');
     const {offlineAccount}=await import('/api/sdk/v1/account-sync.mjs');
@@ -137,11 +142,13 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   },{token:alice.idToken,scope:target.scope});
   await context.setOffline(true);
   const disabled=await page.evaluate(async()=>{
-    const {localRevision}=await privateAccount.read();
-    await privateAccount.enqueue('consents',{settings:{learning:false}},{localRevision,operationId:'offline-disable'});
-    return {value:(await privateAccount.read()).state.profile.consents.learning,suggestions:await privateAccount.suggestions()};
+    const {localRevision,state}=await privateAccount.read();
+    await privateAccount.enqueue('consents',{settings:{learning:false,measurement:false}},{localRevision,operationId:'offline-disable'});
+    const {profile}=(await privateAccount.read()).state;
+    return {value:profile.consents.learning,suggestions:await privateAccount.suggestions(),
+      before:state.profile.measurementWeeks.length,remaining:profile.measurements.length,hasWeeks:'measurementWeeks' in profile};
   });
-  assert.deepEqual(disabled,{value:false,suggestions:[]});
+  assert.deepEqual(disabled,{value:false,suggestions:[],before:1,remaining:0,hasWeeks:false});
   await context.setOffline(false);
   assert.equal((await page.evaluate(()=>privateAccount.synchronize())).status,'synced');
   assert.equal((await api('account/v1/profile',alice)).data.profile.consents.learning,false);

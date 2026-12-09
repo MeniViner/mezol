@@ -548,7 +548,7 @@ def shopping(client, fixture, approved):
     # Exercise the remaining routes with real revisions and schema-valid inputs.
     def change(domain, name, /, expected=200, **fields):
         current = client.private("account", "profile")
-        data = {"operationId": "change-" + name, "revision": current["revision"], **fields}
+        data = {"operationId": f"change-{name}-{current['revision']}", "revision": current["revision"], **fields}
         if domain == "account":
             data["scope"] = scope
         return client.private(domain, name, data=data, status=expected)
@@ -576,6 +576,7 @@ def shopping(client, fixture, approved):
     consent = client.private("account","profile")["profile"]["consentRevision"]
     change("account", "measure-journey", journey="compare", durationMs=75, clarifications=1,
            completed=True,consentRevision=consent)
+    change("account", "department-order", storeId=stores[0],departments=["חלב","ירקות"],source="manual",consentRevision=consent)
     change("account", "department-order", storeId=stores[0],departments=None,consentRevision=consent)
     # A learning opt-in without personalization cannot authorize these writes.
     change("account", "feedback",409, suggestionId="a"*64,response="accept",consentRevision=consent)

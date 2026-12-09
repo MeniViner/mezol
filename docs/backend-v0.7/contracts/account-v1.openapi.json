@@ -1189,7 +1189,9 @@
                   "type": "string",
                   "maxLength": 100,
                   "minLength": 1
-                }
+                },
+                "minItems": 1,
+                "uniqueItems": true
               },
               {
                 "type": "null"
@@ -1198,6 +1200,9 @@
           },
           "consentRevision": {
             "$ref": "#/components/schemas/Revision"
+          },
+          "source": {
+            "const": "manual"
           }
         },
         "required": [
@@ -1205,7 +1210,7 @@
           "departments",
           "consentRevision"
         ],
-        "description": "Clearing an accepted order also works after withdrawal of learning consent.",
+        "description": "Set source to manual for an explicit branch order. Omit source to accept an exact learned suggestion. Send null departments to clear after withdrawal.",
         "allOf": [
           {
             "$ref": "#/components/schemas/PrivateMutation"

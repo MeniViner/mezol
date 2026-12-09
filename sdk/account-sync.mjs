@@ -43,6 +43,10 @@ export function offlineAccount(device,request) {
     // An expansion of consent is shown only after a verified server acknowledgement.
     if (action==='consents') {
       for (const [key,value] of Object.entries(input.settings??{})) if (value===false) profile.consents[key]=false;
+      if (input.settings?.measurement===false) {
+        profile.measurements=[];
+        delete profile.measurementWeeks;
+      }
     } else if (action==='notifications') {
       profile.notifications.kinds=profile.notifications.kinds.filter(kind=>input.settings?.kinds?.includes(kind));
     } else if (action==='reset-learning') {

@@ -12,6 +12,18 @@ import { servingExecutor } from '../lib/serving.mjs';
 import { readFileSync } from 'node:fs';
 
 const spec = JSON.parse(readFileSync(new URL('../docs/backend-v0.7/openapi.json', import.meta.url)));
+test('staging SDK supports browser client certificates without changing public defaults', async()=>{
+  const credentials=[];
+  const fetcher=async (_,options)=>{
+    credentials.push(options.credentials);
+    return Response.json({schema_version:1,release_id:'a'.repeat(64)});
+  };
+  const origin='https://127.0.0.1:8443';
+  for (const mutualTls of [false,true])
+    await createMeZolClient({origin,mutualTls,fetcher}).catalog({operation:'regions'});
+  assert.deepEqual(credentials,['omit','same-origin']);
+  assert.throws(()=>createMeZolClient({origin:'http://127.0.0.1:8443',mutualTls:true}));
+});
 async function temporary(t) {
   const dir = await mkdtemp(join(tmpdir(), 'mz-boundary-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -138,8 +150,10 @@ test('scoped camera frames require explicit confirmation, suppress repeats and n
   assert.equal(first.proposal.kind, 'match');
   assert.equal(scan.observe(reply, id).state, 'duplicate');
   assert.throws(() => scan.confirm(first.proposal, 'wrong'));
-  assert.equal(scan.confirm(first.proposal, release).productId, id);
   assert.throws(() => scan.confirm(first.proposal, release));
+  const reviewed = scan.observe(reply, id);
+  assert.equal(scan.confirm(reviewed.proposal, release).productId, id);
+  assert.throws(() => scan.confirm(reviewed.proposal, release));
   const second = scan.observe(reply, 'other');
   assert.equal(second.proposal.kind, 'substitution');
   now += 31000;

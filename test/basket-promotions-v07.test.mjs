@@ -8,6 +8,7 @@ import { computeBasketPlan, planBasket } from '../lib/basket-plan.mjs';
 import { verifiedBasketTerms, storeDiscounts } from '../lib/basket-promotions.mjs';
 import { createStore } from '../lib/store.mjs';
 import { purchaseService } from '../lib/purchases.mjs';
+import { itemEstimate, checkoutEstimate } from '../lib/shopping-visit.mjs';
 
 const release = 'b'.repeat(64), at = '2026-12-08T08:00:00Z';
 const ids = Array.from({length:16},(_,i)=>(i+1).toString(16).padStart(32,'0'));
@@ -18,10 +19,23 @@ const rule = {id:'threshold-200',store_id:'a',club_id:'0',method:'fixed_basket_d
   proof_sha256:createHash('sha256').update('Synthetic EX-08 qualifying-spend terms').digest('hex')};
 const file = {schema_version:1,release_id:release,kind:'synthetic_fixture',currency:'ILS',rules:[rule]};
 const trusted = verifiedBasketTerms(release,file);
+test('legacy open quotes without a source deadline lose both line and threshold discounts',()=>{
+  const now=Date.parse(at);
+  const legacy={priceReleaseId:release,storeId:'a',productId:ids[0],quantity:1,unit:'package',
+    unitCents:20000,regularShelfCents:20000,estimateCents:16000,
+    promotion:{id:'still-live',endsAt:rule.ends_at}};
+  const row=itemEstimate(legacy,1,true,null,now);
+  assert.equal(row.promotion,null);
+  assert.equal(row.estimateCents,20000);
+  const result=checkoutEstimate([row],{releaseId:release,rules:[rule]},now);
+  assert.equal(result.totalCents,20000);
+  assert.equal(result.promotionExplanation,undefined);
+  assert.equal(legacy.estimateCents,16000);
+});
 const build = (prices) => {
   const request = {operation:'plan_basket',release_id:release,regions:['r'],store_ids:['a','b'],max_stops:2,extra_stop_cost_cents:0,
     price_basis:'verified_promotions',lines:prices.map((_,i)=>({product_id:ids[i],unit:'package',quantity:1}))};
-  const execute = async query => ({status:200,data:{schema_version:1,currency:'ILS',release_id:release,at,generated_at:at,
+  const execute = async query => ({status:200,data:{schema_version:1,currency:'ILS',release_id:release,at,generated_at:at,shelf_fresh_hours:24,
     lines:query.lines.map(row => ({...row,quantity:String(row.quantity),stores:Object.fromEntries(query.store_ids.map(id => {
       const cents=prices[ids.indexOf(row.product_id)][id === 'a'?0:1];
       return [id,cents === null?{price_status:'missing'}:{price_status:'listed',price_cents:cents,

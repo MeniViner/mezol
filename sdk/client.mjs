@@ -76,6 +76,7 @@ export function createMeZolClient({
   token,
   fetcher = globalThis.fetch,
   cacheEntries = 24,
+  mutualTls = false,
   clock = Date.now,
 } = {}) {
   const base = new URL(origin);
@@ -86,6 +87,8 @@ export function createMeZolClient({
     (globalThis.location?.origin && globalThis.location.origin !== base.origin)
   )
     throw new TypeError('Expected the same API origin');
+  if (typeof mutualTls !== 'boolean' || (mutualTls && base.protocol !== 'https:'))
+    throw new TypeError('Mutual TLS requires an HTTPS API origin');
   if (!Number.isSafeInteger(cacheEntries) || cacheEntries < 0 || cacheEntries > 100)
     throw new TypeError('Invalid cache bound');
   const cache = new Map();
@@ -101,7 +104,7 @@ export function createMeZolClient({
     try {
       response = await fetcher(new URL(path, base.origin), {
         headers,
-        credentials: privateData ? 'same-origin' : 'omit',
+        credentials: privateData || mutualTls ? 'same-origin' : 'omit',
         redirect: 'error',
         method: method || (body === undefined ? 'GET' : 'POST'),
         body: body === undefined ? undefined : JSON.stringify(body),

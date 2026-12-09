@@ -1,5 +1,7 @@
 # Remaining release gates
 
+See the [updated gate results and owner actions](closure/README.md) for the 9 December candidate.
+
 | Gate | What would close it | Owner or dependency |
 | --- | --- | --- |
 | Fourteen-day Good Pharm observation window | Release owner confirms the schedule, selects a valid prospective window if slots were missed, then records each scheduled outcome for 14 days / 28 slots. Preserve opening and missed-slot evidence. A replay never fills a missed slot. | Existing pilot owner. The local heartbeat was paused at inspection. |

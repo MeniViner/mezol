@@ -86,14 +86,18 @@ export function shoppingScanSession({ clock = Date.now } = {}) {
       return { state: 'confirm', proposal: (pending = Object.freeze(pending)) };
     },
     confirm(proposal, currentRelease) {
+      const now = clock();
       if (
         !pending ||
         pending !== proposal ||
         currentRelease !== pending.releaseId ||
-        clock() < last ||
-        clock() - last > 30000
-      )
+        !Number.isFinite(now) || now < last ||
+        now - last > 30000
+      ) {
+        pending = null;
+        seen = null;
         throw new Error('Review a current scan');
+      }
       pending = null;
       return proposal;
     },

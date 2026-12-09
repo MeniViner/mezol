@@ -1,5 +1,7 @@
 # Requirement coverage
 
+The [9 December coverage delta](closure/README.md#requirement-coverage) records the six updated local classifications and the acceptance still due.
+
 Each row describes the **backend share** of one original task. A locally verified backend share does not close a multi-disciplinary product task. The original nine sprints and all 270 direct dependencies were cross-checked against the connected backlog.
 
 | Priority | All | L | P | X | F | D |
