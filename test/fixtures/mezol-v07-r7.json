@@ -1,0 +1,104 @@
+{
+  "kind": "synthetic_fixture",
+  "spec": "MeZol 2.0 v0.7 · 02-design/23 · F-SHOP",
+  "name": "demo-r7",
+  "releaseId": "829f293ccb3b459aa9118ec33f1063481c18cad57f7b32ee04ca7c9794998bc7",
+  "generatedAt": "2026-12-08T06:45:00.000Z",
+  "sourceAt": "2026-12-08T06:00:00.000Z",
+  "asOf": "2026-12-08T08:00:00.000Z",
+  "region": "demo-region",
+  "stores": [
+    "demo-a",
+    "demo-b",
+    "demo-c"
+  ],
+  "lines": [
+    {
+      "id": "milk",
+      "name": "חלב 3% ליטר",
+      "productId": "6f9b0b7b6e09e3851e6f897b84df2bc3",
+      "quantity": 2,
+      "unit": "package",
+      "unitCentsByStore": {
+        "demo-a": 700,
+        "demo-b": 800,
+        "demo-c": 600
+      }
+    },
+    {
+      "id": "eggs",
+      "name": "12 ביצים M",
+      "productId": "711035e6c89d5d99bf6b1810ec336b8e",
+      "quantity": 1,
+      "unit": "package",
+      "unitCentsByStore": {
+        "demo-a": 1800,
+        "demo-b": 1200,
+        "demo-c": 1400
+      }
+    },
+    {
+      "id": "tomato",
+      "name": "עגבניות",
+      "productId": "594044a50092f8751db24f23341242b7",
+      "quantity": 1000,
+      "unit": "g",
+      "unitCentsByStore": {
+        "demo-a": 1200,
+        "demo-b": 800,
+        "demo-c": 1000
+      }
+    },
+    {
+      "id": "chicken",
+      "name": "עוף",
+      "productId": "3c2bb1f540f11f5ea55a180d69028537",
+      "quantity": 1000,
+      "unit": "g",
+      "unitCentsByStore": {
+        "demo-a": 2800,
+        "demo-b": 3500,
+        "demo-c": null
+      }
+    },
+    {
+      "id": "cleaner",
+      "name": "חומר ניקוי 750 מ״ל",
+      "productId": "51ccdd94fb232220df48be32f7739b1e",
+      "quantity": 1,
+      "unit": "package",
+      "unitCentsByStore": {
+        "demo-a": 1600,
+        "demo-b": 1000,
+        "demo-c": 1300
+      }
+    },
+    {
+      "id": "paper",
+      "name": "12 גלילים",
+      "productId": "12db8727451f40a01cc41ba5009b4dd3",
+      "quantity": 1,
+      "unit": "package",
+      "unitCentsByStore": {
+        "demo-a": 2400,
+        "demo-b": 3000,
+        "demo-c": 2000
+      }
+    }
+  ],
+  "expected": {
+    "assignmentCount": 729,
+    "feasibleAssignments": 486,
+    "productsByExactStopsCents": [
+      11100,
+      9600,
+      9000
+    ],
+    "weightedByExactStopsCents": [
+      11100,
+      10600,
+      11000
+    ],
+    "stopPreferenceCents": 1000
+  }
+}

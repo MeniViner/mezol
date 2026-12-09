@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MeZol release-specific basket promotion evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "release_id",
+    "kind",
+    "currency",
+    "rules"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "release_id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "kind": {
+      "enum": [
+        "operator_verified",
+        "synthetic_fixture"
+      ]
+    },
+    "currency": {
+      "const": "ILS"
+    },
+    "rules": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    }
+  },
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "store_id",
+        "club_id",
+        "method",
+        "qualifying_basis",
+        "eligible_products",
+        "minimum_cents",
+        "discount_cents",
+        "stacking",
+        "uses_per_visit",
+        "starts_at",
+        "ends_at",
+        "verified_at",
+        "proof_sha256",
+        "source_ref"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "store_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "club_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "method": {
+          "const": "fixed_basket_discount"
+        },
+        "qualifying_basis": {
+          "const": "listed_before_discounts"
+        },
+        "eligible_products": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          }
+        },
+        "minimum_cents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        },
+        "discount_cents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        },
+        "stacking": {
+          "const": "exclusive_in_store"
+        },
+        "uses_per_visit": {
+          "const": 1
+        },
+        "starts_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "ends_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "verified_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "proof_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "source_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        }
+      }
+    }
+  }
+}
