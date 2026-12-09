@@ -3,23 +3,44 @@
 //  - cached proxy for api.priceil.dev with API-key fallbacks (lib/keys.mjs)
 //  - address geocoding (OpenStreetMap Nominatim), because the API has no store coordinates
 import http from 'node:http';
+import https from 'node:https';
+import { cloudAccess, cloudContract, prepareCloudIntegration } from './lib/cloud-integration.mjs';
+import { prepareStage, claimStage, stageRouteAllowed } from './lib/stage.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
-import { existsSync, readFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './lib/store.mjs';
 import { createPool, mask } from './lib/keys.mjs';
+import { requestBudget } from './lib/request-budget.mjs';
+import { travelEstimates } from './lib/travel-estimates.mjs';
 import { userId, validName, hashPassword, checkPassword, sign, verify, safeEqual } from './lib/auth.mjs';
 import { runtimeTelemetry } from './admin/servers.mjs';
-import { servingRoute } from './lib/serving.mjs';
+import { servingExecutor, servingRoute } from './lib/serving.mjs';
+import { ownerScope } from './lib/private-profile.mjs';
+import { accountRoutes } from './lib/account-platform.mjs';
+import { sourceListsKey, sourceListRoutes } from './lib/source-lists.mjs';
+import { eraseFirebasePurchaseAccount, purchaseKey, purchaseRoutes } from './lib/purchases.mjs';
+import { catalogImagesPath, catalogImagesRoute } from './lib/catalog-images.mjs';
+import { firebasePurchaseAuth } from './lib/firebase-purchase-auth.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
-const env = process.env;
+const cloud = prepareCloudIntegration(process.env);
+const stage = cloud ? null : prepareStage(process.env);
+const env = cloud?.env ?? stage?.env ?? process.env;
+if (stage || cloud) {
+  // Some optional evidence adapters read process.env at query time.
+  for (const name of Object.keys(process.env)) if (name.startsWith('MEZOL_')) delete process.env[name];
+  Object.assign(process.env, env);
+  if (stage) claimStage(stage.root);
+}
 const API = env.PRICEIL_API || 'https://api.priceil.dev';
 const PORT = Number(env.PORT || 3000);
 const HOST = env.HOST || (env.PORT ? '0.0.0.0' : '127.0.0.1');   // hosting platforms set PORT and need 0.0.0.0
-const DATA_DIR = env.DATA_DIR || path.join(__dir, 'data');
+const v07Enabled = !!(stage || cloud) || (env.NODE_ENV !== 'production' && ['127.0.0.1','::1'].includes(HOST));
+const DATA_DIR = cloud ? mkdtempSync(path.join(tmpdir(), 'mezol-integration-')) : env.DATA_DIR || path.join(__dir, 'data');
 const INVITE = (env.INVITE_CODE || '').trim();                    // empty = anyone who reaches the server can register
 const UA = 'priceil-split/0.3 (personal grocery tool)';
 const TTL = 24 * 3600_000;
@@ -27,6 +48,20 @@ const SESSION_DAYS = 60;
 
 mkdirSync(DATA_DIR, { recursive: true });
 const store = createStore(env, DATA_DIR);
+const executeServing = servingExecutor(env);
+function checkedOrigin(value) {
+  try {
+    const url=new URL(value);
+    if (['http:','https:'].includes(url.protocol) && !url.username && !url.password &&
+        url.pathname==='/' && !url.search && !url.hash) return url.origin;
+  } catch {}
+  return null;
+}
+const publicOrigin = env.MEZOL_PUBLIC_ORIGIN ? checkedOrigin(env.MEZOL_PUBLIC_ORIGIN) : null;
+if (env.MEZOL_PUBLIC_ORIGIN && !publicOrigin) throw new Error('Invalid MEZOL_PUBLIC_ORIGIN');
+const admitApi = requestBudget(Number(env.MEZOL_API_REQUESTS_PER_MINUTE ?? 240));
+const readTravelEstimate = travelEstimates(env.MEZOL_ROUTE_EVIDENCE_ROOT);
+const firebaseOwner = firebasePurchaseAuth(env, HOST);
 const sharedKeys = [...new Set((env.PRICEIL_API_KEYS || env.PRICEIL_API_KEY || '').split(/[,\s]+/).filter(Boolean))];
 const pool = createPool({ api: API, sharedKeys, userAgent: UA });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -52,6 +87,7 @@ const saveCache = () => { clearTimeout(cacheTimer); cacheTimer = setTimeout(() =
 const inflight = new Map();
 const monitorToken = (env.MEZOL_MONITOR_TOKEN || '').trim();
 const telemetry = monitorToken ? runtimeTelemetry(pool, store, () => Object.keys(cache).length) : null;
+const catalogImages = catalogImagesRoute(env.MEZOL_CATALOG_IMAGE_ROOT);
 function upstream(pathAndQuery, key) {
   const hit = cache[pathAndQuery];
   if (hit && Date.now() - hit.t < TTL) return Promise.resolve(hit.body);
@@ -173,16 +209,20 @@ async function currentUser(req) {
   const tok = verify(cookieOf(req), SECRET);
   if (!tok) return null;
   const u = await store.get('user:' + tok.u);
-  return u && u.v === tok.v ? u : null;          // v changes on password change → old sessions die
+  // Previously issued tokens only contain their expiry. Recover their issue
+  // time so deleting and recreating a username cannot revive the old cookie.
+  const sameAccount = u && (tok.created === undefined
+    ? u.created == null || tok.exp - SESSION_DAYS * 86400000 >= u.created : tok.created === u.created);
+  return sameAccount && u.v === tok.v ? u : null;
 }
 function sessionCookie(req, user) {
-  const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-  const token = user ? sign({ u: user.id, v: user.v, exp: Date.now() + SESSION_DAYS * 86400000 }, SECRET) : '';
+  const secure = publicOrigin?.startsWith('https://') || req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  const token = user ? sign({ u: user.id, created: user.created, v: user.v, exp: Date.now() + SESSION_DAYS * 86400000 }, SECRET) : '';
   return `split_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${user ? SESSION_DAYS * 86400 : 0}${secure}`;
 }
 const attempts = new Map(); // ip -> { n, reset }
 function throttleAuth(req) {
-  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?';
+  const ip = req.socket.remoteAddress || '?';
   const now = Date.now(), a = attempts.get(ip);
   if (!a || a.reset < now) { attempts.set(ip, { n: 1, reset: now + 10 * 60_000 }); return; }
   if (++a.n > 15) throw fail(429, 'יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.');
@@ -250,7 +290,27 @@ const open = {   // no session needed
   'POST /api/auth/login': (u, req, res) => login(req, res),
   'POST /api/auth/logout': async (u, req, res) => { res.setHeader('set-cookie', sessionCookie(req, null)); return {}; },
 };
+const privateShopping = {
+  ...purchaseRoutes(store, executeServing, readJson),
+  ...sourceListRoutes(store, readJson),
+  ...accountRoutes(store, readJson, executeServing),
+  'GET /api/account/v1/private-data': async (u, req, res, me) => {
+    const current=await store.get(sourceListsKey(me));
+    return {scope:ownerScope(me), state:current?.deleted ? 'erased' : 'available'};
+  },
+  'DELETE /api/account/v1/private-data': async (u, req, res, me) => {
+    const body = await readJson(req, 512);
+    if (body?.confirm !== 'erase-private-shopping-data') throw fail(400, 'Explicit deletion confirmation required');
+    if (me.provider !== 'firebase') throw fail(400, 'Use the account deletion route for a cookie account');
+    if (typeof body.scope !== 'string' || Object.keys(body).some(k => !['scope','confirm'].includes(k)))
+      throw fail(400, 'Review the account before deletion');
+    if (body.scope !== ownerScope(me)) throw fail(409, 'Account changed');
+    await eraseFirebasePurchaseAccount(store, me);
+    return {erased:true, scope:'private-shopping'};
+  },
+};
 const authed = {
+  ...privateShopping,
   'GET /api/stores': (u, req, res, me) => getStores(need(u, 'city'), me.apiKey),
   'GET /api/search': (u, req, res, me) => searchProducts(need(u, 'q'), (u.searchParams.get('storeIds') || '').split(',').filter((x) => /^\d+$/.test(x)), me.apiKey),
   'GET /api/prices': (u, req, res, me) => getPrices(need(u, 'barcode'), me.apiKey),
@@ -269,14 +329,31 @@ const authed = {
     res.setHeader('set-cookie', sessionCookie(req, me));
     return {};
   },
-  'DELETE /api/me': async (u, req, res, me) => { await store.del('sally:' + me.id); await store.del('data:' + me.id); await store.del('user:' + me.id); res.setHeader('set-cookie', sessionCookie(req, null)); return {}; },
+  'DELETE /api/me': async (u, req, res, me) => {
+    const removed = await store.deleteAccount(me, ['sally:' + me.id, 'data:' + me.id, purchaseKey(me), sourceListsKey(me)]);
+    if (!removed) throw fail(409, 'החשבון השתנה. יש להתחבר מחדש.');
+    res.setHeader('set-cookie', sessionCookie(req, null));
+    return {};
+  },
 };
 const MIME = { '.json': 'application/json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
 const PUBLIC = path.join(__dir, 'dist');
-const serving = servingRoute(env);
+const serving = servingRoute(env, executeServing, { allowValidatedOrigin: !!cloud });
+const sdkModules = new Set([
+  'client.mjs', 'catalog-requirements.mjs', 'offer-eligibility.mjs', 'shopping-intent.mjs', 'shopping-signals.mjs',
+  'journey-metrics.mjs', 'route-costs.mjs', 'shopping-choices.mjs', 'account-sync.mjs',
+  'guest-library.mjs', 'household.mjs', 'account-privacy.mjs', 'offline-shopping.mjs', 'visit-sync.mjs'
+]);
 
-const server = http.createServer(async (req, res) => {
-  const u = new URL(req.url, 'http://x');
+const handle = async (req, res) => {
+  let u;
+  try {
+    if (!req.url.startsWith('/') || req.url.startsWith('//') || req.url.includes('\\')) throw Error();
+    u = new URL(req.url, 'http://x');
+  } catch {
+    res.writeHead(400, {'cache-control':'no-store'});
+    return res.end();
+  }
   const route = `${req.method} ${u.pathname}`;
   if (telemetry) res.once('finish', () => telemetry.observe(res.statusCode));
   if (route === 'GET /api/admin/metrics' && telemetry) {
@@ -285,15 +362,69 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify(allowed ? telemetry.snapshot() : {error:'forbidden'}));
   }
   try {
+    if (cloud && cloudAccess(cloud, req, res, route, u.pathname, privateShopping)) return;
+    if (cloud && route === 'GET /readyz') {
+      if (!admitApi(req.socket.remoteAddress)) throw fail(429, 'API request budget reached');
+      const probe = await executeServing({ operation: 'regions' });
+      if (probe.status !== 200) throw fail(503, 'Reader unavailable');
+      if (cloud.privateEnabled) await store.get('geo');
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ kind: 'synthetic_fixture', release_id: cloud.release, revision: cloud.revision,
+        fixture: cloud.variant, durable: cloud.privateEnabled, uptime_seconds: Math.floor(process.uptime()),
+        node_rss_bytes: process.memoryUsage.rss() }));
+    }
+    if (!v07Enabled && /^\/api\/[^/]+\/v1(?:\/|$)/.test(u.pathname)) throw fail(404,'not found');
+    if (stage) {
+      res.setHeader('x-content-type-options','nosniff');
+      res.setHeader('cross-origin-resource-policy','same-origin');
+      res.setHeader('referrer-policy','no-referrer');
+      if (req.headers.host !== stage.authority || !req.socket.authorized ||
+          (req.headers.origin && checkedOrigin(req.headers.origin) !== publicOrigin) ||
+          (req.headers['sec-fetch-site'] && !['same-origin','none'].includes(req.headers['sec-fetch-site'])))
+        throw fail(403,'Invalid staging origin');
+      if (!stageRouteAllowed(route, u.pathname, privateShopping)) throw fail(404,'not found');
+      if (Object.hasOwn(privateShopping, route) && !req.headers.authorization) throw fail(401,'Firebase bearer required');
+    }
+    if (u.pathname.startsWith('/api/') && !admitApi(req.socket.remoteAddress)) {
+      res.setHeader('retry-after','60');
+      throw fail(429, 'API request budget reached');
+    }
+    if (!cloud && u.pathname.startsWith('/api/') && req.method !== 'GET' && req.headers.origin) {
+      const expected = publicOrigin ?? checkedOrigin((req.socket.encrypted ? 'https://' : 'http://') + req.headers.host);
+      if (!expected || checkedOrigin(req.headers.origin) !== expected) {
+        throw fail(403, 'cross-site request');
+      }
+    }
+    if (req.method === 'GET' && u.pathname.startsWith('/api/sdk/v1/')) {
+      const name = u.pathname.slice('/api/sdk/v1/'.length);
+      if (!sdkModules.has(name)) throw fail(404, 'Unknown SDK module');
+      const source = await readFile(path.join(__dir, 'sdk', name));
+      res.writeHead(200, {'content-type':'text/javascript; charset=utf-8','cache-control':cloud ? 'no-store' : 'no-cache','x-content-type-options':'nosniff'});
+      return res.end(source);
+    }
+    if (route === 'GET /api/contract/v1/openapi.json') {
+      const baseSchema = await readFile(path.join(__dir, 'docs/backend-v0.7/openapi.json'));
+      const schema = cloud ? cloudContract(baseSchema, cloud) : baseSchema;
+      res.writeHead(200, {'content-type':'application/json; charset=utf-8','cache-control':cloud ? 'no-store' : 'no-cache','x-content-type-options':'nosniff'});
+      return res.end(schema);
+    }
+    if (route === 'POST /api/route/v1/estimate') {
+      if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw fail(415,'Expected JSON');
+      const estimate = await readTravelEstimate(await readJson(req, 2048));
+      res.writeHead(200, {'content-type':'application/json; charset=utf-8','cache-control':'no-store'});
+      return res.end(JSON.stringify(estimate));
+    }
+    if (u.pathname === catalogImagesPath || u.pathname.startsWith(catalogImagesPath + '/')) return await catalogImages(req, res, u);
     if (serving && route === 'POST /api/serving/v1') return await serving(req, res);
     let handler = open[route], me = null;
     if (!handler && authed[route]) {
-      me = await currentUser(req);
+      me = privateShopping[route] && req.headers.authorization !== undefined
+        ? await firebaseOwner(req) : await currentUser(req);
       if (!me) throw fail(401, 'צריך להתחבר מחדש.');
       handler = authed[route];
     }
     if (handler) {
-      if (req.method !== 'GET' && req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) throw fail(403, 'cross-site request');
+      if (!cloud && req.method !== 'GET' && req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) throw fail(403, 'cross-site request');
       const data = await handler(u, req, res, me);
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
       return res.end(JSON.stringify({ success: true, data }));
@@ -309,14 +440,26 @@ const server = http.createServer(async (req, res) => {
     res.end(buf);
   } catch (e) {
     const status = e.code === 'ENOENT' || e.code === 'EISDIR' ? 404 : e.status || 502;
-    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ success: false, message: e.message }));
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ success: false, message: status >= 500 ? 'Service unavailable' : e.message }));
   }
-});
+};
+const server = stage ? https.createServer(stage.tls,handle) : http.createServer(handle);
+if (stage || cloud) {
+  server.maxConnections = 96;
+  server.requestTimeout = 15000;
+  server.headersTimeout = 10000;
+  server.setTimeout(20000, socket => socket.destroy());
+  for (const signal of ['SIGTERM','SIGINT']) process.once(signal, () => {
+    server.close(() => process.exit(0));
+  });
+}
 
 await initSecret();
-geo = (await store.get('geo').catch(() => null)) || {};
+geo = cloud?.privateEnabled ? {} : (await store.get('geo').catch(() => null)) || {};
 server.listen(PORT, HOST, () => {
-  console.log(`סל מפוצל → http://localhost:${PORT}`);
+  if (cloud) return console.log('Restricted cloud integration listening with synthetic fixture ' + cloud.release);
+  if (stage) return console.log('Isolated mTLS staging ' + publicOrigin + ' synthetic ' + stage.release);
+  console.log(`סל מפוצל → http://localhost:${server.address().port}`);
   console.log(`  storage: ${store.kind} · shared API keys: ${sharedKeys.length} · registration: ${INVITE ? 'invite code' : 'OPEN (set INVITE_CODE before sharing the link)'}`);
 });

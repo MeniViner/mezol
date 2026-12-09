@@ -1,22 +1,361 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isOwner(uid) { return request.auth != null && request.auth.uid == uid; }
+    // The isolated staging generator restricts this predicate to the two approved test identities.
+    function authenticatedAccount() { return request.auth != null; }
+    function isOwner(uid) { return authenticatedAccount() && request.auth.uid == uid; }
     function hasBody(keys) {
       let d = request.resource.data;
       return d.keys().hasAll(keys) && d.keys().hasOnly(keys) && d.schema == 1
         && d.body is string && d.body.size() > 0 && d.body.size() <= 900000;
     }
+    function closurePath(uid) { return /databases/$(database)/documents/accountClosures/$(uid); }
+    function closing(uid) {
+      return exists(closurePath(uid)) && get(closurePath(uid)).data.stage == 'started';
+    }
+    match /accountClosures/{uid} {
+      function freshAuthentication() {
+        return isOwner(uid) && request.auth.token.auth_time is int
+          && request.time.toMillis() - request.auth.token.auth_time * 1000 < 300000;
+      }
+      function validMarker() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['operationId','stage','scope']) && d.keys().hasOnly(['operationId','stage','scope'])
+          && d.operationId is string && d.operationId.matches('^[a-zA-Z0-9_-]{1,80}$')
+          && d.scope is string && d.scope.size() <= 180;
+      }
+      allow get: if isOwner(uid);
+      allow create: if freshAuthentication() && validMarker() && request.resource.data.stage == 'review';
+      allow update: if freshAuthentication() && validMarker()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stage'])
+        && request.resource.data.stage == 'started';
+      allow delete: if isOwner(uid) && resource.data.stage == 'review';
+    }
     match /households/{uid} {
       allow get: if isOwner(uid);
-      allow create: if isOwner(uid) && hasBody(['schema','revision','body'])
+      allow delete: if isOwner(uid) && closing(uid);
+      allow create: if isOwner(uid) && !closing(uid) && hasBody(['schema','revision','body'])
         && request.resource.data.revision is int && request.resource.data.revision == 1;
-      allow update: if isOwner(uid) && hasBody(['schema','revision','body'])
+      allow update: if isOwner(uid) && !closing(uid) && hasBody(['schema','revision','body'])
         && request.resource.data.revision is int && request.resource.data.revision == resource.data.revision + 1;
       match /trips/{tripId} {
         allow get, list: if isOwner(uid);
-        allow create, update: if isOwner(uid) && hasBody(['schema','body'])
+        allow delete: if isOwner(uid) && closing(uid);
+        allow create, update: if isOwner(uid) && !closing(uid) && hasBody(['schema','body'])
           && tripId.matches('^trip-[a-zA-Z0-9-]{1,70}$');
+      }
+    }
+    // A named shared home is independent of the legacy personal document.
+    match /sharedHouseholds/{homeId} {
+      function signedIn() { return authenticatedAccount() && !closing(request.auth.uid); }
+      function homePath() { return /databases/$(database)/documents/sharedHouseholds/$(homeId); }
+      function grantPath(uid) { return /databases/$(database)/documents/sharedHouseholds/$(homeId)/members/$(uid); }
+      function ownsHome() {
+        return signedIn() && get(homePath()).data.ownerUid == request.auth.uid;
+      }
+      function activeGrant(uid) {
+        return exists(grantPath(uid)) && get(grantPath(uid)).data.state == 'active';
+      }
+      function canRead() {
+        return ownsHome() || (signedIn() && activeGrant(request.auth.uid)
+          && get(grantPath(request.auth.uid)).data.role in ['member','viewer']);
+      }
+      function canAdd() {
+        return ownsHome() || (signedIn() && activeGrant(request.auth.uid)
+          && get(grantPath(request.auth.uid)).data.role == 'member');
+      }
+      function exact(d, keys) { return d.keys().hasAll(keys) && d.keys().hasOnly(keys); }
+      function validId(id) { return id is string && id.matches('^[A-Za-z0-9_-]{1,80}$'); }
+      function validUid(uid) {
+        return uid is string && uid.matches('^[^/]{1,128}$') && uid != '.' && uid != '..';
+      }
+      function validText(s, limit) {
+        return s is string && s.size() <= limit && s.matches('.*[^\\s].*');
+      }
+
+      allow create: if signedIn() && !existsAfter(closurePath(request.auth.uid)) && validId(homeId)
+        && exact(request.resource.data, ['ownerUid','name'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && validText(request.resource.data.name, 80);
+      allow get: if ownsHome() || (signedIn() && activeGrant(request.auth.uid));
+      allow update: if ownsHome() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && validText(request.resource.data.name, 80);
+
+      allow list: if authenticatedAccount() && resource.data.ownerUid == request.auth.uid;
+
+      function handoverPath() { return /databases/$(database)/documents/sharedHouseholds/$(homeId)/succession/current; }
+      function eligibleSuccessor(uid) {
+        return activeGrant(uid) && get(grantPath(uid)).data.role == 'member' && !existsAfter(closurePath(uid));
+      }
+      function acceptingOwner() {
+        let d = get(handoverPath()).data;
+        return signedIn() && request.auth.uid == d.toUid && d.fromUid == resource.data.ownerUid
+          && eligibleSuccessor(d.toUid) && d.grantAt == get(grantPath(d.toUid)).data.issuedAt
+          && d.expiresAt > request.time && !existsAfter(handoverPath())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerUid'])
+          && request.resource.data.ownerUid == d.toUid;
+      }
+      allow update: if exists(handoverPath()) && acceptingOwner();
+      match /succession/current {
+        allow get: if ownsHome() || (signedIn() && resource.data.toUid == request.auth.uid);
+        allow create: if ownsHome() && exact(request.resource.data,['fromUid','toUid','grantAt','operationId','expiresAt'])
+          && request.resource.data.fromUid == request.auth.uid && validUid(request.resource.data.toUid)
+          && request.resource.data.toUid != request.auth.uid && eligibleSuccessor(request.resource.data.toUid)
+          && request.resource.data.grantAt == get(grantPath(request.resource.data.toUid)).data.issuedAt
+          && validId(request.resource.data.operationId) && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt > request.time;
+        allow delete: if ownsHome() || (signedIn() && request.auth.uid == resource.data.toUid
+          && getAfter(homePath()).data.ownerUid == request.auth.uid);
+      }
+
+      // The owner targets one known UID. Accepting preserves the invitation
+      // generation, role, and expiry. Leave/revoke removes the grant entirely.
+      match /members/{memberUid} {
+        allow get: if (signedIn() && request.auth.uid == memberUid) || ownsHome();
+        allow list: if ownsHome();
+        allow create: if ownsHome() && validUid(memberUid) && memberUid != request.auth.uid
+          && exact(request.resource.data, ['state','role','issuedAt','expiresAt'])
+          && request.resource.data.state == 'invited'
+          && request.resource.data.role in ['member','viewer','limited','guest']
+          && request.resource.data.issuedAt == request.time
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt > request.time;
+        allow update: if (signedIn() && request.auth.uid == memberUid) && request.resource.data.state == 'active'
+          && ((resource.data.state == 'active' && request.resource.data == resource.data)
+            || (resource.data.state == 'invited' && resource.data.expiresAt > request.time
+              && request.resource.data.acceptedGrantAt == resource.data.issuedAt
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','acceptedGrantAt'])));
+        allow delete: if ownsHome() || (signedIn() && request.auth.uid == memberUid);
+        match /lists/{listId} {
+          allow get, list: if ownsHome() || ((signedIn() && request.auth.uid == memberUid) && activeGrant(memberUid)
+            && resource.data.grantAt == get(grantPath(memberUid)).data.issuedAt);
+          allow create, update: if ownsHome() && validId(listId) && activeGrant(memberUid)
+            && exists(/databases/$(database)/documents/sharedHouseholds/$(homeId)/lists/$(listId))
+            && exact(request.resource.data,['grantAt','mode']) && request.resource.data.mode in ['read','edit']
+            && request.resource.data.grantAt == get(grantPath(memberUid)).data.issuedAt;
+          allow delete: if ownsHome();
+        }
+      }
+
+      match /preferences/{prefId} {
+        function validPreference() {
+          let d = request.resource.data;
+          return validId(prefId) && exact(d,['targetId','attribute','kind','value','revision','operationId','removed'])
+            && validId(d.targetId) && d.attribute in ['brand','package','quantity','variant','diet','kosher','allergen','store','other']
+            && d.kind in ['required','preferred','flexible'] && validText(d.value,120)
+            && d.revision is int && validId(d.operationId) && d.removed is bool;
+        }
+        allow read: if canAdd();
+        allow create: if ownsHome() && validPreference() && request.resource.data.revision == 1 && !request.resource.data.removed;
+        allow update: if ownsHome() && validPreference() && (request.resource.data == resource.data ||
+          (request.resource.data.revision == resource.data.revision + 1 && request.resource.data.operationId != resource.data.operationId));
+      }
+
+      // V2 lists bind invitations and assignments to the server-issued grant generation.
+      match /lists/{listId} {
+        function listPath() { return /databases/$(database)/documents/sharedHouseholds/$(homeId)/lists/$(listId); }
+        function accessPath(uid) { return /databases/$(database)/documents/sharedHouseholds/$(homeId)/members/$(uid)/lists/$(listId); }
+        function itemPath(needId) { return /databases/$(database)/documents/sharedHouseholds/$(homeId)/lists/$(listId)/items/$(needId); }
+        function itemOpPath(op) { return /databases/$(database)/documents/sharedHouseholds/$(homeId)/lists/$(listId)/itemOperations/$(op); }
+        function permission(edit) {
+          let uid = request.auth.uid;
+          let grant = get(grantPath(uid)).data;
+          let list = get(listPath()).data;
+          return grant.state == 'active'
+            && ((list.visibility == 'household' && (grant.role == 'member' || (!edit && grant.role == 'viewer')))
+              || (exists(accessPath(uid)) && get(accessPath(uid)).data.grantAt == grant.issuedAt
+                && (!edit || get(accessPath(uid)).data.mode == 'edit')));
+        }
+        function mayRead() { return ownsHome() || (signedIn() && permission(false)); }
+        function mayEdit() { return ownsHome() || (signedIn() && permission(true)); }
+        function generation(uid, stamp) {
+          return (uid == get(homePath()).data.ownerUid && stamp == null) ||
+            (activeGrant(uid) && get(grantPath(uid)).data.issuedAt == stamp);
+        }
+        allow get: if mayRead();
+        allow create: if canAdd() && validId(listId)
+          && exact(request.resource.data,['name','visibility','createdBy'])
+          && validText(request.resource.data.name,150) && request.resource.data.createdBy == request.auth.uid
+          && (request.resource.data.visibility == 'household' || (ownsHome() && request.resource.data.visibility == 'restricted'));
+        allow list: if ownsHome() || (signedIn() && activeGrant(request.auth.uid)
+          && get(grantPath(request.auth.uid)).data.role in ['member','viewer'] && resource.data.visibility == 'household');
+        match /itemOperations/{operationId} {
+          allow read: if mayRead();
+          allow create: if mayEdit() && validId(operationId) && validId(request.resource.data.needId)
+            && exact(request.resource.data,['needId','item'])
+            && request.resource.data.item.operationId == operationId && request.resource.data.item.actorUid == request.auth.uid
+            && request.resource.data.item == getAfter(itemPath(request.resource.data.needId)).data;
+        }
+        match /items/{needId} {
+          function validItem() {
+            let d = request.resource.data;
+            return exact(d,['name','unit','quantity','revision','actorUid','operationId','removed'])
+              && !exists(itemOpPath(d.operationId)) && getAfter(itemOpPath(d.operationId)).data.needId == needId
+              && validId(needId) && validText(d.name,180) && d.unit in ['package','piece','g','ml']
+              && d.quantity is int && d.quantity > 0 && d.quantity <= 999999
+              && d.actorUid == request.auth.uid && validId(d.operationId) && d.revision is int && d.removed is bool;
+          }
+          allow read: if mayRead();
+          allow create: if mayEdit() && validItem() && request.resource.data.revision == 1 && !request.resource.data.removed;
+          allow update: if mayEdit() && validItem() && (request.resource.data == resource.data ||
+            (request.resource.data.revision == resource.data.revision + 1
+              && request.resource.data.operationId != resource.data.operationId));
+        }
+        match /sessions/{sessionId} {
+          function sessionPath() {
+            return /databases/$(database)/documents/sharedHouseholds/$(homeId)/lists/$(listId)/sessions/$(sessionId);
+          }
+          allow get, list: if mayRead();
+          allow create: if mayEdit() && validId(sessionId) && exact(request.resource.data,['createdBy'])
+            && request.resource.data.createdBy == request.auth.uid;
+
+          match /visits/{visitId} {
+            function visitPath() {
+              return /databases/$(database)/documents/sharedHouseholds/$(homeId)/lists/$(listId)/sessions/$(sessionId)/visits/$(visitId);
+            }
+            function collectorPath(uid) {
+              return /databases/$(database)/documents/sharedHouseholds/$(homeId)/lists/$(listId)/sessions/$(sessionId)/visits/$(visitId)/collectors/$(uid);
+            }
+            function opPath(op) {
+              return /databases/$(database)/documents/sharedHouseholds/$(homeId)/lists/$(listId)/sessions/$(sessionId)/visits/$(visitId)/operations/$(op);
+            }
+            function pickPath(need) {
+              return /databases/$(database)/documents/sharedHouseholds/$(homeId)/lists/$(listId)/sessions/$(sessionId)/visits/$(visitId)/picks/$(need);
+            }
+            function canCollect() {
+              let v = get(visitPath()).data;
+              let uid = request.auth.uid;
+              return ownsHome() || (mayEdit() &&
+                ((v.createdBy == uid && generation(uid,v.grantAt)) ||
+                 (exists(collectorPath(uid)) && generation(uid,get(collectorPath(uid)).data.grantAt))));
+            }
+            function validPayment(value) {
+              return value == null || (value is int && value >= 0 && value <= 1000000000);
+            }
+            function deltaPicked(need,newQty) {
+              let hadPick = exists(pickPath(need)) && get(pickPath(need)).data.quantity > 0;
+              return (newQty > 0 ? 1 : 0) - (hadPick ? 1 : 0);
+            }
+            function nextVisit() {
+              let d = request.resource.data;
+              let op = getAfter(opPath(d.lastOperationId)).data;
+              return resource.data.state == 'open' && d.revision is int && d.revision == resource.data.revision + 1
+                && validId(d.lastOperationId) && !exists(opPath(d.lastOperationId))
+                && op.actorUid == request.auth.uid && op.visitRevision == d.revision
+                && d.diff(resource.data).affectedKeys().hasOnly(['revision','lastOperationId','state','paidCents','collectedLines'])
+                && ((op.kind == 'pick' && d.state == 'open' && d.paidCents == null
+                    && d.collectedLines == resource.data.collectedLines + deltaPicked(op.needId,op.quantity))
+                  || (op.kind == 'close' && d.state == 'closed' && validPayment(d.paidCents) && d.paidCents == op.paidCents
+                    && d.collectedLines == resource.data.collectedLines && (d.collectedLines > 0 || d.paidCents == null || d.paidCents == 0)));
+            }
+            allow read: if mayRead();
+            allow create: if mayEdit() && exists(sessionPath()) && validId(visitId)
+              && exact(request.resource.data,['createdBy','grantAt','storeId','state','paidCents','revision','lastOperationId','collectedLines'])
+              && request.resource.data.createdBy == request.auth.uid && generation(request.auth.uid,request.resource.data.grantAt)
+              && validText(request.resource.data.storeId,160) && request.resource.data.state == 'open'
+              && request.resource.data.paidCents == null && request.resource.data.lastOperationId == null
+              && request.resource.data.revision == 0 && request.resource.data.collectedLines == 0;
+            allow update: if canCollect() && nextVisit();
+            match /collectors/{uid} {
+              allow get: if mayRead();
+              allow create, update: if ownsHome() && validUid(uid) && activeGrant(uid) && get(visitPath()).data.state == 'open'
+                && exact(request.resource.data,['grantAt']) && generation(uid,request.resource.data.grantAt);
+              allow delete: if ownsHome();
+            }
+            match /operations/{operationId} {
+              function validOperation() {
+                let d = request.resource.data;
+                let before = get(visitPath()).data;
+                let after = getAfter(visitPath()).data;
+                return validId(operationId) && d.actorUid == request.auth.uid && before.state == 'open'
+                  && generation(request.auth.uid,d.actorGrantAt)
+                  && after.lastOperationId == operationId && d.visitRevision == after.revision && after.revision == before.revision + 1
+                  && ((d.kind == 'close' && exact(d,['kind','actorUid','actorGrantAt','visitRevision','paidCents'])
+                    && after.state == 'closed' && d.paidCents == after.paidCents && validPayment(d.paidCents))
+                    || (d.kind == 'pick' && exact(d,['kind','actorUid','actorGrantAt','visitRevision','needId','quantity','needRevision','excessConfirmed'])
+                      && validId(d.needId) && getAfter(pickPath(d.needId)).data.operationId == operationId));
+              }
+              allow read: if mayRead();
+              allow create: if canCollect() && validOperation();
+            }
+            match /picks/{needId} {
+              function validPick() {
+                let d = request.resource.data;
+                let need = get(/databases/$(database)/documents/sharedHouseholds/$(homeId)/lists/$(listId)/items/$(needId)).data;
+                let op = getAfter(opPath(d.operationId)).data;
+                return validId(needId) && validId(d.operationId) && !exists(opPath(d.operationId))
+                  && exact(d,['operationId','actorUid','needRevision','quantity','excessConfirmed','name','unit','requestedQuantity'])
+                  && d.name == need.name && d.unit == need.unit && d.requestedQuantity == need.quantity
+                  && d.actorUid == request.auth.uid && !need.removed && d.needRevision == need.revision
+                  && d.quantity is int && d.quantity >= 0 && d.quantity <= 999999
+                  && d.excessConfirmed is bool && (d.quantity <= need.quantity || d.excessConfirmed)
+                  && op.kind == 'pick' && op.actorUid == d.actorUid && op.needId == needId && op.quantity == d.quantity
+                  && op.needRevision == d.needRevision && op.excessConfirmed == d.excessConfirmed;
+              }
+              allow read: if mayRead();
+              allow create, update: if canCollect() && validPick();
+            }
+          }
+        }
+      }
+
+      // A stable need ID is also its creation command. The unmodified source
+      // can safely be used by several shopping trips.
+      match /needs/{needId} {
+        allow read: if canRead();
+        allow create: if canAdd() && validId(needId)
+          && exact(request.resource.data, ['addedBy','name','quantity','unit'])
+          && request.resource.data.addedBy == request.auth.uid
+          && validText(request.resource.data.name, 180)
+          && request.resource.data.quantity is int
+          && request.resource.data.quantity > 0 && request.resource.data.quantity <= 999999
+          && request.resource.data.unit in ['package','g'];
+        allow update: if canAdd() && resource.data.addedBy == request.auth.uid
+          && request.resource.data == resource.data;
+      }
+
+      match /trips/{tripId} {
+        function tripPath() { return /databases/$(database)/documents/sharedHouseholds/$(homeId)/trips/$(tripId); }
+        function assigned(d) {
+          return validUid(d.shopperUid) && (
+            (d.shopperUid == get(homePath()).data.ownerUid && d.shopperGrant == null)
+            || (activeGrant(d.shopperUid) && get(grantPath(d.shopperUid)).data.role == 'member'
+              && d.shopperGrant == get(grantPath(d.shopperUid)).data.issuedAt));
+        }
+        function isShopper(d) {
+          return signedIn() && d.shopperUid == request.auth.uid && assigned(d);
+        }
+        allow read: if canAdd();
+        allow create: if ownsHome() && validId(tripId)
+          && exact(request.resource.data, ['shopperUid','shopperGrant','revision','closed'])
+          && request.resource.data.closed == false && request.resource.data.revision is int
+          && request.resource.data.revision == 1 && assigned(request.resource.data);
+        allow update: if !resource.data.closed && request.resource.data.revision is int
+          && request.resource.data.revision == resource.data.revision + 1
+          && ((ownsHome() && assigned(request.resource.data)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['shopperUid','shopperGrant','revision']))
+            || ((ownsHome() || isShopper(resource.data)) && request.resource.data.closed == true
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed','revision'])));
+
+        // Write an absolute count with the observed assignment and line revisions.
+        // A re-invite has a new server timestamp, so an old assignment stays inactive.
+        match /picks/{needId} {
+          function validPick() {
+            let trip = get(tripPath()).data;
+            let d = request.resource.data;
+            let need = get(/databases/$(database)/documents/sharedHouseholds/$(homeId)/needs/$(needId)).data;
+            return !trip.closed && isShopper(trip) && exact(d, ['pickedBy','quantity','tripRevision','revision','operationId'])
+              && d.pickedBy == request.auth.uid && d.tripRevision is int && d.tripRevision == trip.revision
+              && d.quantity is int && d.quantity >= 0 && d.quantity <= 999999
+              && (need.unit == 'g' || d.quantity <= need.quantity)
+              && d.revision is int && validId(d.operationId);
+          }
+          allow read: if canAdd();
+          allow create: if validPick() && request.resource.data.revision == 1;
+          allow update: if validPick() && (request.resource.data == resource.data ||
+            (request.resource.data.revision == resource.data.revision + 1
+              && request.resource.data.operationId != resource.data.operationId));
+        }
       }
     }
     match /aiBudget/household {
@@ -34,18 +373,18 @@ service cloud.firestore {
         return (request.time >= old[start] + span && d[start] == request.time && d[count] == 1)
           || (d[start] == old[start] && d[count] == old[count] + 1);
       }
-      allow get: if request.auth != null;
-      allow create: if request.auth != null && validBudget()
+      allow get: if authenticatedAccount();
+      allow create: if authenticatedAccount() && validBudget()
         && request.resource.data.minuteStart == request.time && request.resource.data.dayStart == request.time
         && request.resource.data.minuteCount == 1 && request.resource.data.dayCount == 1;
-      allow update: if request.auth != null && validBudget()
+      allow update: if authenticatedAccount() && validBudget()
         && window('minuteStart','minuteCount',duration.value(60,'s'))
         && window('dayStart','dayCount',duration.value(24,'h'));
     }
     match /sallyLists/{uid} {
-      function owner() { return request.auth != null && request.auth.uid == uid; }
+      function owner() { return authenticatedAccount() && request.auth.uid == uid; }
       allow get, delete: if owner();
-      allow create, update: if owner()
+      allow create, update: if owner() && !closing(uid)
         && request.resource.data.keys().hasOnly(['listId', 'items', 'departments'])
         && request.resource.data.get('items', '') is string
         && request.resource.data.get('items', '').size() <= 20000

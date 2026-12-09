@@ -1,10 +1,13 @@
 """Local MeZol adapter for the pinned Workstream F and D packages."""
 import argparse
+from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 import sys
 from time import perf_counter
 
+from incremental.model import instant
 from incremental.promotions import quote
 from object_storage.__main__ import repository
 from serving.model import store_path
@@ -74,21 +77,34 @@ def candidate(offer, cell, product, line, at):
             "minimum_basket_cents": rule["minimum_basket_cents"] if rule else None}
 
 
-def shopper_basket(response):
+def shopper_basket(response, *, shelf_only=False):
     # Keep the v1 price fields the UI uses, avoiding repeat copies of raw XML
     # trees and metadata that are already available via the directory.
     rows = []
-    fields = ("price_status", "missing_reason", "price_cents", "line_total_cents",
-              "freshness", "comparable_unit_price", "promotion_status", "promotion_freshness", "quantity_status",
-              "source_timestamp", "observed_at", "provenance")
+    if shelf_only:
+        fields = ("price_status", "price_cents", "line_total_cents", "freshness", "quantity_status")
+    else:
+        fields = ("price_status", "missing_reason", "price_cents", "line_total_cents",
+                  "freshness", "comparable_unit_price", "promotion_status", "promotion_freshness", "quantity_status",
+                  "source_timestamp", "observed_at", "provenance")
     for line in response["lines"]:
         stores = {}
         for key, cell in line["stores"].items():
             stores[key] = {name: cell[name] for name in fields if name in cell}
-            stores[key]["promotions"] = [
-                candidate(promo, cell, line["product"], line, response["at"])
-                for promo in cell["promotions"]
-            ]
+            source_store = response["stores"][key]
+            audit = source_store.get("audit") or {}
+            stores[key]["source"] = {
+                "store_id": key, "source_key": source_store.get("source_key"),
+                "kind": source_store.get("data_kind"), "retained": audit.get("retained"),
+                "provenance": audit.get("provenance"),
+                "observed_at": cell.get("observed_at") or audit.get("observed_at"),
+                "published_at": (cell.get("freshness") or {}).get("source_timestamp"),
+            }
+            if not shelf_only:
+                stores[key]["promotions"] = [
+                    candidate(promo, cell, line["product"], line, response["at"])
+                    for promo in cell["promotions"]
+                ]
         rows.append({key: line[key] for key in ("product_id", "quantity", "unit")} | {"stores": stores})
     return {key: response[key] for key in ("schema_version", "release_id", "generated_at", "at", "currency")} | {"lines": rows}
 
@@ -100,33 +116,62 @@ def shopper_history(response):
         events.append({
             "store_id": event["store_id"], "observed_at": event["observed_at"],
             "effective_at": event.get("effective_at"),
+            "identity_transition": event.get("identity_transition"),
             "before_cents": before["price_cents"] if before else None,
             "after_cents": after["price_cents"] if after else None,
             "same_basis": bool(before and after and before["product"] == after["product"]),
         })
     return {key: response[key] for key in ("schema_version", "release_id", "generated_at",
-                                          "history_input_loaded", "has_more")} | {"events": events}
+                                          "history_input_loaded", "has_more")} | {
+        key: response.get(key) for key in ("history_coverage", "stores", "unresolved_stores")
+    } | {"events": events}
 
 
 def run(engine, request, at=None):
     fields = {
         "directory": set(),
-        "search": {"text", "limit"},
-        "barcode": {"code", "limit"},
+        "regions": {"limit", "cursor"},
+        "stores": {"regions", "text", "limit", "cursor"},
+        "product": {"ident", "regions"},
+        "search": {"text", "limit", "regions", "cursor"},
+        "barcode": {"code", "limit", "regions", "store_ids", "cursor"},
         "basket": {"lines", "regions", "store_ids"},
-        "history": {"ident", "regions", "store_ids", "limit"},
+        "basket_for_plan": {"release_id", "lines", "regions", "store_ids"},
+        "basket_for_checkout": {"release_id", "lines", "regions", "store_ids"},
+        "history": {"ident", "regions", "store_ids", "limit", "since", "until", "cursor"},
     }
     operation = request.get("operation")
     if not isinstance(operation, str) or operation not in fields or request.keys() - (fields[operation] | {"operation"}):
         raise ValueError("Unsupported request")
     if operation == "directory":
         return directory(engine)
+    shelf_only = operation == "basket_for_plan"
+    if operation in ("basket_for_plan", "basket_for_checkout"):
+        # Compare before resolving store IDs. A store from a superseded
+        # publication may no longer exist. This Engine owns one pinned reader.
+        if not isinstance(request.get("release_id"), str) or not re.fullmatch(r"[0-9a-f]{64}", request["release_id"]):
+            raise ValueError("Expected an approved release")
+        if request["release_id"] != engine.reader.release_id:
+            return engine._response(state="review_release")
+        request = {key: request[key] for key in ("lines", "regions", "store_ids")}
+        if request["lines"] == []:
+            # Every need is still unresolved. Verify the requested store scope
+            # against this publication without inventing a placeholder product.
+            engine._regions(request["regions"], request["store_ids"])
+            clock = instant(at or datetime.now(timezone.utc).isoformat())
+            if clock < engine.manifest["generated_at"]:
+                raise ValueError("Plan time precedes this serving snapshot")
+            return engine._response(at=clock, currency="ILS", lines=[])
+        request["operation"] = operation = "basket"
     if operation == "basket":
         if at:
             request = {**request, "at": at}
-        return shopper_basket(engine.execute(request))
+        return {**shopper_basket(engine.execute(request), shelf_only=shelf_only),
+                "shelf_fresh_hours": engine.manifest["thresholds"]["fresh_hours"]}
     if operation == "history":
-        return shopper_history(engine.execute(request))
+        history = engine.execute(request)
+        return {**shopper_history(history), "next_cursor": history.get("next_cursor"),
+                "product_id": history.get("product_id")}
     return engine.execute(request)
 
 
@@ -138,6 +183,7 @@ def main():
     parser.add_argument("--at")
     args = parser.parse_args()
     repo = repository(args.storage_config, allow_s3=False) if args.storage_config else None
+    open_current = repo.serving_cursor() if repo and hasattr(repo, "serving_cursor") else (repo.open_release if repo else None)
     reader = engine = None
     for row in sys.stdin:
         began = perf_counter()
@@ -146,11 +192,16 @@ def main():
             request = json.loads(row)
             # Pin one verified immutable release per request. The manifest and
             # cached price shards always belong to that same publication.
-            release = repo.open_release() if repo else None
-            if engine is None or release is not None and release.id != reader.release_id:
-                new_reader = MeteredReader(ReleaseReader(repo, release) if repo else DirectoryReader(args.directory))
-                engine = Engine(new_reader)
-                reader = new_reader
+            try:
+                release = open_current() if open_current else None
+                if engine is None or release is not None and release.id != reader.release_id:
+                    new_reader = MeteredReader(ReleaseReader(repo, release) if repo else DirectoryReader(args.directory))
+                    engine = Engine(new_reader)
+                    reader = new_reader
+            except Exception as error:
+                # A missing/broken publication is a service failure regardless
+                # of the validation exception raised by its reader or manifest.
+                raise RuntimeError("Release unavailable") from error
             start = reader.bytes, reader.objects
             response = {"status": 200, "data": run(engine, request, args.at)}
         except (ValueError, KeyError, TypeError, AttributeError):

@@ -1,0 +1,17 @@
+# Remaining release gates
+
+See the [updated gate results and owner actions](closure/README.md) for the 9 December candidate.
+
+| Gate | What would close it | Owner or dependency |
+| --- | --- | --- |
+| Fourteen-day Good Pharm observation window | Release owner confirms the schedule, selects a valid prospective window if slots were missed, then records each scheduled outcome for 14 days / 28 slots. Preserve opening and missed-slot evidence. A replay never fills a missed slot. | Existing pilot owner. The local heartbeat was paused at inspection. |
+| Physical coverage and source rights | Verify store inventory/aliases against an authoritative dated denominator, obtain permission for restricted providers or keep them explicitly uncovered, and collect repeated successful intended-store observations. | Data owner and retailers. A configured retailer slug does not identify a physical store. |
+| Paid prices and unsupported terms | Reconcile actual consented receipts against the same store, SKU, quantity, promotion eligibility, time and covered basket. Document unverified club, threshold and stacking terms. Include a negative case. | Retailer/field pilot. A source XML match is useful only for feed parity. |
+| Real accounts and offline hardware | Use designated test identities on two physical devices, exercise invitation/removal, offline concurrent collection, reconnect, account switching, deletion and cleanup. Compare server acknowledgments and retained private state. | Authorized Firebase and device owners. |
+| Serving host and operational backup | Approve a specific host, same-origin route, TLS, secret storage, access controls, durable private store, object backend, budget/alerts, retention and recovery. Run the load, outage, restore and rollback exercises there. | Release/infrastructure owner. Current Firebase Hosting configuration serves static files. |
+| Images and advanced travel data | Provide exact-package licenses and operating rights for display/cache and a licensed dated route source. Verify withdraw/expiry and attribution using real entries. Category/manual fallbacks and a route-observation interface are available. | Source/licensing owner. |
+| New frontend and product acceptance | Run the new frontend against the candidate, check the full applicable journeys, timing, RTL/accessibility and accepted designs, then obtain release approval. | Frontend/product owners; this assignment contains no visual screens. |
+
+**Six direct PriceFull gaps in the bounded sample.** `cerberus:osherad` and `laib:hcohen` returned no eligible full file. Verify official listing availability for the intended date and store. `citymarket:citymarket` omitted usable weight semantics and `kt:kt` returned no usable items. Obtain a documented vendor declaration or a valid replacement file and rerun the same normalization gates. `laib:mshuk` and `laib:victory` failed in transport. Verify official availability and permitted access before a bounded retry. Rows from another date, source or branch retain their provenance. The national index separately listed 33 sources and 2,279 store keys.
+
+Local engineering limitations and the affected task IDs are explicit in the coverage matrix. They can be addressed in the existing tasks. Deployment approval on its own does not close those requirements. [Requirement coverage](REQUIREMENT_COVERAGE.md) · [Release verdict](RELEASE_READINESS.md)

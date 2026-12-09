@@ -1,0 +1,13 @@
+**
+!package.json
+!server.mjs
+!lib/**
+!admin/**
+!sdk/**
+!household/measure.js
+!serving/**
+!docs/backend-v0.7/openapi.json
+!docs/backend-v0.7/integration-lock.json
+!scripts/build-backend-fixture.py
+!test/fixtures/mezol-v07-r7.json
+**/__pycache__/**

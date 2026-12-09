@@ -17,3 +17,4 @@ __pycache__/
 /recovery/
 /scripts/ashkelon-feed/
 /scripts/retailer-feed/
+/firestore-debug.log

@@ -1,0 +1,118 @@
+name: Backend contract checks
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/backend-v07.yml'
+      - 'lib/**'
+      - 'sdk/**'
+      - 'serving/**'
+      - 'scripts/**'
+      - 'test/**'
+      - 'server.mjs'
+      - 'firestore.rules'
+      - 'firebase*.json'
+      - 'docs/backend-v0.7/**'
+      - 'package.json'
+      - 'Dockerfile.integration*'
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Read paired engine revision
+        id: engine
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re
+          pin = json.loads(pathlib.Path('docs/backend-v0.7/integration-lock.json').read_text())['national_revision']
+          assert re.fullmatch('[a-f0-9]{40}', pin)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('sha=' + pin, file=output)
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: MeniViner/mezol-retailer-prices
+          ref: ${{ steps.engine.outputs.sha }}
+          path: .paired-feed
+          persist-credentials: false
+      - name: Install test dependencies
+        run: |
+          python -m pip install -r .paired-feed/requirements-audit.txt -r .paired-feed/infra/object-storage/requirements-test.txt pytest==9.0.2 openapi-spec-validator==0.8.5
+          if ! command -v redis-server >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes redis-server
+          fi
+      - name: Validate national revisions and watchdog
+        working-directory: .paired-feed
+        run: |
+          python -m pytest -q -p no:cacheprovider
+          node --test watchdog/watchdog.test.mjs
+      - run: npm test
+      - name: Exercise the three local releases
+        env:
+          MEZOL_SERVING_ROOT: ${{ github.workspace }}/.paired-feed
+        run: |
+          npm run test:backend-v07
+          node --test test/stage-acceptance.mjs test/cloud-integration.mjs
+          python test/capacity.py
+          python test/backend-schema-wire.py --openapi
+  integration-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and check the restricted integration image
+        run: |
+          docker build -f Dockerfile.integration -t mezol-integration:test .
+          key="$(openssl rand -hex 32)"
+          session="$(openssl rand -hex 32)"
+          docker run -d --name mezol-test --memory=512m --cpus=0.1 -p 127.0.0.1:10000:10000 \
+            -e MEZOL_PUBLIC_ORIGIN=https://stage.example.org -e MEZOL_INTEGRATION_KEY="$key" \
+            -e SESSION_SECRET="$session" mezol-integration:test
+          trap 'docker logs mezol-test; docker rm -f mezol-test' EXIT
+          curl --fail --retry 20 --retry-all-errors --retry-delay 1 --max-time 3 http://127.0.0.1:10000/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: stage.example.org' http://127.0.0.1:10000/readyz)" = 403
+          curl --fail --max-time 20 -H 'Host: stage.example.org' -H "X-MeZol-Integration-Key: $key" \
+            http://127.0.0.1:10000/readyz | jq -e '.kind == "synthetic_fixture" and (.durable == false)'
+  authorization:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify local Auth and Firestore security rules
+        run: |
+          npm install --global firebase-tools@15.29.0
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.60.0
+          if command -v google-chrome >/dev/null; then
+            export CHROME_PATH="$(command -v google-chrome)"
+          else
+            npx playwright install --with-deps chromium
+          fi
+          node test/offline-shopping-browser.mjs
+          firebase emulators:exec --only auth,firestore --project demo-mezol-cloud-store --config firebase.shared-emulator.json 'node --test test/firestore-fixture-emulator.mjs'
+          firebase emulators:exec --only auth --project demo-mezol-purchases --config test/firebase-purchase-emulator.json 'node --test test/firebase-purchase-emulator.mjs'
+          firebase emulators:exec --only auth,firestore --project demo-mezol-household --config firebase.shared-emulator.json 'node --test --test-concurrency=1 test/shared-household-emulator.mjs test/shared-visit-emulator.mjs test/guest-account-emulator.mjs test/account-lifecycle-emulator.mjs'
