@@ -5,9 +5,11 @@
 import http from 'node:http';
 import https from 'node:https';
 import { cloudAccess, cloudContract, prepareCloudIntegration } from './lib/cloud-integration.mjs';
+import { guestCatalogAdmission } from './lib/guest-catalog.mjs';
 import { retailerRelease } from './lib/retailer-release.mjs';
 import { prepareStage, claimStage, stageRouteAllowed } from './lib/stage.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
+import { finished } from 'node:stream/promises';
 import { existsSync, readFileSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
@@ -340,12 +342,17 @@ const authed = {
 };
 const MIME = { '.json': 'application/json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
 const PUBLIC = path.join(__dir, 'dist');
-const serving = servingRoute(env, executeServing, { allowValidatedOrigin: !!cloud });
+const serving = servingRoute(env, executeServing, {
+  allowValidatedOrigin: !!cloud, admit: cloud?.guestCatalog ? guestCatalogAdmission() : null,
+});
 const sdkModules = new Set([
   'client.mjs', 'catalog-requirements.mjs', 'offer-eligibility.mjs', 'shopping-intent.mjs', 'shopping-signals.mjs',
   'journey-metrics.mjs', 'route-costs.mjs', 'shopping-choices.mjs', 'account-sync.mjs',
   'guest-library.mjs', 'household.mjs', 'account-privacy.mjs', 'offline-shopping.mjs', 'visit-sync.mjs'
 ]);
+
+let activePrivateRequests = 0;
+const admitPrivateAccount = requestBudget(48);
 
 const handle = async (req, res) => {
   let u;
@@ -371,7 +378,7 @@ const handle = async (req, res) => {
       if (releaseRefresh && !activeRelease) throw fail(503, 'Retailer release unavailable');
       const probe = await executeServing({ operation: 'regions' });
       if (probe.status !== 200) throw fail(503, 'Reader unavailable');
-      if (cloud.privateEnabled) await store.get('geo');
+      if (cloud.privateEnabled) await (store.probe ? store.probe() : store.get('geo'));
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       const evidence = activeRelease
         ? { ...activeRelease, release_id: probe.data.release_id }
@@ -423,21 +430,38 @@ const handle = async (req, res) => {
     }
     if (u.pathname === catalogImagesPath || u.pathname.startsWith(catalogImagesPath + '/')) return await catalogImages(req, res, u);
     if (serving && route === 'POST /api/serving/v1') {
-      if (cloud?.retailer) await firebaseOwner(req);
+      if (cloud?.retailer && !cloud.guestCatalog) {
+        const authStarted = performance.now();
+        await firebaseOwner(req);
+        req.retailerAuthMs = performance.now() - authStarted;
+      }
       return await serving(req, res);
     }
-    let handler = open[route], me = null;
-    if (!handler && authed[route]) {
-      me = privateShopping[route] && req.headers.authorization !== undefined
-        ? await firebaseOwner(req) : await currentUser(req);
-      if (!me) throw fail(401, 'צריך להתחבר מחדש.');
-      handler = authed[route];
+    const budgetedPrivate = cloud?.privateGuest && Object.hasOwn(privateShopping, route);
+    if (budgetedPrivate) {
+      if (activePrivateRequests >= 3) throw Object.assign(fail(429, 'Private API is busy'), {retryAfter: 3});
+      activePrivateRequests++;
     }
-    if (handler) {
-      if (!cloud && req.method !== 'GET' && req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) throw fail(403, 'cross-site request');
-      const data = await handler(u, req, res, me);
-      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-      return res.end(JSON.stringify({ success: true, data }));
+    try {
+      let handler = open[route], me = null;
+      if (!handler && authed[route]) {
+        me = privateShopping[route] && req.headers.authorization !== undefined
+          ? await firebaseOwner(req) : await currentUser(req);
+        if (!me) throw fail(401, 'צריך להתחבר מחדש.');
+        if (budgetedPrivate && !admitPrivateAccount(me.id))
+          throw Object.assign(fail(429, 'Private account request budget reached'), {retryAfter: 60});
+        handler = authed[route];
+      }
+      if (handler) {
+        if (!cloud && req.method !== 'GET' && req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) throw fail(403, 'cross-site request');
+        const data = await handler(u, req, res, me);
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        res.end(JSON.stringify({ success: true, data }));
+        if (budgetedPrivate) await finished(res, {cleanup:true}).catch(() => {});
+        return;
+      }
+    } finally {
+      if (budgetedPrivate) activePrivateRequests--;
     }
     if (u.pathname.startsWith('/api/')) throw fail(404, 'not found');
     if (u.pathname === '/sally.html') { res.writeHead(302, {location:'/'}); return res.end(); }
@@ -450,7 +474,8 @@ const handle = async (req, res) => {
     res.end(buf);
   } catch (e) {
     const status = e.code === 'ENOENT' || e.code === 'EISDIR' ? 404 : e.status || 502;
-    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
+      ...(e.retryAfter && {'retry-after': String(e.retryAfter)}) });
     res.end(JSON.stringify({ success: false, message: status >= 500 ? 'Service unavailable' : e.message }));
   }
 };
