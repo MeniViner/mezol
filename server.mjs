@@ -4,11 +4,13 @@
 //  - address geocoding (OpenStreetMap Nominatim), because the API has no store coordinates
 import http from 'node:http';
 import https from 'node:https';
+import { cloudAccess, cloudContract, prepareCloudIntegration } from './lib/cloud-integration.mjs';
 import { prepareStage, claimStage, stageRouteAllowed } from './lib/stage.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
-import { existsSync, readFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './lib/store.mjs';
 import { createPool, mask } from './lib/keys.mjs';
@@ -25,19 +27,20 @@ import { catalogImagesPath, catalogImagesRoute } from './lib/catalog-images.mjs'
 import { firebasePurchaseAuth } from './lib/firebase-purchase-auth.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
-const stage = prepareStage(process.env);
-const env = stage?.env ?? process.env;
-if (stage) {
+const cloud = prepareCloudIntegration(process.env);
+const stage = cloud ? null : prepareStage(process.env);
+const env = cloud?.env ?? stage?.env ?? process.env;
+if (stage || cloud) {
   // Some optional evidence adapters read process.env at query time.
   for (const name of Object.keys(process.env)) if (name.startsWith('MEZOL_')) delete process.env[name];
   Object.assign(process.env, env);
-  claimStage(stage.root);
+  if (stage) claimStage(stage.root);
 }
 const API = env.PRICEIL_API || 'https://api.priceil.dev';
 const PORT = Number(env.PORT || 3000);
 const HOST = env.HOST || (env.PORT ? '0.0.0.0' : '127.0.0.1');   // hosting platforms set PORT and need 0.0.0.0
-const v07Enabled = !!stage || (env.NODE_ENV !== 'production' && ['127.0.0.1','::1'].includes(HOST));
-const DATA_DIR = env.DATA_DIR || path.join(__dir, 'data');
+const v07Enabled = !!(stage || cloud) || (env.NODE_ENV !== 'production' && ['127.0.0.1','::1'].includes(HOST));
+const DATA_DIR = cloud ? mkdtempSync(path.join(tmpdir(), 'mezol-integration-')) : env.DATA_DIR || path.join(__dir, 'data');
 const INVITE = (env.INVITE_CODE || '').trim();                    // empty = anyone who reaches the server can register
 const UA = 'priceil-split/0.3 (personal grocery tool)';
 const TTL = 24 * 3600_000;
@@ -335,7 +338,7 @@ const authed = {
 };
 const MIME = { '.json': 'application/json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
 const PUBLIC = path.join(__dir, 'dist');
-const serving = servingRoute(env, executeServing);
+const serving = servingRoute(env, executeServing, { allowValidatedOrigin: !!cloud });
 const sdkModules = new Set([
   'client.mjs', 'catalog-requirements.mjs', 'offer-eligibility.mjs', 'shopping-intent.mjs', 'shopping-signals.mjs',
   'journey-metrics.mjs', 'route-costs.mjs', 'shopping-choices.mjs', 'account-sync.mjs',
@@ -359,6 +362,17 @@ const handle = async (req, res) => {
     return res.end(JSON.stringify(allowed ? telemetry.snapshot() : {error:'forbidden'}));
   }
   try {
+    if (cloud && cloudAccess(cloud, req, res, route, u.pathname, privateShopping)) return;
+    if (cloud && route === 'GET /readyz') {
+      if (!admitApi(req.socket.remoteAddress)) throw fail(429, 'API request budget reached');
+      const probe = await executeServing({ operation: 'regions' });
+      if (probe.status !== 200) throw fail(503, 'Reader unavailable');
+      if (cloud.privateEnabled) await store.get('geo');
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ kind: 'synthetic_fixture', release_id: cloud.release, revision: cloud.revision,
+        fixture: cloud.variant, durable: cloud.privateEnabled, uptime_seconds: Math.floor(process.uptime()),
+        node_rss_bytes: process.memoryUsage.rss() }));
+    }
     if (!v07Enabled && /^\/api\/[^/]+\/v1(?:\/|$)/.test(u.pathname)) throw fail(404,'not found');
     if (stage) {
       res.setHeader('x-content-type-options','nosniff');
@@ -375,7 +389,7 @@ const handle = async (req, res) => {
       res.setHeader('retry-after','60');
       throw fail(429, 'API request budget reached');
     }
-    if (u.pathname.startsWith('/api/') && req.method !== 'GET' && req.headers.origin) {
+    if (!cloud && u.pathname.startsWith('/api/') && req.method !== 'GET' && req.headers.origin) {
       const expected = publicOrigin ?? checkedOrigin((req.socket.encrypted ? 'https://' : 'http://') + req.headers.host);
       if (!expected || checkedOrigin(req.headers.origin) !== expected) {
         throw fail(403, 'cross-site request');
@@ -385,12 +399,13 @@ const handle = async (req, res) => {
       const name = u.pathname.slice('/api/sdk/v1/'.length);
       if (!sdkModules.has(name)) throw fail(404, 'Unknown SDK module');
       const source = await readFile(path.join(__dir, 'sdk', name));
-      res.writeHead(200, {'content-type':'text/javascript; charset=utf-8','cache-control':'no-cache','x-content-type-options':'nosniff'});
+      res.writeHead(200, {'content-type':'text/javascript; charset=utf-8','cache-control':cloud ? 'no-store' : 'no-cache','x-content-type-options':'nosniff'});
       return res.end(source);
     }
     if (route === 'GET /api/contract/v1/openapi.json') {
-      const schema = await readFile(path.join(__dir, 'docs/backend-v0.7/openapi.json'));
-      res.writeHead(200, {'content-type':'application/json; charset=utf-8','cache-control':'no-cache','x-content-type-options':'nosniff'});
+      const baseSchema = await readFile(path.join(__dir, 'docs/backend-v0.7/openapi.json'));
+      const schema = cloud ? cloudContract(baseSchema, cloud) : baseSchema;
+      res.writeHead(200, {'content-type':'application/json; charset=utf-8','cache-control':cloud ? 'no-store' : 'no-cache','x-content-type-options':'nosniff'});
       return res.end(schema);
     }
     if (route === 'POST /api/route/v1/estimate') {
@@ -409,7 +424,7 @@ const handle = async (req, res) => {
       handler = authed[route];
     }
     if (handler) {
-      if (req.method !== 'GET' && req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) throw fail(403, 'cross-site request');
+      if (!cloud && req.method !== 'GET' && req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) throw fail(403, 'cross-site request');
       const data = await handler(u, req, res, me);
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
       return res.end(JSON.stringify({ success: true, data }));
@@ -430,7 +445,7 @@ const handle = async (req, res) => {
   }
 };
 const server = stage ? https.createServer(stage.tls,handle) : http.createServer(handle);
-if (stage) {
+if (stage || cloud) {
   server.maxConnections = 96;
   server.requestTimeout = 15000;
   server.headersTimeout = 10000;
@@ -441,8 +456,9 @@ if (stage) {
 }
 
 await initSecret();
-geo = (await store.get('geo').catch(() => null)) || {};
+geo = cloud?.privateEnabled ? {} : (await store.get('geo').catch(() => null)) || {};
 server.listen(PORT, HOST, () => {
+  if (cloud) return console.log('Restricted cloud integration listening with synthetic fixture ' + cloud.release);
   if (stage) return console.log('Isolated mTLS staging ' + publicOrigin + ' synthetic ' + stage.release);
   console.log(`סל מפוצל → http://localhost:${server.address().port}`);
   console.log(`  storage: ${store.kind} · shared API keys: ${sharedKeys.length} · registration: ${INVITE ? 'invite code' : 'OPEN (set INVITE_CODE before sharing the link)'}`);

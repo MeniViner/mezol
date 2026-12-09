@@ -13,6 +13,7 @@ on:
       - 'firebase*.json'
       - 'docs/backend-v0.7/**'
       - 'package.json'
+      - 'Dockerfile.integration*'
 permissions:
   contents: read
 jobs:
@@ -64,9 +65,29 @@ jobs:
           MEZOL_SERVING_ROOT: ${{ github.workspace }}/.paired-feed
         run: |
           npm run test:backend-v07
-          node --test test/stage-acceptance.mjs
+          node --test test/stage-acceptance.mjs test/cloud-integration.mjs
           python test/capacity.py
           python test/backend-schema-wire.py --openapi
+  integration-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and check the restricted integration image
+        run: |
+          docker build -f Dockerfile.integration -t mezol-integration:test .
+          key="$(openssl rand -hex 32)"
+          session="$(openssl rand -hex 32)"
+          docker run -d --name mezol-test --memory=512m --cpus=0.1 -p 127.0.0.1:10000:10000 \
+            -e MEZOL_PUBLIC_ORIGIN=https://stage.example.org -e MEZOL_INTEGRATION_KEY="$key" \
+            -e SESSION_SECRET="$session" mezol-integration:test
+          trap 'docker logs mezol-test; docker rm -f mezol-test' EXIT
+          curl --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:10000/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: stage.example.org' http://127.0.0.1:10000/readyz)" = 403
+          curl --fail --max-time 20 -H 'Host: stage.example.org' -H "X-MeZol-Integration-Key: $key" \
+            http://127.0.0.1:10000/readyz | jq -e '.kind == "synthetic_fixture" and (.durable == false)'
   authorization:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -92,5 +113,6 @@ jobs:
             npx playwright install --with-deps chromium
           fi
           node test/offline-shopping-browser.mjs
+          firebase emulators:exec --only auth,firestore --project demo-mezol-cloud-store --config firebase.shared-emulator.json 'node --test test/firestore-fixture-emulator.mjs'
           firebase emulators:exec --only auth --project demo-mezol-purchases --config test/firebase-purchase-emulator.json 'node --test test/firebase-purchase-emulator.mjs'
           firebase emulators:exec --only auth,firestore --project demo-mezol-household --config firebase.shared-emulator.json 'node --test --test-concurrency=1 test/shared-household-emulator.mjs test/shared-visit-emulator.mjs test/guest-account-emulator.mjs test/account-lifecycle-emulator.mjs'
