@@ -11,7 +11,7 @@ git -C ../mezol-v07-data checkout --detach "$mz_feed_sha"
 export MEZOL_SERVING_ROOT="$(cd ../mezol-v07-data && pwd)"
 ```
 
- The public defaults lack portions of the candidate. Use Node 22+ for the documented commands and Python 3.12 for the national dependencies. The frontend can import `sdk/client.mjs` from the checkout or `/api/sdk/v1/client.mjs` on the same origin. [Release sheet](RELEASE_READINESS.md)
+ The public defaults lack portions of the candidate. Use Node 22+, Python 3.12 and a local redis-server binary for the regression suite. The frontend can import `sdk/client.mjs` from the checkout or `/api/sdk/v1/client.mjs` on the same origin. [Release sheet](RELEASE_READINESS.md)
 
 ## Start with the reproducible synthetic catalog
 
@@ -69,6 +69,8 @@ For personal closure, use `const privacy = bind(uid)` and `await privacy.review(
 ```sh
 npm test
 npm run test:backend-v07
+"$MEZOL_SERVING_PYTHON" -m pip install openapi-spec-validator==0.8.5
+"$MEZOL_SERVING_PYTHON" test/backend-schema-wire.py --openapi
 ```
 
 The cross-repository command uses the two environment variables for the Python checkout and interpreter and builds all three synthetic releases in temporary directories. To replay a captured retailer release, publish its verified immutable bytes to a *separate local* storage namespace, set `MEZOL_SERVING_DATA_KIND=retailer_snapshot`, and supply its real source and evaluation clocks. Reads against a D namespace update its usage ledger. Use a replica for tests touching a pilot's artifacts. [Validation details](TEST_AND_VALIDATION_REPORT.md)

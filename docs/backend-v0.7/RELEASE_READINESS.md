@@ -17,11 +17,13 @@
 | Shared hosted pilot | **Blocked.** | The current Firebase site serves static assets. A public GET to the candidate contract returned HTTP 404. A deployment owner must authorize and verify a same-origin backend, durable state, budgets and a recovery test. |
 | National production | **Blocked.** | Six of 33 bounded direct samples were unusable, the physical-store denominator is unknown, a 64-request burst exceeded admission, and the observation/receipt/physical-device gates are open. [Operational measurements](INFRASTRUCTURE_AND_COSTS.md) |
 
+הבדיקה המשולבת העבירה 180 בדיקות יישום, 203 בדיקות מנוע ארצי ו־13 תתי־בדיקות, שבע בדיקות ניטור ו־19 בדיקות אשקלון. מאמת החוזים בדק 91 חילופי HTTP בפועל. באמולטורי ההרשאות נבדקו העברת בעלות, התנגשות בין מלקטים, מחיקה שנקטעה וחידושה בלי לפגוע ברשימה משותפת. [תנאי הבדיקה והתוצאות](TEST_AND_VALIDATION_REPORT.md)
+
 ## Revisions and rollout
 
 | Repository | Starting state | Review target |
 | --- | --- | --- |
-| `MeniViner/mezol` | Published `pilot` at `950466f`. Technical candidate started at `9b6751d` with fourteen additional local commits. | Application branch `codex/mezol-v07-backend` against `pilot`. The PR head contains the integrated implementation, documentation and tests. [Application changes](https://github.com/MeniViner/mezol/pull/1/files) · [Head and checks](https://github.com/MeniViner/mezol/pull/1/checks) |
+| `MeniViner/mezol` | Published `pilot` at `950466f`. Technical candidate started at `9b6751d` with fourteen additional local commits. | Application branch `codex/mezol-v07-backend` against `pilot`. Tested implementation `81f7c31014893cfc001db9998f6c1cba7007f9d4`. The handoff commit adds the dated report and final measurements. [Application changes](https://github.com/MeniViner/mezol/pull/1/files) · [Head and checks](https://github.com/MeniViner/mezol/pull/1/checks) |
 | `MeniViner/mezol-retailer-prices` | Default `main` at `c128614`, national H at `db2669b`. | Branch `codex/mezol-v07-data` at `1547c4b641e7641fb5e201e4da4af35ee98ac2fe` against H. It incorporates the prior #8, #9 and #10 histories and adds regional serving, safer history and bounded manifest reuse. [National PR](https://github.com/MeniViner/mezol-retailer-prices/pull/11) |
 | `MeniViner/mezol-ashkelon-feed` | Default `main` at `c72299e`, H at `f901047`. | Existing read-only H passed 19 tests. The regional service needed no new implementation branch for this candidate. [Existing Ashkelon draft](https://github.com/MeniViner/mezol-ashkelon-feed/pull/4) |
 
