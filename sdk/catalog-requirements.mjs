@@ -27,7 +27,8 @@ export function validateRequirements(requirements) {
     'family_id',
     'fat_percent',
     'pack_content',
-    'tuna_medium'
+    'tuna_medium',
+    'required_claims'
   ]);
   if (
     'manufacturer' in requirements &&
@@ -41,6 +42,25 @@ export function validateRequirements(requirements) {
       requirements.package_count > 999999)
   )
     invalid();
+  if ('required_claims' in requirements) {
+    const claims = requirements.required_claims;
+    if (!Array.isArray(claims) || !claims.length || claims.length > 8) invalid();
+    const ids = new Set();
+    for (const claim of claims) {
+      validateFields(claim, ['kind', 'name']);
+      if (
+        !['certification', 'dietary_declaration', 'ingredient_declaration'].includes(claim.kind) ||
+        typeof claim.name !== 'string' ||
+        claim.name.length > 100 ||
+        unknownValues.has(normalized(claim.name)) ||
+        /[\u0000-\u001f\u007f]/u.test(claim.name)
+      )
+        invalid();
+      const id = JSON.stringify([claim.kind, normalized(claim.name)]);
+      if (ids.has(id)) invalid();
+      ids.add(id);
+    }
+  }
   if ('requires_dietary_proof' in requirements && typeof requirements.requires_dietary_proof !== 'boolean')
     invalid();
   for (const key of ['brand', 'family_id']) {

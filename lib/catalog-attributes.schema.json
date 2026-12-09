@@ -1,0 +1,353 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MeZol exact-package attribute evidence",
+  "description": "Use an operator-owned directory. entries/<product_id>.json contains an approval pointer or withdrawal. proofs/<evidence_sha256>.json contains the reviewed UTF-8 JSON proof, named by its actual SHA-256. Rights and proof expiry use the current wall clock even when catalog prices are replayed. No receipts, private information or prices belong here.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/entry"
+    },
+    {
+      "$ref": "#/$defs/proof"
+    }
+  ],
+  "$defs": {
+    "entry": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "status": {
+              "const": "approved"
+            },
+            "evidence_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "schema_version",
+            "status",
+            "evidence_sha256"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "status": {
+              "const": "withdrawn"
+            }
+          },
+          "required": [
+            "schema_version",
+            "status"
+          ]
+        }
+      ]
+    },
+    "pack": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "quantity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 22,
+          "pattern": "^\\d{1,9}(?:\\.\\d{1,12})?$"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999999
+        }
+      },
+      "required": [
+        "quantity",
+        "unit",
+        "count"
+      ]
+    },
+    "family": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "family_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-z][a-z0-9_-]*$"
+        },
+        "family": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "department_id": {
+          "enum": [
+            "produce",
+            "bakery",
+            "dairy-eggs",
+            "meat-fish",
+            "pantry",
+            "frozen",
+            "snacks",
+            "beverages",
+            "cleaning",
+            "personal-care",
+            "household",
+            "baby",
+            "pets"
+          ]
+        },
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      },
+      "required": [
+        "family_id",
+        "family",
+        "department_id",
+        "department"
+      ]
+    },
+    "declaration": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "certification"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "issuer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "domain": {
+              "enum": [
+                "dietary",
+                "other"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "issuer",
+            "domain"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "dietary_declaration",
+                "ingredient_declaration"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ]
+        }
+      ]
+    },
+    "claims": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "brand": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "family": {
+          "$ref": "#/$defs/family"
+        },
+        "net_content": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "quantity": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "unit": {
+              "enum": [
+                "g",
+                "ml",
+                "piece"
+              ]
+            }
+          },
+          "required": [
+            "quantity",
+            "unit"
+          ]
+        },
+        "declarations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 24,
+          "items": {
+            "$ref": "#/$defs/declaration"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [],
+      "minProperties": 1
+    },
+    "proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "kind": {
+          "enum": [
+            "operator_reviewed",
+            "synthetic_fixture"
+          ]
+        },
+        "release_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "product_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "gtin": {
+          "type": "string",
+          "pattern": "^[0-9]{14}$"
+        },
+        "pack": {
+          "$ref": "#/$defs/pack"
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "url": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "format": "uri",
+              "pattern": "^https://"
+            },
+            "revision": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "url",
+            "revision"
+          ]
+        },
+        "rights": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "scope": {
+              "const": "catalog_display_and_matching"
+            },
+            "license": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 180
+            },
+            "attribution": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "format": "uri",
+              "pattern": "^https://"
+            },
+            "valid_from": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?Z$"
+            },
+            "valid_until": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?Z$"
+            }
+          },
+          "required": [
+            "scope",
+            "license",
+            "attribution",
+            "url",
+            "valid_from",
+            "valid_until"
+          ]
+        },
+        "reviewed_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?Z$"
+        },
+        "valid_until": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?Z$"
+        },
+        "claims": {
+          "$ref": "#/$defs/claims"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "release_id",
+        "product_id",
+        "gtin",
+        "pack",
+        "source",
+        "rights",
+        "reviewed_at",
+        "valid_until",
+        "claims"
+      ]
+    }
+  }
+}
