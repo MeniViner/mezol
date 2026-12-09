@@ -167,6 +167,18 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
       const path=sessionPath(listId,sessionId)+'/visits/'+identifier(visitId);
       const pickPath=id=>path+'/picks/'+identifier(id);
       async function mutate(command) {
+        // Keep the original grant across a retry and re-read the visit before
+        // rebuilding the commit. Firestore may abort both competing writes.
+        const actorGrantAt=Object.hasOwn(command,'actorGrantAt') ? command.actorGrantAt : await grantAt();
+        for (let attempt=0; ;attempt++) {
+          try { return await applyMutation({...command,actorGrantAt}); }
+          catch(error) {
+            if (error.status!==409 || error.code!=='ABORTED' || attempt>=2) throw error;
+            await new Promise(resolve=>setTimeout(resolve,40*(attempt+1)+Math.random()*80));
+          }
+        }
+      }
+      async function applyMutation(command) {
         const {operationId,revision}=command;
         check(Number.isSafeInteger(revision) && revision>=0);
         const opPath=path+'/operations/'+identifier(operationId);
@@ -175,8 +187,7 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
         // A revoked and reissued membership is a different authorization, even if
         // the same person is assigned to this visit again before reconnecting.
         const actorGrantAt=await grantAt();
-        if (Object.hasOwn(command,'actorGrantAt') &&
-          command.actorGrantAt?.timestampValue!==actorGrantAt?.timestampValue) throw makeError(403,'membership_changed');
+        if (command.actorGrantAt?.timestampValue!==actorGrantAt?.timestampValue) throw makeError(403,'membership_changed');
         const common={kind:command.kind,actorUid:uid,actorGrantAt,visitRevision:revision+1};
         const op=close?{...common,paidCents:command.paidCents}:
           {...common,needId:identifier(command.needId),quantity:command.quantity,needRevision:command.needRevision,

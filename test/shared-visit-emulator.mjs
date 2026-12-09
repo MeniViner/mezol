@@ -7,18 +7,28 @@ import {householdClient} from '../sdk/household.mjs';
 const project=process.env.GCLOUD_PROJECT, firestore=process.env.FIRESTORE_EMULATOR_HOST, auth=process.env.FIREBASE_AUTH_EMULATOR_HOST;
 assert.match(project??'',/^demo-[a-z0-9-]+$/);
 for (const host of [firestore,auth]) assert.match(host??'',/^127\.0\.0\.1:\d+$/);
-async function actor() {
+async function actor(abortOnce) {
   const res=await fetch('http://'+auth+'/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key',{
     method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({returnSecureToken:true})});
   assert.equal(res.status,200);
   const {localId:uid,idToken}=await res.json();
-  return {uid,idToken,bind:householdClient({project,emulatorHost:firestore,getIdentity:async()=>({uid,idToken})})};
+  let aborted=false;
+  const fetcher=async(url,options)=>{
+    if (abortOnce && !aborted && url.endsWith(':commit') &&
+        JSON.parse(options.body).writes.some(write=>write.update?.name.endsWith('/operations/'+abortOnce))) {
+      aborted=true;
+      return Response.json({error:{status:'ABORTED'}},{status:409});
+    }
+    return fetch(url,options);
+  };
+  return {uid,idToken,didAbort:()=>aborted,
+    bind:householdClient({project,emulatorHost:firestore,getIdentity:async()=>({uid,idToken}),fetcher})};
 }
 const denied=error=>error.status===403;
 const conflict=error=>error.status===409;
 
 test('scoped list access, concurrent offline picks, explicit overage and immutable payment',async()=>{
-  const [owner,member,guest,outside]=await Promise.all([actor(),actor(),actor(),actor()]);
+  const [owner,member,guest,outside]=await Promise.all([actor('one'),actor('two'),actor(),actor()]);
   const home='home-'+randomUUID(), list='private', session='weekly', visitId='store-a';
   const [o,m,g,x]=[owner,member,guest,outside].map(a=>a.bind(a.uid,home));
   await o.createHome('בדיקה');
@@ -64,7 +74,10 @@ test('scoped list access, concurrent offline picks, explicit overage and immutab
   await ov.assign(member.uid);
   const first=pick('one',0,2), second=pick('two',0,2);
   const both=await Promise.allSettled([ov.mutate(first),mv.mutate(second)]);
-  assert.equal(both.filter(r=>r.status==='fulfilled').length,1);
+  const outcomes=both.map(result=>result.status==='fulfilled' ? 'applied' :
+    {status:result.reason?.status,code:result.reason?.code,message:result.reason?.message});
+  assert.equal(both.filter(r=>r.status==='fulfilled').length,1,JSON.stringify(outcomes));
+  assert.ok(owner.didAbort() || member.didAbort(), 'At least one contender retried an aborted commit');
   assert.equal(both.find(r=>r.status==='rejected').reason.status,409);
   const winner=both[0].status==='fulfilled'?[ov,first]:[mv,second];
   assert.equal((await winner[0].mutate(winner[1])).revision,1);
