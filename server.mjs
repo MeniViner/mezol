@@ -15,6 +15,7 @@ import { travelEstimates } from './lib/travel-estimates.mjs';
 import { userId, validName, hashPassword, checkPassword, sign, verify, safeEqual } from './lib/auth.mjs';
 import { runtimeTelemetry } from './admin/servers.mjs';
 import { servingExecutor, servingRoute } from './lib/serving.mjs';
+import { ownerScope } from './lib/private-profile.mjs';
 import { accountRoutes } from './lib/account-platform.mjs';
 import { sourceListsKey, sourceListRoutes } from './lib/source-lists.mjs';
 import { eraseFirebasePurchaseAccount, purchaseKey, purchaseRoutes } from './lib/purchases.mjs';
@@ -270,10 +271,15 @@ const privateShopping = {
   ...purchaseRoutes(store, executeServing, readJson),
   ...sourceListRoutes(store, readJson),
   ...accountRoutes(store, readJson, executeServing),
+  'GET /api/account/v1/private-data': async (u, req, res, me) => {
+    const current=await store.get(sourceListsKey(me));
+    return {scope:ownerScope(me), state:current?.deleted ? 'erased' : 'available'};
+  },
   'DELETE /api/account/v1/private-data': async (u, req, res, me) => {
     const body = await readJson(req, 512);
     if (body?.confirm !== 'erase-private-shopping-data') throw fail(400, 'Explicit deletion confirmation required');
     if (me.provider !== 'firebase') throw fail(400, 'Use the account deletion route for a cookie account');
+    if (body.scope !== undefined && body.scope !== ownerScope(me)) throw fail(409, 'Account changed');
     await eraseFirebasePurchaseAccount(store, me);
     return {erased:true, scope:'private-shopping'};
   },
@@ -311,7 +317,7 @@ const serving = servingRoute(env, executeServing);
 const sdkModules = new Set([
   'client.mjs', 'catalog-requirements.mjs', 'shopping-intent.mjs', 'shopping-signals.mjs',
   'journey-metrics.mjs', 'route-costs.mjs', 'shopping-choices.mjs', 'account-sync.mjs',
-  'guest-library.mjs', 'household.mjs', 'offline-shopping.mjs', 'visit-sync.mjs'
+  'guest-library.mjs', 'household.mjs', 'account-privacy.mjs', 'offline-shopping.mjs', 'visit-sync.mjs'
 ]);
 
 const server = http.createServer(async (req, res) => {

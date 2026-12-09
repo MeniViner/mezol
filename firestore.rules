@@ -7,21 +7,45 @@ service cloud.firestore {
       return d.keys().hasAll(keys) && d.keys().hasOnly(keys) && d.schema == 1
         && d.body is string && d.body.size() > 0 && d.body.size() <= 900000;
     }
+    function closurePath(uid) { return /databases/$(database)/documents/accountClosures/$(uid); }
+    function closing(uid) {
+      return exists(closurePath(uid)) && get(closurePath(uid)).data.stage == 'started';
+    }
+    match /accountClosures/{uid} {
+      function freshAuthentication() {
+        return isOwner(uid) && request.auth.token.auth_time is int
+          && request.time.toMillis() - request.auth.token.auth_time * 1000 < 300000;
+      }
+      function validMarker() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['operationId','stage','scope']) && d.keys().hasOnly(['operationId','stage','scope'])
+          && d.operationId is string && d.operationId.matches('^[a-zA-Z0-9_-]{1,80}$')
+          && d.scope is string && d.scope.size() <= 180;
+      }
+      allow get: if isOwner(uid);
+      allow create: if freshAuthentication() && validMarker() && request.resource.data.stage == 'review';
+      allow update: if freshAuthentication() && validMarker()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stage'])
+        && request.resource.data.stage == 'started';
+      allow delete: if isOwner(uid) && resource.data.stage == 'review';
+    }
     match /households/{uid} {
       allow get: if isOwner(uid);
-      allow create: if isOwner(uid) && hasBody(['schema','revision','body'])
+      allow delete: if isOwner(uid) && closing(uid);
+      allow create: if isOwner(uid) && !closing(uid) && hasBody(['schema','revision','body'])
         && request.resource.data.revision is int && request.resource.data.revision == 1;
-      allow update: if isOwner(uid) && hasBody(['schema','revision','body'])
+      allow update: if isOwner(uid) && !closing(uid) && hasBody(['schema','revision','body'])
         && request.resource.data.revision is int && request.resource.data.revision == resource.data.revision + 1;
       match /trips/{tripId} {
         allow get, list: if isOwner(uid);
-        allow create, update: if isOwner(uid) && hasBody(['schema','body'])
+        allow delete: if isOwner(uid) && closing(uid);
+        allow create, update: if isOwner(uid) && !closing(uid) && hasBody(['schema','body'])
           && tripId.matches('^trip-[a-zA-Z0-9-]{1,70}$');
       }
     }
     // A named shared home is independent of the legacy personal document.
     match /sharedHouseholds/{homeId} {
-      function signedIn() { return request.auth != null; }
+      function signedIn() { return request.auth != null && !closing(request.auth.uid); }
       function homePath() { return /databases/$(database)/documents/sharedHouseholds/$(homeId); }
       function grantPath(uid) { return /databases/$(database)/documents/sharedHouseholds/$(homeId)/members/$(uid); }
       function ownsHome() {
@@ -47,7 +71,7 @@ service cloud.firestore {
         return s is string && s.size() <= limit && s.matches('.*[^\\s].*');
       }
 
-      allow create: if signedIn() && validId(homeId)
+      allow create: if signedIn() && !existsAfter(closurePath(request.auth.uid)) && validId(homeId)
         && exact(request.resource.data, ['ownerUid','name'])
         && request.resource.data.ownerUid == request.auth.uid
         && validText(request.resource.data.name, 80);
@@ -55,10 +79,37 @@ service cloud.firestore {
       allow update: if ownsHome() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
         && validText(request.resource.data.name, 80);
 
+      allow list: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+
+      function handoverPath() { return /databases/$(database)/documents/sharedHouseholds/$(homeId)/succession/current; }
+      function eligibleSuccessor(uid) {
+        return activeGrant(uid) && get(grantPath(uid)).data.role == 'member' && !existsAfter(closurePath(uid));
+      }
+      function acceptingOwner() {
+        let d = get(handoverPath()).data;
+        return signedIn() && request.auth.uid == d.toUid && d.fromUid == resource.data.ownerUid
+          && eligibleSuccessor(d.toUid) && d.grantAt == get(grantPath(d.toUid)).data.issuedAt
+          && d.expiresAt > request.time && !existsAfter(handoverPath())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerUid'])
+          && request.resource.data.ownerUid == d.toUid;
+      }
+      allow update: if exists(handoverPath()) && acceptingOwner();
+      match /succession/current {
+        allow get: if ownsHome() || (signedIn() && resource.data.toUid == request.auth.uid);
+        allow create: if ownsHome() && exact(request.resource.data,['fromUid','toUid','grantAt','operationId','expiresAt'])
+          && request.resource.data.fromUid == request.auth.uid && validUid(request.resource.data.toUid)
+          && request.resource.data.toUid != request.auth.uid && eligibleSuccessor(request.resource.data.toUid)
+          && request.resource.data.grantAt == get(grantPath(request.resource.data.toUid)).data.issuedAt
+          && validId(request.resource.data.operationId) && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt > request.time;
+        allow delete: if ownsHome() || (signedIn() && request.auth.uid == resource.data.toUid
+          && getAfter(homePath()).data.ownerUid == request.auth.uid);
+      }
+
       // The owner targets one known UID. Accepting preserves the invitation
       // generation, role, and expiry. Leave/revoke removes the grant entirely.
       match /members/{memberUid} {
-        allow get: if isOwner(memberUid) || ownsHome();
+        allow get: if (signedIn() && request.auth.uid == memberUid) || ownsHome();
         allow list: if ownsHome();
         allow create: if ownsHome() && validUid(memberUid) && memberUid != request.auth.uid
           && exact(request.resource.data, ['state','role','issuedAt','expiresAt'])
@@ -67,14 +118,14 @@ service cloud.firestore {
           && request.resource.data.issuedAt == request.time
           && request.resource.data.expiresAt is timestamp
           && request.resource.data.expiresAt > request.time;
-        allow update: if isOwner(memberUid) && request.resource.data.state == 'active'
+        allow update: if (signedIn() && request.auth.uid == memberUid) && request.resource.data.state == 'active'
           && ((resource.data.state == 'active' && request.resource.data == resource.data)
             || (resource.data.state == 'invited' && resource.data.expiresAt > request.time
               && request.resource.data.acceptedGrantAt == resource.data.issuedAt
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','acceptedGrantAt'])));
-        allow delete: if ownsHome() || isOwner(memberUid);
+        allow delete: if ownsHome() || (signedIn() && request.auth.uid == memberUid);
         match /lists/{listId} {
-          allow get, list: if ownsHome() || (isOwner(memberUid) && activeGrant(memberUid)
+          allow get, list: if ownsHome() || ((signedIn() && request.auth.uid == memberUid) && activeGrant(memberUid)
             && resource.data.grantAt == get(grantPath(memberUid)).data.issuedAt);
           allow create, update: if ownsHome() && validId(listId) && activeGrant(memberUid)
             && exists(/databases/$(database)/documents/sharedHouseholds/$(homeId)/lists/$(listId))
@@ -330,7 +381,7 @@ service cloud.firestore {
     match /sallyLists/{uid} {
       function owner() { return request.auth != null && request.auth.uid == uid; }
       allow get, delete: if owner();
-      allow create, update: if owner()
+      allow create, update: if owner() && !closing(uid)
         && request.resource.data.keys().hasOnly(['listId', 'items', 'departments'])
         && request.resource.data.get('items', '') is string
         && request.resource.data.get('items', '').size() <= 20000

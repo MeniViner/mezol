@@ -174,6 +174,25 @@ export async function openOfflineShopping({database='mezol-shopping-v1',indexedD
         return ++record.localRevision;
       });
     }
+    async function pendingCount() {
+      const tx=transaction('readonly'),done=complete(tx);
+      const active=await requestResult(tx.objectStore('identity').get('active'));
+      check(active?.scope===scope && active.epoch===epoch,'identity_changed');
+      const cursor=tx.objectStore('context').openCursor(IDBKeyRange.bound([scope],[scope,[]]));
+      const total=await new Promise((resolve,reject)=>{
+        let count=0;
+        cursor.onerror=()=>reject(cursor.error);
+        cursor.onsuccess=()=>{
+          const row=cursor.result;
+          if (!row) return resolve(count);
+          count+=row.value.queue.length;
+          if (row.key[1]==='migration' && row.value.state?.attempted && !row.value.state?.ack) count++;
+          row.continue();
+        };
+      });
+      await done;
+      return total;
+    }
     async function eraseLocal({confirmScope,discardPending=false}) {
       check(confirmScope===scope && typeof discardPending==='boolean','confirm_owner_scope');
       const tx=transaction('readwrite'),done=complete(tx),identity=tx.objectStore('identity');
@@ -201,7 +220,7 @@ export async function openOfflineShopping({database='mezol-shopping-v1',indexedD
         throw error;
       }
     }
-    return {scope,epoch,read,commit,flush,resolve,revoke,reauthorize,eraseLocal};
+    return {scope,epoch,read,commit,flush,resolve,revoke,reauthorize,pendingCount,eraseLocal};
   }
   async function signOut() {
     const tx=transaction('readwrite'), done=complete(tx), identity=tx.objectStore('identity');

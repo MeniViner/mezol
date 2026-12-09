@@ -182,6 +182,7 @@ def main():
     parser.add_argument("--at")
     args = parser.parse_args()
     repo = repository(args.storage_config, allow_s3=False) if args.storage_config else None
+    open_current = repo.serving_cursor() if repo and hasattr(repo, "serving_cursor") else (repo.open_release if repo else None)
     reader = engine = None
     for row in sys.stdin:
         began = perf_counter()
@@ -191,7 +192,7 @@ def main():
             # Pin one verified immutable release per request. The manifest and
             # cached price shards always belong to that same publication.
             try:
-                release = repo.open_release() if repo else None
+                release = open_current() if open_current else None
                 if engine is None or release is not None and release.id != reader.release_id:
                     new_reader = MeteredReader(ReleaseReader(repo, release) if repo else DirectoryReader(args.directory))
                     engine = Engine(new_reader)

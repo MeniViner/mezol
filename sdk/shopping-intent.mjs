@@ -135,8 +135,8 @@ export function normalizeStoredIntent(value) {
   const lookup = value.approvalLookup == null ? undefined : normalizeSelectionLookup(value.approvalLookup);
   if (lookup && (!value.approvedReleaseId || value.status !== 'confirmed')) bad('Invalid stored approval');
   return {
-    ...(lookup && {approvalLookup: lookup}),
-    ...(value.requirements !== undefined && {requirements: structuredClone(value.requirements)}),
+    ...(lookup && { approvalLookup: lookup }),
+    ...(value.requirements !== undefined && { requirements: structuredClone(value.requirements) }),
     raw: value.raw,
     status: value.status,
     action: value.action,
@@ -161,9 +161,12 @@ function parseLine(raw) {
     ref = null,
     approximate = false,
     packCount = null;
-  if (/^(?:תוריד(?:י)?|להסיר|תסיר(?:י)?|תמחק(?:י)?)\s/u.test(name) || /^בלי\s.+\sבסוף$/u.test(name)) {
+  if (
+    /^(?:תוריד(?:י)?|להוריד|למחוק|להסיר|תסיר(?:י)?|תמחק(?:י)?)\s/u.test(name) ||
+    /^בלי\s.+\sבסוף$/u.test(name)
+  ) {
     name = name
-      .replace(/^(?:תוריד(?:י)?|להסיר|תסיר(?:י)?|תמחק(?:י)?|בלי)\s+(?:את\s+)?/u, '')
+      .replace(/^(?:תוריד(?:י)?|להוריד|למחוק|להסיר|תסיר(?:י)?|תמחק(?:י)?|בלי)\s+(?:את\s+)?/u, '')
       .replace(/\s+בסוף$/u, '');
     status = 'requires_review';
     action = 'remove';

@@ -22,7 +22,7 @@ const publicCatalogReads = new Set(['search', 'discover', 'barcode', 'regions', 
 const readActions = {
   lists: new Set(['index', 'list', 'draft']),
   purchases: new Set(['session', 'history', 'plan']),
-  account: new Set(['profile', 'suggestions', 'export', 'planning-context', 'guest-history'])
+  account: new Set(['profile', 'suggestions', 'export', 'planning-context', 'guest-history', 'private-data'])
 };
 function stable(value) {
   return JSON.stringify(value, (_key, v) =>
@@ -154,8 +154,8 @@ export function createMeZolClient({
     },
     mutate: (domain, action, body, options = {}) =>
       call(pathFor(domain, action), { privateData: true, body, signal: options.signal }),
-    erasePrivateData: ({ confirm } = {}) =>
-      call('/api/account/v1/private-data', { privateData: true, method: 'DELETE', body: { confirm } }),
+    erasePrivateData: ({ confirm, scope } = {}) =>
+      call('/api/account/v1/private-data', { privateData: true, method: 'DELETE', body: { confirm, scope } }),
     clearCache: () => cache.clear()
   };
 }

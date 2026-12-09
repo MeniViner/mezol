@@ -83,9 +83,13 @@ export function chooseNeed(row, decision, resolution) {
     ...row,
     productId: selected.product.id,
     intent: {
-      ...intent, status: 'confirmed', approvedReleaseId: resolution.release_id,
-      ...(resolution.approval_basis && {approvalLookup: resolution.approval_basis.lookup,
-        requirements: resolution.approval_basis.requirements})
+      ...intent,
+      status: 'confirmed',
+      approvedReleaseId: resolution.release_id,
+      ...(resolution.approval_basis && {
+        approvalLookup: resolution.approval_basis.lookup,
+        requirements: resolution.approval_basis.requirements
+      })
     }
   };
 }

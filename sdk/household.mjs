@@ -1,3 +1,5 @@
+import { personalAccountLifecycle } from './account-privacy.mjs';
+
 // Authenticated Firestore REST boundary. Every call obtains a fresh token for the captured actor.
 // The emulator option is accepted only for a demo project on loopback.
 const makeError = (status,code) => Object.assign(new Error(code),{status,code});
@@ -40,13 +42,13 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
   const base=origin+'/v1/'+root;
   return function forActor(uid,homeId) {
     uidSegment(uid);
-    const home='sharedHouseholds/'+identifier(homeId);
+    const home=homeId === undefined ? null : 'sharedHouseholds/'+identifier(homeId);
     async function request(path,method='GET',body) {
       const identity=await getIdentity();
       if (!identity || identity.uid!==uid || typeof identity.idToken!=='string' || !identity.idToken) {
         throw makeError(401,'identity_changed');
       }
-      const url=path===':commit'?base+path:base+'/'+path.split('/').map(encodeURIComponent).join('/');
+      const url=[':commit',':runQuery'].includes(path)?base+path:base+'/'+path.split('/').map(encodeURIComponent).join('/');
       const result=await fetcher(url,{method,headers:{authorization:'Bearer '+identity.idToken,'content-type':'application/json'},
         ...(body && {body:JSON.stringify(body)}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10_000)});
       if (!result.ok) throw makeError(result.status,(await result.json().catch(()=>null))?.error?.status??'household_unavailable');
@@ -56,7 +58,7 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
       check(Number.isSafeInteger(size) && size>=1 && size<=100);
       const query={from:[{collectionId:collection}],limit:size+1,orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}]};
       if (where) query.where={fieldFilter:{field:{fieldPath:where.key},op:'EQUAL',value:encode(where.value)}};
-      if (cursor) query.startAt={values:[{referenceValue:root+'/'+parent+'/'+collection+'/'+identifier(cursor)}],before:false};
+      if (cursor) query.startAt={values:[{referenceValue:[root,parent,collection,identifier(cursor)].filter(Boolean).join('/')}],before:false};
       const data=await request(parent+':runQuery','POST',{structuredQuery:query});
       const rows=data.filter(row=>row.document).map(({document})=>({id:document.name.split('/').at(-1),...decodeFields(document)}));
       return {rows:rows.slice(0,size),nextCursor:rows.length>size?rows[size-1].id:null};
@@ -76,6 +78,9 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
         if (!existing || !equalFields(doc,existing.data)) throw error;
       }
       return get(path);
+    }
+    if (home === null) {
+      return personalAccountLifecycle({uid, project, getIdentity, root, fetcher, get, optional, page, write, commit, request});
     }
     const member=target=>home+'/members/'+uidSegment(target);
     const listPath=listId=>home+'/lists/'+identifier(listId);
@@ -105,6 +110,27 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
       if (current.data.state==='active') return current;
       await commit([write(path,{...current.data,state:'active',acceptedGrantAt:expectedGrantAt},{updateTime:current.version})]);
       return get(path);
+    }
+    const transferPath=home+'/succession/current';
+    async function offerOwnership(target,{operationId,expiresAt}) {
+      const grant=await get(member(target));
+      check(grant.data.state==='active' && grant.data.role==='member','successor_must_be_active_member');
+      return create(transferPath,{fromUid:uid,toUid:target,grantAt:grant.data.issuedAt,
+        operationId:identifier(operationId),expiresAt:{timestampValue:expiresAt}});
+    }
+    async function acceptOwnership(operationId) {
+      const current=await get(home);
+      if (current.data.ownerUid===uid) return current;
+      const offer=await get(transferPath);
+      if (offer.data.operationId!==identifier(operationId) || offer.data.toUid!==uid)
+        throw makeError(409,'ownership_offer_changed');
+      await commit([write(home,{...current.data,ownerUid:uid},{updateTime:current.version}),
+        {delete:root+'/'+transferPath,currentDocument:{updateTime:offer.version}}]);
+      return get(home);
+    }
+    async function leave() {
+      if ((await get(home)).data.ownerUid===uid) throw makeError(409,'last_owner_transfer_required');
+      return request(member(uid),'DELETE');
     }
     async function putItem(listId,needId,{name,quantity,unit,removed=false,revision,operationId}) {
       const path=listPath(listId)+'/items/'+identifier(needId);
@@ -200,7 +226,8 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
           return commit([write(path+'/collectors/'+uidSegment(target),{grantAt:grant.data.issuedAt})]);
         }};
     }
-    return {createHome:name=>create(home,{ownerUid:uid,name}), readHome:()=>get(home),invite,accept,
+    return {createHome:name=>create(home,{ownerUid:uid,name}), readHome:()=>get(home),invite,accept,leave,offerOwnership,acceptOwnership,
+      ownershipOffer:()=>get(transferPath),cancelOwnershipOffer:()=>request(transferPath,'DELETE'),
       invitation:()=>get(member(uid)), setPreference, preferences:options=>page(home,'preferences',options),
       householdLists:options=>page(home,'lists',{...options,where:{key:'visibility',value:'household'}}),
       ownedLists:options=>page(home,'lists',options), scopedLists:async options=>page(member(uid),'lists',{

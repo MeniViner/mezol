@@ -5,7 +5,7 @@ import test from 'node:test';
 import http from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {householdClient} from '../sdk/household.mjs';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -50,19 +50,12 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
   t.after(()=>browser.close());
   const context=await browser.newContext();
-  async function modules(ctx) {
-    for (const file of ['offline-shopping','guest-library','visit-sync','household','account-sync']) {
-      const source=await readFile(new URL('../sdk/'+file+'.mjs',import.meta.url));
-      await ctx.route(origin+'/sdk/'+file+'.mjs',route=>route.fulfill({contentType:'text/javascript',body:source}));
-    }
-  }
-  await modules(context);
   async function open() {
     const page=await context.newPage();
     await page.goto(origin+'/healthz');
     await page.evaluate(async()=>{
-      const {openOfflineShopping}=await import('/sdk/offline-shopping.mjs');
-      const {guestLibrary}=await import('/sdk/guest-library.mjs');
+      const {openOfflineShopping}=await import('/api/sdk/v1/offline-shopping.mjs');
+      const {guestLibrary}=await import('/api/sdk/v1/guest-library.mjs');
       window.guest=await guestLibrary(await openOfflineShopping(),'phone');
     });
     return page;
@@ -111,8 +104,8 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
     settings:{learning:true,personalization:true}});
   assert.equal(consent.status,200);
   await page.evaluate(async({token,scope})=>{
-    const {openOfflineShopping}=await import('/sdk/offline-shopping.mjs');
-    const {offlineAccount}=await import('/sdk/account-sync.mjs');
+    const {openOfflineShopping}=await import('/api/sdk/v1/offline-shopping.mjs');
+    const {offlineAccount}=await import('/api/sdk/v1/account-sync.mjs');
     const store=await openOfflineShopping();
     const request=async(path,body)=>{
       const r=await fetch(path,{method:body?'POST':'GET',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
@@ -147,16 +140,16 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   await owner.createSession(listId,sessionId);
   const remote=owner.visit(listId,sessionId,visitId);
   await remote.create('store-a');await remote.assign(bob.localId);
-  const secondBrowser=await browser.newContext();await modules(secondBrowser);
+  const secondBrowser=await browser.newContext();
   async function shopper(ctx,user) {
     const tab=await ctx.newPage();
     await tab.goto(origin+'/healthz');
     const {scope}=(await api('account/v1/profile',user)).data;
     await tab.evaluate(async settings=>{
       const {scope,project,firestore,identity,homeId,listId,sessionId,visitId}=settings;
-      const {openOfflineShopping}=await import('/sdk/offline-shopping.mjs');
-      const {householdClient}=await import('/sdk/household.mjs');
-      const {offlineVisit}=await import('/sdk/visit-sync.mjs');
+      const {openOfflineShopping}=await import('/api/sdk/v1/offline-shopping.mjs');
+      const {householdClient}=await import('/api/sdk/v1/household.mjs');
+      const {offlineVisit}=await import('/api/sdk/v1/visit-sync.mjs');
       const home=householdClient({project,emulatorHost:firestore,getIdentity:async()=>identity})(identity.uid,homeId);
       window.visit=await offlineVisit(await (await openOfflineShopping()).activate(scope),home,
         {actorUid:identity.uid,homeId,listId,sessionId,visitId});

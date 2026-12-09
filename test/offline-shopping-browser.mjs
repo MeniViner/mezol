@@ -36,6 +36,7 @@ try {
     const {previewGuestMigration}=await import('/offline.mjs');
     return previewGuestMigration((await session.read('library')).state,{listIds:['home'],draftIds:['shop'],activateDraft:true});
   });
+  assert.equal(await a.evaluate(()=>session.pendingCount()),0);
   assert.equal(guest.lists[0].items.length,30);
   assert.equal(guest.drafts[0].items.length,6);
   await open(a,'guest-1');
