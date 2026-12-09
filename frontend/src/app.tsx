@@ -7,7 +7,11 @@ import {
 } from 'firebase/auth';
 import { guestLibrary, openOfflineShopping } from '../../sdk/client.mjs';
 import { makeApi, type Api, type IntegrationSession } from './api';
-import { emptyLibrary, itemToWire, readRemoteLibrary, remoteListCommand, type Draft, type ListAction, type LibraryView, type RemoteLibrary } from './library';
+import { emptyLibrary, itemToWire, readRemoteLibrary, type Draft, type LibraryView } from './library';
+import {
+  discardAccountListConflict, listContext, queueAccountListChange, readAccountLists, reconcileAccountLists, unavailableList,
+  type ListChange, type ListSync,
+} from './account/list-sync';
 import type { RuntimeConfig, FirebaseConfig } from './runtime';
 
 export type { Draft, Need } from './library';
@@ -51,6 +55,10 @@ type AppState = {
   moveItem(sourceListId: string, targetListId: string, itemId: string): Promise<void>;
   changeList(listId: string, action: 'archive' | 'restore' | 'delete'): Promise<void>;
   refreshLibrary(): Promise<void>;
+  listSync: ListSync;
+  getListSync(): ListSync;
+  retryListSync(): Promise<void>;
+  discardListConflict(): Promise<void>;
   trip: Trip | null;
   setTrip(trip: Trip | null): void;
   mode: Mode;
@@ -104,26 +112,38 @@ export function createAuth(config: RuntimeConfig) {
 const fromGuest = (snapshot: Awaited<ReturnType<GuestLibrary['read']>>): LibraryView => snapshot.library as LibraryView;
 const storeUnavailable = () => Object.assign(new Error('Device storage unavailable'), { code: 'storage_unavailable' });
 type ScopeProof = { uid: string; scope: string };
+type ListDevice = Awaited<ReturnType<Offline['activate']>>;
+type AccountLists = Awaited<ReturnType<typeof readAccountLists>>;
+type OwnedAccountLists = AccountLists & { uid: string; scope: string | null };
+const listDenied = (error: unknown) => [401, 403, 410].includes((error as { status?: number }).status ?? -1);
 
 function cachedScope(key: string, user: User): ScopeProof | null {
+  let raw: string | null;
+  try { raw = localStorage.getItem(key); }
+  catch {
+    try { raw = sessionStorage.getItem(key); }
+    catch { return null; }
+  }
   try {
-    const value = JSON.parse(sessionStorage.getItem(key) ?? 'null') as ScopeProof | null;
+    const value = JSON.parse(raw ?? 'null') as ScopeProof | null;
     return value?.uid === user.uid && /^[a-f0-9]{64}$/.test(value.scope) ? value : null;
   } catch { return null; }
 }
 
 function writeScopeProof(key: string, scope: ScopeProof | null) {
-  try {
-    if (scope) sessionStorage.setItem(key, JSON.stringify(scope));
-    else sessionStorage.removeItem(key);
-  } catch { /* The server-verified session is usable without an offline reload. */ }
+  for (const storage of [() => localStorage, () => sessionStorage]) {
+    try {
+      if (scope) storage().setItem(key, JSON.stringify(scope));
+      else storage().removeItem(key);
+    } catch { /* The server-verified session is usable without an offline reload. */ }
+  }
 }
 
 export function AppProvider({ config, auth, integration, children }: {
   config: RuntimeConfig; auth: Auth | null; integration?: IntegrationSession; children: ReactNode;
 }) {
   const namespace = 'mezol-v07:' + (integration ? 'hosted-fixture' : config.dataMode);
-  const scopeProofKey = namespace + ':verified-scope';
+  const scopeProofKey = namespace + ':verified-scope:' + (config.firebase?.projectId ?? 'guest');
   const [identity, setIdentity] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!auth);
   const [scoped, setScoped] = useState<ScopeProof | null>(null);
@@ -141,7 +161,9 @@ export function AppProvider({ config, auth, integration, children }: {
     setGuestView(fromGuest(snapshot));
     setGuestRevision(snapshot.localRevision);
   }
-  const [remote, setRemote] = useState<{ uid: string; view: RemoteLibrary } | null>(null);
+  const [remote, setRemote] = useState<OwnedAccountLists | null>(null);
+  const remoteRef = useRef<OwnedAccountLists | null>(null);
+  const mutation = useRef<Promise<unknown>>(Promise.resolve());
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState<Error | null>(null);
   const reportStorage = (error: unknown) => setStorageError(error instanceof Error ? error : storeUnavailable());
@@ -190,6 +212,7 @@ export function AppProvider({ config, auth, integration, children }: {
       setIdentity(user);
       setScoped(user && !navigator.onLine ? cachedScope(scopeProofKey, user) : null);
       if (!user) writeScopeProof(scopeProofKey, null);
+      remoteRef.current = null;
       setRemote(null);
       setAuthReady(true);
       setTripValue(null);
@@ -248,41 +271,131 @@ export function AppProvider({ config, auth, integration, children }: {
     };
   }, [namespace]);
 
-  function showRemote(owner: User, view: RemoteLibrary) {
-    if (auth?.currentUser !== owner) return;
-    setRemote(before => {
-      if (before?.uid === owner.uid && before.view.index.revision > view.index.revision) return before;
-      return { uid: owner.uid, view };
-    });
+  function showRemote(owner: User, ownerScope: string | null, result: AccountLists) {
+    if (signingOut.current || auth?.currentUser !== owner) return;
+    const next = { ...result, uid: owner.uid, scope: ownerScope };
+    remoteRef.current = next;
+    setRemote(next);
   }
 
   useEffect(() => {
-    if (!identity || !online) return;
+    if (!identity) return;
+    const owner = identity;
+    const invalidate = (event: StorageEvent) => {
+      if (event.key !== scopeProofKey || cachedScope(scopeProofKey, owner)) return;
+      setScoped(null);
+      showRemote(owner, null, {view: undefined, sync: unavailableList});
+    };
+    addEventListener('storage', invalidate);
+    return () => removeEventListener('storage', invalidate);
+  }, [identity, scopeProofKey, auth]);
+
+  function ordered<T>(operation: () => Promise<T>): Promise<T> {
+    const run = mutation.current.then(operation).catch(async error => {
+      if ((error as { code?: string }).code === 'local_conflict' && guest && !auth?.currentUser) showGuest(await guest.read());
+      throw error;
+    });
+    mutation.current = run.catch(() => undefined);
+    return run;
+  }
+
+  function assertCurrentAccount(owner: User) {
+    if (signingOut.current || auth?.currentUser !== owner)
+      throw Object.assign(new Error('Account changed'), {status: 401});
+  }
+
+  async function openListDevice(owner: User, ownerScope: string) {
+    assertCurrentAccount(owner);
+    if (!signedShopping) throw storeUnavailable();
+    const device = await signedShopping.activate(ownerScope);
+    assertCurrentAccount(owner);
+    return device;
+  }
+
+  async function hideDeniedLists(owner: User, ownerScope: string | undefined, error: unknown) {
+    if (auth?.currentUser !== owner || signingOut.current) return;
+    writeScopeProof(scopeProofKey, null);
+    setScoped(null);
+    showRemote(owner, null, {view: undefined, sync: {status:'permission_denied',pendingCount:0}});
+    if (ownerScope && signedShopping && [403,410].includes((error as {status?:number}).status ?? -1)) {
+      try {
+        const device = await openListDevice(owner, ownerScope);
+        await device.revoke(listContext);
+      } catch { /* The revoked view has already been hidden. */ }
+    }
+  }
+
+  async function synchronizeLists(owner: User, ownerScope: string, device: ListDevice, signal?: AbortSignal) {
+    try {
+      const result = await reconcileAccountLists(device, api, signal);
+      if (signal?.aborted) return;
+      if (result.sync.status === 'permission_denied') await hideDeniedLists(owner, ownerScope, {status:403});
+      else showRemote(owner, ownerScope, result);
+    } catch (error) {
+      if (signal?.aborted) return;
+      assertCurrentAccount(owner);
+      if (listDenied(error)) {
+        await hideDeniedLists(owner, ownerScope, error);
+        return;
+      }
+      const prior = await readAccountLists(device, 'retryable');
+      showRemote(owner, ownerScope, prior);
+    }
+  }
+
+  useEffect(() => {
+    if (!identity || !ready || signingOut.current) return;
+    const owner = identity;
     const controller = new AbortController();
     const signal = controller.signal;
-    void verifyProfile(api, signal).then(async profile => {
-      if (!/^[a-f0-9]{64}$/.test(profile.scope)) throw new Error('Missing verified account scope');
-      if (!signal.aborted && auth?.currentUser === identity) {
-        await offline?.activate(profile.scope);
-        if (signal.aborted) return;
-        const proof = { uid: identity.uid, scope: profile.scope };
-        writeScopeProof(scopeProofKey, proof);
-        setScoped(proof);
-        const library = await readRemoteLibrary(api, signal);
-        if (!signal.aborted) showRemote(identity, library);
-      }
-    }).catch(error => {
-      if (signal.aborted) return;
-      if ([401, 403, 410].includes((error as { status?: number }).status ?? -1)) {
-        writeScopeProof(scopeProofKey, null);
-        setScoped(null);
-        setRemote(null);
-      }
-      reportStorage(error);
-    });
-    return () => controller.abort();
-  }, [api, auth, identity, offline, online, scopeProofKey]);
+    async function load() {
+      let proof = cachedScope(scopeProofKey, owner);
+      try {
+        if (online) {
+          const profile = await verifyProfile(api, signal);
+          signal.throwIfAborted();
+          if (!/^[a-f0-9]{64}$/.test(profile.scope)) throw new Error('Missing verified account scope');
+          assertCurrentAccount(owner);
+          proof = { uid: owner.uid, scope: profile.scope };
+          writeScopeProof(scopeProofKey, proof);
+          setScoped(proof);
+        }
+        if (!proof) {
+          showRemote(owner, null, {view: undefined, sync: unavailableList});
+          return;
+        }
 
+        if (!signedShopping) {
+          // Account lists remain readable from the server when browser storage is denied.
+          // A write still requires the durable outbox so a lost response can be replayed safely.
+          const view = online ? await readRemoteLibrary(api, signal) : undefined;
+          if (!signal.aborted) showRemote(owner, proof.scope, {view, sync: view ? {status:'ready',pendingCount:0} : unavailableList});
+          return;
+        }
+        const device = await openListDevice(owner, proof.scope);
+        if (signal.aborted) return;
+        if (!online) showRemote(owner, proof.scope, await readAccountLists(device));
+        else await synchronizeLists(owner, proof.scope, device, signal);
+      } catch (error) {
+        if (signal.aborted || auth?.currentUser !== owner || signingOut.current) return;
+        if (listDenied(error)) {
+          await hideDeniedLists(owner, proof?.scope, error);
+          return;
+        }
+        if (proof && signedShopping) {
+          setScoped(proof);
+          try {
+            const device = await openListDevice(owner, proof.scope);
+            if (!signal.aborted) showRemote(owner, proof.scope, await readAccountLists(device, 'retryable'));
+            return;
+          } catch { /* Show the unavailable state without guessing at the contents. */ }
+        }
+        showRemote(owner, proof?.scope ?? null, {view: undefined, sync: unavailableList});
+      }
+    }
+    void ordered(load).catch(() => { if (!signal.aborted) showRemote(owner, null, {view: undefined, sync: unavailableList}); });
+    return () => controller.abort();
+  }, [api, auth, identity, online, ready, signedShopping, scopeProofKey]);
   useEffect(() => {
     if (!authReady || !offline || (identity ? !scope : !guestKey)) return;
     let current = true;
@@ -296,25 +409,28 @@ export function AppProvider({ config, auth, integration, children }: {
     return () => { current = false; };
   }, [actorKey, authReady, guestKey, identity, offline, scope]);
 
-  const refreshLibrary = useCallback(async () => {
+  async function refreshGuest() {
     if (guest) showGuest(await guest.read());
-    if (identity && auth?.currentUser === identity) {
-      const view = await readRemoteLibrary(api);
-      showRemote(identity, view);
-    }
-  }, [api, auth, guest, identity]);
+  }
 
-  const remoteView = remote?.uid === identity?.uid ? remote?.view : undefined;
+  async function refreshLibrary() {
+    await refreshGuest();
+    if (identity && scope && online) {
+      await ordered(async () => synchronizeLists(identity, scope, await openListDevice(identity, scope)));
+    }
+  }
+
+  const localAccount = remote?.uid === identity?.uid && remote?.scope === scope ? remote : null;
+  const remoteView = localAccount?.view;
   const view = identity ? remoteView ?? emptyLibrary : guestView;
-  const mutation = useRef<Promise<unknown>>(Promise.resolve());
-  const previousCommand = useRef<{ actor: string; fingerprint: string; id: string } | null>(null);
-  function ordered<T>(operation: () => Promise<T>): Promise<T> {
-    const run = mutation.current.then(operation).catch(async error => {
-      if ((error as { code?: string }).code === 'local_conflict' && guest) showGuest(await guest.read());
-      throw error;
-    });
-    mutation.current = run.catch(() => undefined);
-    return run;
+  const listSync: ListSync = identity ? localAccount?.sync ?? unavailableList :
+    guest ? {status:'ready',pendingCount:0} : unavailableList;
+
+  function getListSync(): ListSync {
+    const current = remoteRef.current;
+    if (!identity) return listSync;
+    return current?.uid === identity.uid && current.scope === scope &&
+      auth?.currentUser === identity && !signingOut.current ? current.sync : unavailableList;
   }
 
   function requireGuest() {
@@ -322,42 +438,46 @@ export function AppProvider({ config, auth, integration, children }: {
     return guest;
   }
 
-  async function send(index: RemoteLibrary['index'], action: ListAction, body: object) {
-    if (!scope || auth?.currentUser !== identity) throw Object.assign(new Error('Account changed'), { status: 401 });
-    const fingerprint = JSON.stringify([index.revision, action, body]);
-    const last = previousCommand.current;
-    const id = last?.actor === actorKey && last.fingerprint === fingerprint ? last.id : crypto.randomUUID();
-    previousCommand.current = { actor: actorKey, fingerprint, id };
-    try {
-      const value = await remoteListCommand(api, index, action, body, id);
-      previousCommand.current = null;
-      return value;
-    } catch (error) {
-      if ((error as { status?: number }).status === 409) await refreshLibrary();
-      throw error;
-    }
+  function requireAccountLists() {
+    if (!identity || !scope || !remoteView) throw Object.assign(new Error('List library is unavailable'), {status: 0});
+    return {owner: identity, scope, view: remoteView};
   }
 
-  function checkedIndex() {
-    if (!remoteView) throw Object.assign(new Error('List library is unavailable'), { status: 0 });
-    return remoteView.index;
+  async function saveAccountChange(change: ListChange) {
+    const account = requireAccountLists();
+    const device = await openListDevice(account.owner, account.scope);
+    try { await queueAccountListChange(device, account.view.index.revision, change); }
+    catch (error) {
+      showRemote(account.owner, account.scope, await readAccountLists(device, online ? 'ready' : 'cached'));
+      throw error;
+    }
+    const queued = await readAccountLists(device);
+    showRemote(account.owner, account.scope, queued);
+    if (online && navigator.onLine) await synchronizeLists(account.owner, account.scope, device);
+    assertCurrentAccount(account.owner);
+    const state = remoteRef.current;
+    const status = state?.uid === account.owner.uid && state.scope === account.scope ? state.sync.status : 'permission_denied';
+    if (status === 'permission_denied') throw Object.assign(new Error('No access to these lists'), {status:403});
+    if (status === 'conflict' || status === 'rejected')
+      throw Object.assign(new Error('The account lists changed; review the pending operations'), {status:409});
   }
 
   function saveDraft(row: Draft, activate = true) {
     return ordered(async () => {
       if (identity) {
-        let index = checkedIndex();
-        if (!index.drafts.some(draft => draft.id === row.id)) {
-          index = await send(index, 'compose-draft', { draftId: row.id, selections: [] });
-          await refreshLibrary();
-        }
-        index = await send(index, 'save-draft', { draftId: row.id, items: row.items.map(itemToWire) });
-        if (activate && index.activeDraftId !== row.id) await send(index, 'activate-draft', { draftId: row.id });
-      } else {
-        const library = requireGuest();
-        await library.save('draft', row, { localRevision: guestRevision, operationId: crypto.randomUUID(), activate });
+        const current = requireAccountLists().view;
+        const existing = current.drafts.find(draft => draft.id === row.id);
+        await saveAccountChange({ action: 'save-draft', body: {
+          draftId: row.id, items: row.items.map(itemToWire),
+          ...(!existing && {create: true as const}),
+          ...((!existing || existing.name !== row.name) && {name: row.name}),
+          ...(activate && current.activeDraftId !== row.id && {activate: true as const}),
+        }});
+        return;
       }
-      await refreshLibrary();
+      const library = requireGuest();
+      await library.save('draft', row, { localRevision: guestRevision, operationId: crypto.randomUUID(), activate });
+      await refreshGuest();
     });
   }
 
@@ -371,34 +491,39 @@ export function AppProvider({ config, auth, integration, children }: {
         return { list, itemIds: selection.itemIds };
       });
       if (identity) {
-        await send(checkedIndex(), 'compose-draft', { draftId, selections: sources.map(({ list, itemIds }) => ({
-          listId: list.id, listRevision: list.revision, itemIds,
-        })) });
+        await saveAccountChange({action:'compose-draft',body:{ draftId, selections: sources.map(({ list, itemIds }) => ({
+          listId: list.id, listRevision: list.revision!, itemIds,
+        })) }});
+        return;
       } else {
         const items = sources.flatMap(({ list, itemIds }) => list.items.filter(row => itemIds.includes(row.id))
           .map(row => ({ ...row, id: crypto.randomUUID() })));
         const library = requireGuest();
         await library.save('draft', { id: draftId, name: 'קנייה שבועית', items }, { localRevision: guestRevision, operationId: crypto.randomUUID(), activate: true });
       }
-      await refreshLibrary();
+      await refreshGuest();
     });
   }
 
   function saveList(row: Draft) {
     return ordered(async () => {
-      if (identity) await send(checkedIndex(), 'save-list', { listId: row.id, name: row.name, items: row.items.map(itemToWire) });
-      else {
+      if (identity) {
+        await saveAccountChange({action:'save-list',body:{ listId: row.id, name: row.name, items: row.items.map(itemToWire) }});
+        return;
+      } else {
         const library = requireGuest();
         await library.save('list', row, { localRevision: guestRevision, operationId: crypto.randomUUID() });
       }
-      await refreshLibrary();
+      await refreshGuest();
     });
   }
 
   function changeList(listId: string, action: 'archive' | 'restore' | 'delete') {
     return ordered(async () => {
-      if (identity) await send(checkedIndex(), `${action}-list`, { listId });
-      else {
+      if (identity) {
+        await saveAccountChange({action:`${action}-list`,body:{ listId }});
+        return;
+      } else {
         if (!guestDb || !guestKey) throw storeUnavailable();
         const device = await guestDb.activate('guest:' + guestKey);
         // Use the SDK transaction for list operations the guest library does not expose.
@@ -414,21 +539,22 @@ export function AppProvider({ config, auth, integration, children }: {
           payload: { listId }, state: { ...current, lists, undo }, localOnly: true,
         });
       }
-      await refreshLibrary();
+      await refreshGuest();
     });
   }
 
   function undo() {
     return ordered(async () => {
       if (identity) {
-        const index = checkedIndex();
+        const {index} = requireAccountLists().view;
         if (!index.undoable) throw Object.assign(new Error('Nothing to undo'), { status: 409 });
-        await send(index, 'undo-edit', { sourceOperationId: index.undoable.sourceOperationId });
+        await saveAccountChange({action:'undo-edit',body:{ sourceOperationId: index.undoable.sourceOperationId }});
+        return;
       } else {
         const library = requireGuest();
         await library.undo({ localRevision: guestRevision, operationId: crypto.randomUUID() });
       }
-      await refreshLibrary();
+      await refreshGuest();
     });
   }
 
@@ -438,7 +564,7 @@ export function AppProvider({ config, auth, integration, children }: {
       if (identity) throw Object.assign(new Error('Atomic move unavailable'), { status: 501, code: 'move_unavailable' });
       const library = requireGuest();
       await library.moveItem({ sourceListId, targetListId, itemId, localRevision: guestRevision, operationId: crypto.randomUUID() });
-      await refreshLibrary();
+      await refreshGuest();
     });
   }
 
@@ -480,10 +606,43 @@ export function AppProvider({ config, auth, integration, children }: {
         }
       });
     },
-    theme, setTheme, regions, setRegions, online, ready: ready && authReady && (!identity || !!remoteView || !online || !!storageError), storageError,
+    theme, setTheme, regions, setRegions, online, ready: ready && authReady && (!identity || !!localAccount || !!storageError), storageError,
     offline, library: guest, lists: view.lists, drafts: view.drafts,
     draft: view.drafts.find(row => row.id === view.activeDraftId) ?? null,
     saveDraft, composeDraft, saveList, undo, moveItem, changeList, refreshLibrary,
+    listSync, getListSync,
+    retryListSync() {
+      const owner = identity;
+      if (!owner || !online) return Promise.resolve();
+      return ordered(async () => {
+        try {
+          const profile = await verifyProfile(api, new AbortController().signal);
+          assertCurrentAccount(owner);
+          if (!/^[a-f0-9]{64}$/.test(profile.scope)) throw new Error('Missing verified account scope');
+          const proof = {uid:owner.uid,scope:profile.scope};
+          writeScopeProof(scopeProofKey, proof);
+          setScoped(proof);
+          await synchronizeLists(owner, proof.scope, await openListDevice(owner, proof.scope));
+        } catch (error) {
+          if (listDenied(error)) await hideDeniedLists(owner, scope ?? undefined, error);
+          throw error;
+        }
+      });
+    },
+    discardListConflict() {
+      const account = requireAccountLists();
+      if (!online) return Promise.resolve();
+      return ordered(async () => {
+        try {
+          const device = await openListDevice(account.owner, account.scope);
+          const result = await discardAccountListConflict(device, api);
+          showRemote(account.owner, account.scope, result);
+        } catch (error) {
+          if (listDenied(error)) await hideDeniedLists(account.owner, account.scope, error);
+          throw error;
+        }
+      });
+    },
     trip: tripValue?.actor === actorKey ? tripValue.trip : null,
     setTrip: useCallback((trip: Trip | null) => setTripValue({ actor: actorKey, trip }), [actorKey]),
     mode, setMode,

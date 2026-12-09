@@ -4,6 +4,7 @@ import { Home, Library, ListDetail } from './lists';
 import { Composer, Clarifications } from './composer';
 import { Barcode, Discovery, ProductDetails } from './discovery';
 import { Notice } from '../ui';
+import { ListSyncNotice } from './list-sync-notice';
 import './lists.css';
 
 export default function ListsFeature() {
@@ -26,6 +27,7 @@ export default function ListsFeature() {
   else if (pathname.startsWith('/product/')) screen = <ProductDetails key={pathname + search} id={pathname.slice('/product/'.length)} target={target} needId={need} announce={setMessage} />;
   else screen = <Notice tone="warning">המסך המבוקש לא נמצא.</Notice>;
   return <>
+    {/^\/(?:$|lists?(?:\/|$)|add$|clarify$)/.test(pathname) && <ListSyncNotice />}
     {screen}
     <span className="sr-only" role="status">{message}</span>
   </>;

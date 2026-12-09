@@ -23,7 +23,7 @@ export type LibraryView = { lists: Draft[]; drafts: Draft[]; activeDraftId: stri
 export type RemoteLibrary = LibraryView & { index: Schemas['ListIndex'] };
 export const emptyLibrary: LibraryView = { lists: [], drafts: [], activeDraftId: null };
 
-function itemFromWire(item: Schemas['ListItem']): Need {
+export function itemFromWire(item: Schemas['ListItem']): Need {
   const intent = item.intent;
   return {
     ...item,
@@ -84,6 +84,7 @@ export type ListAction =
   | 'archive-list' | 'restore-list' | 'delete-list' | 'order-lists'
   | 'copy-list' | 'delete-draft' | 'merge-items' | 'undo-edit';
 
-export function remoteListCommand(api: Api, index: RemoteLibrary['index'], action: ListAction, body: object, operationId: string) {
-  return api.mutate<Schemas['ListMutation']>('lists', action, { revision: index.revision, operationId, ...body });
+export function remoteListCommand(api: Api, index: Pick<RemoteLibrary['index'], 'revision'>, action: ListAction, body: object,
+  operationId: string, signal?: AbortSignal) {
+  return api.mutate<Schemas['ListMutation']>('lists', action, { revision: index.revision, operationId, ...body }, { signal });
 }

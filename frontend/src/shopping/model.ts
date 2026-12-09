@@ -78,6 +78,8 @@ export type Line = Need & {
   unitCents: number | null;
   estimateCents: number | null;
   sourceTimestamp: string | null;
+  packageMatch?: { unit: 'g' | 'ml' | 'piece'; perPackage: number; packages: number; excess: number };
+  retainedInCart?: boolean;
   reason?: string;
 };
 export type Plan = {
@@ -86,6 +88,7 @@ export type Plan = {
   settings: NonNullable<Basket['settings']>;
   plannedStoreIds?: string[];
   storeOrder: string[];
+  heldCart?: (Pick & { fromAllocationId?: string })[];
 };
 export type Estimate = {
   totalCents: number | null;

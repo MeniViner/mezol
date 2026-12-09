@@ -6,6 +6,7 @@ import type { Need } from '../app';
 import { Button, ButtonLink, Icon, Notice, Page, Sheet, TopBar } from '../ui';
 import { ItemEditor, makeNeed, Section, targetPath, useListTarget, useWrite, type Announce } from './lists';
 import { needStatuses, normalizeLabel, readQuantity, units } from './model';
+import { VoiceInput } from './voice-input';
 
 type Intent = {
   raw: string;
@@ -165,6 +166,15 @@ export function Composer({ initial, target, announce }: { initial: string; targe
               }
               catch { composerInput.current?.focus(); setError('הדביקו את הטקסט ישירות בשדה.'); }
             }}><Icon name="content_paste" /> הדבקה</Button>
+            <VoiceInput onError={setError} onTranscript={value => {
+              const combined = text.trim() ? text.trimEnd() + '\n' + value : value;
+              if (combined.length > 12000) {
+                setError('ההכתבה חורגת ממגבלת הטקסט. אפשר לערוך את הקלט ולהמשיך להקליד.');
+                return;
+              }
+              updateText(combined);
+              composerInput.current?.focus();
+            }} />
             <Button tone="quiet" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload_file" /> ייבוא</Button>
             <Button tone="quiet" type="button" disabled={!text} onClick={() => updateText('')}>ניקוי</Button>
             <input hidden ref={fileInput} type="file" accept=".txt,text/plain" onChange={async event => {

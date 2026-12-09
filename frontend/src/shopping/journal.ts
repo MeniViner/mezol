@@ -3,7 +3,11 @@ import type { Estimate, History, HistoryRow, Line, Need, Pick, Plan, Receipt, Se
 
 type Payload = Record<string, unknown>;
 type QueueItem = { operationId: string; action: string; payload: Payload; status: string };
-type Snapshot = { state: unknown; localRevision: number; queue: QueueItem[]; blocked: boolean };
+type Snapshot = {
+  state: unknown; localRevision: number; queue: QueueItem[]; blocked: boolean;
+  lastAck?: { operationId: string; revision: number };
+  recent?: { operationId: string }[];
+};
 export type Device = {
   scope: string;
   read: (context: string) => Promise<Snapshot>;
@@ -50,6 +54,36 @@ function estimatedPick(row: Line, pick: Pick, observations?: Shelf[]): Line {
     ? Number((2n * BigInt(observation.unitCents) * BigInt(pick.quantity) + BigInt(basis)) / (2n * BigInt(basis)))
     : row.quantity === pick.quantity && row.storeId === pick.storeId ? row.estimateCents : null;
   return { ...row, storeId: pick.storeId, quantity: pick.quantity, estimateCents };
+}
+
+export function unpaidLines(session: Session) {
+  const picked = new Map((session.cart ?? []).map(row => [row.id, row.quantity]));
+  return session.remaining.lines.flatMap(row => {
+    const quantity = row.quantity - (picked.get(row.id) ?? 0);
+    return quantity > 0 ? [{ ...row, quantity }] : [];
+  });
+}
+
+export function retainGuestCart(session: Session, plan: Plan): Plan {
+  if (!session.cart?.length) return plan;
+  const heldLines: Line[] = [];
+  const heldCart: NonNullable<Plan['heldCart']> = [];
+  for (const pick of session.cart) {
+    const prior = session.remaining.lines.find(row => row.id === pick.id);
+    if (!prior) throw new Error('לא נמצאה הקצאת הפריט שנאסף.');
+    const id = plan.lines.some(row => row.id === pick.id) ? crypto.randomUUID() : pick.id;
+    heldLines.push({ ...estimatedPick(prior, pick, session.shelfObservations), id,
+      needId: prior.needId ?? prior.id, retainedInCart: true });
+    heldCart.push({ ...pick, id, ...(id !== pick.id && { fromAllocationId: pick.id }) });
+  }
+  const stops = [...new Set([...plan.storeOrder, ...heldCart.flatMap(row => row.storeId === null ? [] : [row.storeId])])];
+  if (stops.length > plan.settings.maxStops || heldCart.some(pick => pick.storeId === null
+    ? Boolean(stops.length) : !plan.settings.stores.some(store => store.id === pick.storeId))) {
+    throw new Error('התוכנית צריכה להשאיר את הסניפים שבהם כבר נאספו פריטים.');
+  }
+  const storeOrder = [...session.remaining.storeOrder.filter(id => stops.includes(id)),
+    ...stops.filter(id => !session.remaining.storeOrder.includes(id))];
+  return { ...plan, storeOrder, plannedStoreIds: storeOrder, heldCart, lines: [...heldLines, ...plan.lines] };
 }
 
 function guestView(session: Session) {
@@ -144,21 +178,37 @@ export async function writeGuest(
   revision: number,
   command: SessionCommand,
   quote?: { plan: Plan; estimate: Estimate },
+  operationId: string = crypto.randomUUID(),
 ) {
   const record = await device.read(guestKey);
   const data = (record.state as GuestData | null) ?? initial();
-  const operationId = crypto.randomUUID();
   const prior = data.sessions[id];
+  if (prior && record.recent?.some(entry => entry.operationId === operationId)) return prior;
   if ((prior?.revision ?? 0) !== revision || prior?.finished) throw new Error('הקנייה השתנתה. יש לטעון אותה שוב.');
   let session: Session;
   if (command.action === 'confirm') {
     if (!quote) throw new Error('יש לסקור את התוכנית לפני האישור.');
-    if (prior?.cart?.some(pick => !quote.plan.lines.some(next => {
+    const held = quote.plan.heldCart;
+    if (held && (!prior || held.length !== prior.cart?.length || new Set(held.map(pick => pick.id)).size !== held.length)) {
+      throw new Error('העגלה השתנתה. יש לסקור את השינוי שוב.');
+    }
+    if (prior?.cart?.some(pick => {
       const previous = prior.remaining.lines.find(row => row.id === pick.id);
-      return previous && next.id === previous.id && next.productId === previous.productId &&
-        next.quantity === previous.quantity && next.storeId === previous.storeId && next.unit === previous.unit;
-    }))) throw new Error('יש לסגור את הסניף או להחזיר את הפריטים לפני שינוי הקצאת מוצרים שבעגלה.');
-    session = prior ? { ...prior, remaining: quote.plan } : emptySession(id, quote.plan, quote.estimate);
+      const transfer = held?.find(value => (value.fromAllocationId ?? value.id) === pick.id);
+      if (!previous || (held && !transfer)) return true;
+      if (transfer && (transfer.quantity !== pick.quantity || transfer.storeId !== pick.storeId)) return true;
+      const next = quote.plan.lines.find(row => row.id === (transfer?.id ?? pick.id));
+      return !next || next.productId !== previous.productId || next.unit !== previous.unit ||
+        next.quantity !== (transfer ? pick.quantity : previous.quantity) || next.storeId !== (transfer ? pick.storeId : previous.storeId);
+    })) throw new Error('יש לסגור את הסניף או להחזיר את הפריטים לפני שינוי הקצאת מוצרים שבעגלה.');
+    const observations = held ? prior?.shelfObservations?.flatMap(observation =>
+      quote.plan.lines.filter(line => line.productId === prior.remaining.lines.find(row => row.id === observation.id)?.productId &&
+        line.storeId === observation.storeId
+        && (line.id === observation.id || held.some(pick => pick.id === line.id && pick.fromAllocationId === observation.id)))
+        .map(line => ({ ...observation, id: line.id }))) : prior?.shelfObservations;
+    session = prior ? { ...prior, remaining: quote.plan, shelfObservations: observations,
+      cart: held?.map(({ id, storeId, quantity }) => ({ id, storeId, quantity })) ?? prior.cart }
+      : emptySession(id, quote.plan, quote.estimate);
   } else if (command.action === 'restore') {
     const source = data.sessions[command.sourceSessionId];
     if (!source?.finished || prior) throw new Error('אפשר לשחזר קנייה סגורה לקנייה חדשה בלבד.');
@@ -360,7 +410,15 @@ export async function retryRemote(device: Device, api: Api, id: string) {
   return { ...current, pending: result.status === 'synced' ? null : result.status };
 }
 
-export async function queueRemote(device: Device, api: Api, id: string, revision: number, command: SessionCommand, online: boolean) {
+export async function isPurchaseAcknowledged(device: Device, id: string, operationId: string, remote: boolean) {
+  const record = await device.read(remote ? tripKey(id) : guestKey);
+  return remote ? record.lastAck?.operationId === operationId
+    : Boolean(record.recent?.some(entry => entry.operationId === operationId));
+}
+
+export async function queueRemote(device: Device, api: Api, id: string, revision: number, command: SessionCommand, online: boolean,
+  operationId: string = crypto.randomUUID(),
+) {
   const context = tripKey(id);
   const record = await device.read(context);
   const { action, ...details } = command;
@@ -368,7 +426,6 @@ export async function queueRemote(device: Device, api: Api, id: string, revision
   if (record.queue.length && (!canAppend || !(localCartActions.has(action) || action === 'close-stop')))
     throw new Error('יש לסנכרן את הפעולה הממתינה לפני שינוי נוסף.');
   const baseRevision = record.queue.length ? Number(record.queue.at(-1)!.payload.revision) + 1 : revision;
-  const operationId = crypto.randomUUID();
   await device.commit(context, {
     localRevision: record.localRevision, operationId, action,
     payload: { ...details, operationId, sessionId: id, revision: baseRevision }, state: record.state,

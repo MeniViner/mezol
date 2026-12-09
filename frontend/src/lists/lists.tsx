@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { parseShoppingText } from '../../../sdk/client.mjs';
 import { useApp, type Draft, type Need } from '../app';
 import { Button, ButtonLink, Card, Icon, Money, Notice, Page, ProductThumb, Sheet, TopBar } from '../ui';
-import type { components } from '../contract';
-import { commercialLines, groupNeeds } from '../shopping/model';
+import { OpenShoppingContexts, shoppingPath } from '../shopping/contexts';
+import { usePlanningQuote } from '../shopping/planning-quote';
 import { categoryFor, needStatuses, readQuantity, units } from './model';
 
 export type Announce = (message: string) => void;
@@ -26,7 +26,8 @@ export function useListTarget(id?: string) {
   const list = app.lists.find(row => row.id === id);
   const draft = id ? app.drafts.find(row => row.id === id) : app.draft;
   const target = list ?? draft ?? null;
-  const missing = Boolean(id && !target);
+  const unavailable = app.identity && ['unavailable', 'permission_denied'].includes(app.listSync.status);
+  const missing = Boolean(unavailable || id && !target);
   async function save(items: Need[]) {
     if (missing || list?.archived) throw new Error('Target not available');
     const row = { ...(target ?? newDraft()), items };
@@ -39,6 +40,7 @@ export function useListTarget(id?: string) {
 }
 
 export function useWrite(announce?: Announce) {
+  const { getListSync } = useApp();
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -49,7 +51,7 @@ export function useWrite(announce?: Announce) {
     setError('');
     try {
       await work();
-      if (success) announce?.(success);
+      if (success) announce?.(getListSync().pendingCount ? 'השינוי שמור במכשיר וממתין לסנכרון.' : success);
       return true;
     } catch (reason) {
       const e = reason as { status?: number; code?: string; message?: string };
@@ -135,78 +137,68 @@ function FixedLists({ lists, active, planning }: { lists: Draft[]; active?: bool
   </Section>;
 }
 
-function HomeQuote({ draft, unresolved }: { draft: Draft; unresolved: number }) {
-  const { api, dataMode, identity, mode, online, regions } = useApp();
-  type S = components['schemas'];
-  const [quote, setQuote] = useState<S['PlanReply']>();
-  const [error, setError] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const region = regions[0];
-  const limit = mode === 'split' ? 2 : 1;
-  useEffect(() => {
-    setQuote(undefined);
-    setError(false);
-    if (dataMode !== 'fixture' || identity || !online || !region || unresolved || draft.items.length > 50) return;
-    const controller = new AbortController();
-    async function read() {
-      setLoading(true);
-      const stores = await api.catalog<S['RegionalStores'] & { release_id: string }>(
-        { operation: 'stores', regions: [region], limit: 3 }, { signal: controller.signal },
-      );
-      const ids = stores.stores.flatMap(store => store.id ? [store.id] : []);
-      if (!ids.length) return;
-      const items = draft.items.map(row => {
-        const unit = row.unit === 'kg' ? 'g' : row.unit === 'l' ? 'ml' : row.unit;
-        const quantity = unit !== row.unit ? Math.round(row.quantity * 1000) : row.quantity;
-        const intent = row.intent as S['StoredIntent'] | undefined;
-        return { id: row.id, name: row.name, unit, quantity, productId: intent?.condition || intent?.status === 'deferred' ? null : row.productId ?? null };
-      });
-      const lines = commercialLines(groupNeeds(items));
-      const reply = await api.catalog<S['PlanReply']>({
-        operation: 'plan_basket', release_id: stores.release_id, regions: [region], store_ids: ids,
-        lines, max_stops: Math.min(limit, ids.length), extra_stop_cost_cents: 0,
-      }, { signal: controller.signal });
-      if (!controller.signal.aborted) setQuote(reply);
-    }
-    void read().catch(() => { if (!controller.signal.aborted) setError(true); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [api, dataMode, draft.items, identity, limit, online, region, unresolved]);
+function HomePlanning({ draft, unresolved, announce }: { draft: Draft; unresolved: number; announce: Announce }) {
+  const { mode, setMode, online } = useApp();
+  const { grouped, error, loading, stale, retry, retryAfterSeconds, settings } = usePlanningQuote({ enabled: !unresolved });
+  const quote = grouped?.result;
   const route = quote?.recommended;
   const total = route?.complete ? route.product_estimate_cents : route?.known_estimate_cents;
-  const issues = unresolved ? unresolved + ' פריטים לבירור' : quote?.state === 'review_release' ? 'המחירון השתנה'
+  const covered = route?.assignments.reduce((count, row) => count + (grouped?.groups[row.line_index]?.length ?? 0), 0) ?? 0;
+  const issues = unresolved ? unresolved + ' פריטים לבירור' : stale && route ? 'מוצג אומדן קודם · נדרש רענון'
     : error || !online ? 'המחירים לא זמינים כרגע' : route?.complete ? 'נמצא מחיר לכל ' + draft.items.length + ' הפריטים'
-      : route ? 'מידע חלקי · נמצא מחיר ל־' + route.covered_count : 'הרשימה מוכנה להשוואה';
-  return <Card>
-    <div className="mz-list-stack-12">
-      <div className="mz-section-head">
-        <span className={'mz-tag mz-fit ' + (unresolved || error ? 'mz-tag-amber' : 'mz-tag-green')}>
-          <Icon name={unresolved ? 'tune' : route?.complete ? 'verified' : 'shopping_basket'} />{issues}
-        </span>
-        {route && <small className="subtle">{route.stop_count} סניפים</small>}
+      : route ? 'מידע חלקי · נמצא מחיר ל־' + covered + ' מתוך ' + draft.items.length : 'הרשימה מוכנה להשוואה';
+  return <>
+    <section className="mz-list-stack-12">
+      <div className="mz-section-head"><h1>{draft.name}</h1><small className="subtle">{draft.items.length} צרכים</small></div>
+      <div className="mz-mode" role="group" aria-label="מצב תכנון הקנייה">
+        <button type="button" aria-pressed={mode === 'convenience'} onClick={() => setMode('convenience')}>נוחות</button>
+        <button type="button" aria-pressed={mode === 'split'} onClick={() => setMode('split')}>פיצול</button>
       </div>
-      {typeof total === 'number' ? <div className="mz-list-stack-4">
-        <div className="mz-inline-wrap"><Money className="mz-price-display" cents={total} />
-          <span className="subtle">{route?.complete ? 'מחיר מוצרים משוער' : 'סכום חלקי'}</span>
+      <small className="subtle">{mode === 'split' ? 'קנייה בכמה סופרים · עד ' + settings.max + ' עצירות' : 'קנייה בסופר אחד'}</small>
+    </section>
+    <Card>
+      <div className="mz-list-stack-12">
+        <div className="mz-section-head">
+          <span className={'mz-tag mz-fit ' + (unresolved || error || stale || route && !route.complete ? 'mz-tag-amber' : 'mz-tag-green')}>
+            <Icon name={unresolved ? 'tune' : route?.complete ? 'verified' : 'shopping_basket'} />{issues}
+          </span>
+          {route && <small className="subtle">{route.stop_count} סניפים</small>}
         </div>
-        {route?.complete && quote?.savings && quote.savings.shelf_cents > 0 && <small className="mz-green">
-          חיסכון משוער <Money cents={quote.savings.shelf_cents} /> מול קנייה בסופר אחד
-        </small>}
-      </div> : <p className="subtle" role={loading && online ? 'status' : undefined}>{loading && online
-        ? 'בודקים מחירים לסל…' : 'המחירים יוצגו אחרי בחירת סניפים והשוואת הקנייה.'}</p>}
-      <details className="mz-list-details"><summary>{route ? 'איך הגענו לסכום הזה?' : 'איך מחושב המחיר?'}</summary>
-        <p>ההשוואה מבוססת על מחירים מדווחים לסניפים שנבחרו ועל הכמות המבוקשת. מחיר חסר מוצג בנפרד.</p>
-        {quote?.best_complete_single && <p>השוואה לסל המלא בסניף אחד: <Money cents={quote.best_complete_single.shelf_total_cents} /></p>}
-      </details>
-      <ButtonLink to={unresolved ? '/clarify' : '/compare'} tone="primary">
-        {unresolved ? 'השלמת הבחירות' : route ? 'צפייה בתוכנית' : 'השוואת הקנייה'}
-      </ButtonLink>
-    </div>
-  </Card>;
+        {typeof total === 'number' ? <div className="mz-list-stack-4">
+          <div className="mz-inline-wrap"><Money className="mz-price-display" cents={total} />
+            <span className="subtle">{route?.complete ? 'מחיר מוצרים משוער' : 'סכום חלקי'}</span>
+          </div>
+          {route?.complete && !stale && quote?.savings && quote.savings.shelf_cents > 0 && <small className="mz-green">
+            חיסכון משוער <Money cents={quote.savings.shelf_cents} /> מול קנייה בסופר אחד
+          </small>}
+          {Boolean(route?.additional_stop_cost_cents) && <small className="subtle">
+            שווי טרחה לפי ההעדפה <Money cents={route?.additional_stop_cost_cents} />
+          </small>}
+          {stale && quote?.as_of && <small className="subtle">מבדיקה שנערכה ב־{new Date(quote.as_of).toLocaleString('he-IL')}</small>}
+        </div> : <p className="subtle" role={loading && online ? 'status' : undefined}>{loading && online
+          ? 'בודקים מחירים לסל…' : 'המחירים יוצגו אחרי בחירת סניפים והשוואת הקנייה.'}</p>}
+        {error && online && !unresolved && <Notice tone="warning">
+          {error}
+          <Button tone="quiet" disabled={loading || retryAfterSeconds > 0} onClick={retry}>
+            {retryAfterSeconds ? 'אפשר לרענן בעוד ' + retryAfterSeconds + ' שניות' : 'רענון מחירים'}
+          </Button>
+        </Notice>}
+        <details className="mz-list-details"><summary>{route ? 'איך הגענו לסכום הזה?' : 'איך מחושב המחיר?'}</summary>
+          <p>ההשוואה מבוססת על מחירים מדווחים לסניפים שנבחרו ועל הכמות המבוקשת. מחיר חסר מוצג בנפרד.</p>
+          {quote?.best_complete_single && <p>השוואה לסל המלא בסניף אחד: <Money cents={quote.best_complete_single.shelf_total_cents} /></p>}
+        </details>
+        <ButtonLink to={unresolved ? '/clarify' : '/compare'} tone="primary">
+          {unresolved ? 'השלמת הבחירות' : covered ? 'צפייה בתוכנית' : 'השוואת הקנייה'}
+        </ButtonLink>
+      </div>
+    </Card>
+    <QuickAdd announce={announce} placeholder="מה חסר בבית? (הוספה לקנייה השבועית)" />
+  </>;
 }
 
 export function Home({ announce }: { announce: Announce }) {
-  const { draft, lists, trip, mode, setMode, storageError } = useApp();
+  const { draft, identity, lists, listSync, trip, storageError } = useApp();
+  const unavailable = identity && ['unavailable', 'permission_denied'].includes(listSync.status);
   const planning = draft && draft.items.length > 0;
   const active = trip;
   const items = draft?.items ?? [];
@@ -226,26 +218,16 @@ export function Home({ announce }: { announce: Announce }) {
           <div className="row"><h2 className="grow">{active.store || 'קנייה פעילה'}</h2>
             {total > 0 && <strong className="mz-green">{collected} מתוך {total} נאספו</strong>}</div>
           {total > 0 && <progress value={collected} max={total} aria-label="התקדמות בסניף הפעיל" />}
-          <ButtonLink to="/shop" tone="primary">{active.store ? 'המשך קנייה ב' + active.store : 'להמשך הקנייה'}</ButtonLink>
-          <ButtonLink to="/compare" tone="quiet">מעבר לתכנון היתרה</ButtonLink>
+          <ButtonLink to={shoppingPath('/shop', active.id)} tone="primary">{active.store ? 'המשך קנייה ב' + active.store : 'להמשך הקנייה'}</ButtonLink>
+          <ButtonLink to={shoppingPath('/plan', active.id, { replan: true })} tone="quiet">מעבר לתכנון היתרה</ButtonLink>
         </div>
         <div className="mz-list-stack-4">
-          <Link className="mz-quick mz-active-add" to="/shop/add"><span className="grow">הוספה ספונטנית לקנייה הפעילה…</span>
+          <Link className="mz-quick mz-active-add" to={shoppingPath('/shop/add', active.id)}><span className="grow">הוספה ספונטנית לקנייה הפעילה…</span>
             <span className="mz-result-icon"><Icon name="add" /></span></Link>
           <small className="subtle">הפריט ייכנס לסקירת היתרה לפני האישור.</small>
         </div>
-      </> : planning ? <>
-        <section className="mz-list-stack-12">
-          <div className="mz-section-head"><h1>{draft.name}</h1><small className="subtle">{items.length} צרכים</small></div>
-          <div className="mz-mode" role="group" aria-label="מצב תכנון הקנייה">
-            <button type="button" aria-pressed={mode === 'convenience'} onClick={() => setMode('convenience')}>נוחות</button>
-            <button type="button" aria-pressed={mode === 'split'} onClick={() => setMode('split')}>פיצול</button>
-          </div>
-          <small className="subtle">{mode === 'split' ? 'קנייה בכמה סופרים · עד 2 עצירות' : 'קנייה בסופר אחד'}</small>
-        </section>
-        <HomeQuote key={draft.id + mode + JSON.stringify(draft.items)} draft={draft} unresolved={unresolved} />
-        <QuickAdd announce={announce} placeholder="מה חסר בבית? (הוספה לקנייה השבועית)" />
-      </> : <section className="mz-list-stack-12">
+      </> : planning ? <HomePlanning draft={draft} unresolved={unresolved} announce={announce} />
+        : unavailable ? <h1>רשימת הקנייה אינה זמינה כרגע</h1> : <section className="mz-list-stack-12">
         <div className="mz-list-stack-4">
           <h1>מה צריך לקנות היום?</h1>
           <p className="subtle">אין קנייה פעילה כרגע. אפשר להקליד מוצר ראשון או להתחיל מרשימה קבועה.</p>
@@ -253,7 +235,8 @@ export function Home({ announce }: { announce: Announce }) {
         <QuickAdd announce={announce} placeholder="מה חסר בבית? (למשל: 2 חלב, ביצים)" />
         <ButtonLink to="/add" tone="primary">הכנת רשימת קניות</ButtonLink>
       </section>}
-      <FixedLists lists={lists} active={Boolean(active)} planning={Boolean(planning)} />
+      <OpenShoppingContexts />
+      {!unavailable && <FixedLists lists={lists} active={Boolean(active)} planning={Boolean(planning)} />}
       {!active && !planning && <nav className="mz-home-shortcuts" aria-label="פעולות מהירות">
         <Link to="/history"><Icon name="history" /><span className="grow">הוספה מהירה מקניות קודמות</span><Icon name="chevron_left" /></Link>
         <Link to="/search"><Icon name="search" /><span className="grow">בדיקת מחיר מוצר בסופרים באזור</span><Icon name="chevron_left" /></Link>
@@ -276,7 +259,8 @@ function NamedListForm({ name = '', submit, busy }: {
 }
 
 export function Library({ announce }: { announce: Announce }) {
-  const { lists, draft, drafts, saveList, saveDraft, composeDraft, storageError } = useApp();
+  const { lists, draft, drafts, identity, listSync, saveList, saveDraft, composeDraft, storageError } = useApp();
+  const unavailable = identity && ['unavailable', 'permission_denied'].includes(listSync.status);
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const [composing, setComposing] = useState(false);
@@ -291,6 +275,7 @@ export function Library({ announce }: { announce: Announce }) {
       navigate('/lists/' + row.id);
     }
   }
+  if (unavailable) return <><TopBar brand /><Page><h1>הרשימות שלי</h1></Page></>;
   return <>
     <TopBar brand><Button tone="quiet" onClick={() => setCreating(true)}><Icon name="add" /> רשימה חדשה</Button></TopBar>
     <Page className="mz-lists-page">
@@ -388,7 +373,7 @@ function displayQuantity(item: Need) {
 }
 
 export function ListDetail({ target, template, announce }: { target?: string; template?: boolean; announce: Announce }) {
-  const { draft, lists, identity, saveDraft, saveList, composeDraft, changeList, moveItem, undo, mode, trip } = useApp();
+  const { draft, lists, listSync, identity, saveDraft, saveList, composeDraft, changeList, moveItem, undo, mode, trip } = useApp();
   const navigate = useNavigate();
   const { target: row, save, missing } = useListTarget(target);
   const [editing, setEditing] = useState<Need>();
@@ -443,7 +428,7 @@ export function ListDetail({ target, template, announce }: { target?: string; te
         <span><Icon name="tune" /> {open} פריטים בלי בחירת מוצר מדויק</span>
         <Link to={targetPath('/clarify', row?.id)} className="mz-quiet-link">לבחירה</Link>
       </div></Notice>}
-      {!items.length && <div className="mz-hairline"><p className="mz-empty">הרשימה עדיין ריקה. אפשר להוסיף פריט ראשון.</p></div>}
+      {!missing && !items.length && <div className="mz-hairline"><p className="mz-empty">הרשימה עדיין ריקה. אפשר להוסיף פריט ראשון.</p></div>}
       {[...groups.values()].map(({ category, items: group }) => <Section key={category.id} title={category.name}
         aside={!template && <small className="subtle">{group.length} פריטים</small>}>
         <div className={template ? 'mz-hairline' : 'mz-item-list'}>
@@ -467,8 +452,8 @@ export function ListDetail({ target, template, announce }: { target?: string; te
         </div>
       </Section>)}
       {template && !row?.archived && !missing && <QuickAdd target={row?.id} announce={announce} placeholder={'הוספת פריט ל' + (row?.name ?? 'רשימה')} />}
-      {shownUndo && <Notice tone="success"><div className="mz-section-head">
-        <span>השינוי נשמר</span><Button tone="quiet" disabled={write.busy} onClick={async () => {
+      {shownUndo && <Notice tone={listSync.pendingCount ? 'info' : 'success'}><div className="mz-section-head">
+        <span>{listSync.pendingCount ? 'השינוי שמור במכשיר וממתין לסנכרון' : 'השינוי נשמר'}</span><Button tone="quiet" disabled={write.busy} onClick={async () => {
           if (await write.run(undo, 'השינוי בוטל')) setShownUndo(false);
         }}>ביטול השינוי</Button>
       </div></Notice>}
@@ -479,11 +464,13 @@ export function ListDetail({ target, template, announce }: { target?: string; te
         </Button> : <>
           <ButtonLink to={targetPath('/add', row?.id)} tone="secondary" aria-label="הוספת מוצרים"><Icon name="add" /></ButtonLink>
           <ButtonLink to={targetPath('/scan', row?.id)} tone="secondary" aria-label="סריקת ברקוד"><Icon name="barcode_scanner" /></ButtonLink>
-          {trip ? <ButtonLink to="/shop" tone="primary">המשך קנייה</ButtonLink>
-            : <Button disabled={!items.length || write.busy} onClick={async () => {
-              if (!row) return;
-              if (draft?.id === row.id || await write.run(() => saveDraft(row, true))) navigate('/compare');
-            }}>השוואת הקנייה</Button>}
+          {trip && <ButtonLink to={shoppingPath('/shop', trip.id)} tone="secondary">המשך קנייה</ButtonLink>}
+          <Button disabled={!items.length || write.busy} onClick={async () => {
+            if (!row) return;
+            if (draft?.id === row.id || await write.run(() => saveDraft(row, true))) {
+              navigate(trip ? '/compare?new=1' : '/compare');
+            }
+          }}>{trip ? 'תכנון קנייה חדשה' : 'השוואת הקנייה'}</Button>
         </>}
       </div>}
     </Page>
@@ -512,6 +499,14 @@ export function ListDetail({ target, template, announce }: { target?: string; te
         const ok = await write.run(() => template ? saveList(updated) : saveDraft(updated, draft?.id === row.id), 'שם הרשימה נשמר');
         if (ok) setRenaming(false);
       }} />}
+      {template && !row.archived && <Button tone="secondary" disabled={write.busy} onClick={async () => {
+        const copy = newDraft(('עותק של ' + row.name).slice(0, 150));
+        copy.items = row.items.map(item => ({ ...item, id: crypto.randomUUID() }));
+        if (await write.run(() => saveList(copy), 'הרשימה שוכפלה')) {
+          setRenaming(false);
+          navigate('/lists/' + copy.id);
+        }
+      }}>שכפול הרשימה</Button>}
       {template && <Button tone="quiet" disabled={write.busy} onClick={async () => {
         if (await write.run(() => Promise.resolve(changeList(row.id, row.archived ? 'restore' : 'archive')), row.archived ? 'הרשימה שוחזרה' : 'הרשימה הועברה לארכיון')) setRenaming(false);
       }}>{row.archived ? 'שחזור מהארכיון' : 'העברה לארכיון'}</Button>}

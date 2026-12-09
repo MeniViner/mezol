@@ -7,6 +7,8 @@ import type { IScannerControls } from '@zxing/browser';
 import { Button, ButtonLink, Card, Icon, Money, Notice, Page, ProductThumb, Sheet, TopBar, errorMessage } from '../ui';
 import { makeNeed, Section, targetPath, useListTarget, useWrite, type Announce } from './lists';
 import { categoryFor } from './model';
+import { readPolicy } from '../shopping/preferences';
+import { retailerForStore } from '../shopping/planning-quote';
 
 type S = components['schemas'];
 type Product = S['Product'];
@@ -18,6 +20,43 @@ type Result<T> = T & Delivery;
 type StoresReply = S['RegionalStores'];
 type SourceList = { target?: string; needId?: string; announce: Announce };
 const maxStores = 12;
+type Filters = Pick<Requirements, 'brand' | 'family_id' | 'pack_content' | 'tuna_medium'>;
+const packUnits = { g: 'גרם', ml: 'מ״ל', piece: 'יח׳' } as const;
+
+function packFilter(value: string | null): Filters['pack_content'] {
+  const [unit, rawQuantity] = (value ?? '').split(':');
+  const quantity = Number(rawQuantity);
+  if ((unit === 'g' || unit === 'ml' || unit === 'piece') && Number.isSafeInteger(quantity) && quantity > 0 && quantity <= 999_999_999)
+    return { unit, quantity };
+}
+const encodePack = (value: NonNullable<Filters['pack_content']>) => [value.unit, value.quantity].join(':');
+
+function readFilters(params: URLSearchParams): Filters {
+  const brand = params.get('brand')?.trim();
+  const family = params.get('family')?.trim();
+  const medium = params.get('medium');
+  const pack = packFilter(params.get('pack'));
+  return {
+    ...(brand && brand.length <= 120 && { brand }),
+    ...(family && /^[-a-zA-Z0-9_.:]+$/.test(family) && family.length <= 80 && { family_id: family }),
+    ...((medium === 'water' || medium === 'oil') && { tuna_medium: medium }),
+    ...(pack && { pack_content: pack }),
+  };
+}
+
+function filterParams(filters: Filters): Record<string, string> {
+  return {
+    ...(filters.brand && { brand: filters.brand }),
+    ...(filters.family_id && { family: filters.family_id }),
+    ...(filters.tuna_medium && { medium: filters.tuna_medium }),
+    ...(filters.pack_content && { pack: encodePack(filters.pack_content) }),
+  };
+}
+
+function filterValues(filters: Filters, inherited?: Requirements) {
+  return Object.fromEntries(Object.entries(filters).filter(([key, value]) => value && inherited?.[key as keyof Filters] === undefined)) as Filters;
+}
+
 const storeName = (store: S['ScopedStore']) => store.name?.trim() || store.address?.trim() || 'סניף ללא שם מדווח';
 const toDate = (value?: string | null) => value && Number.isFinite(Date.parse(value))
   ? new Intl.DateTimeFormat('he-IL', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : null;
@@ -152,12 +191,12 @@ function ResultProduct({ product, link, action, eligible = true }: {
   </div>;
 }
 
-function lookupLink(product: Product, props: { target?: string; needId?: string; scope?: string; q?: string; medium?: string; stores?: string[] }) {
-  const extra: Record<string, string> = {};
+function lookupLink(product: Product, props: { target?: string; needId?: string; scope?: string; q?: string; filters?: Filters; stores?: string[]; barcode?: string }) {
+  const extra: Record<string, string> = props.filters ? filterParams(props.filters) : {};
   if (props.needId) extra.need = props.needId;
   if (props.scope) extra.region = props.scope;
   if (props.q) extra.q = props.q;
-  if (props.medium) extra.medium = props.medium;
+  if (props.barcode) extra.barcode = props.barcode;
   if (props.stores) extra.stores = props.stores.join(',');
   return targetPath('/product/' + product.id, props.target, extra);
 }
@@ -205,10 +244,10 @@ function AddNeed({ label, close, target, announce, action = 'הוספת הצור
 
 export function Discovery({ target, needId, initial, announce }: SourceList & { initial: string }) {
   const { api } = useApp();
-  const { search } = useLocation();
-  const params = new URLSearchParams(search);
-  const requestedMedium = params.get('medium');
-  const initialMedium = requestedMedium === 'water' || requestedMedium === 'oil' ? requestedMedium : '';
+  const location = useLocation();
+  const navigate = useNavigate();
+  const params = new URLSearchParams(location.search);
+  const [requested] = useState(() => readFilters(params));
   const { target: destination } = useListTarget(target);
   const oldNeed = destination?.items.find(row => row.id === needId);
   const inherited = (oldNeed?.intent as { requirements?: Requirements } | undefined)?.requirements;
@@ -223,8 +262,12 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
   const knownRelease = useRef<string | undefined>(undefined);
   const [picker, setPicker] = useState(false);
   const [filters, setFilters] = useState(false);
-  const [medium, setMedium] = useState<'' | 'water' | 'oil'>(inherited?.tuna_medium ?? initialMedium);
-  const [filterDraft, setFilterDraft] = useState(medium);
+  const [filterDraft, setFilterDraft] = useState<Filters>(requested);
+  const selected = filterValues(requested, inherited);
+  const selectedCount = Object.keys(selected).length;
+  const [facets, setFacets] = useState<{ families: S['Family'][]; brands: string[]; packs: NonNullable<Filters['pack_content']>[] }>({
+    families: [], brands: [], packs: [],
+  });
   const [add, setAdd] = useState<{ label: string; requirements?: Requirements }>();
   const area = useArea(params.get('region') || '', params.has('stores') ? (params.get('stores') || '').split(',').filter(Boolean) : undefined);
   const open = submitted || text.trim();
@@ -238,11 +281,28 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
     setError('');
     api.catalog({ operation: 'discover', text: submitted, limit: 12,
       ...(area.scope && { regions: [area.scope] }), ...(page && { cursor: page }),
-      ...(inherited || medium ? { requirements: { ...inherited, ...(medium && { tuna_medium: medium }) } } : {}),
+      ...(inherited || selectedCount ? { requirements: { ...selected, ...inherited } } : {}),
     }, { signal: controller.signal, fallbackRelease: knownRelease.current }).then(value => {
       if (controller.signal.aborted || version !== queryVersion.current) return;
       const next = value as unknown as Result<S['RankedDiscovery']>;
       knownRelease.current = next.release_id;
+      setFacets(prior => {
+        const families = new Map((selectedCount || page ? prior.families : []).map(family => [family.family_id, family]));
+        const brands = new Set(selectedCount || page ? prior.brands : []);
+        const packs = new Map((selectedCount || page ? prior.packs : []).map(pack => [encodePack(pack), pack]));
+        for (const family of next.families) families.set(family.family_id, family);
+        for (const candidate of next.candidates) {
+          const profile = candidate.catalog_profile;
+          if (profile?.brand && profile.brand.length <= 120) brands.add(profile.brand);
+          const pack = profile?.verified_net_content;
+          if (pack) packs.set(encodePack(pack), pack);
+        }
+        return {
+          families: [...families.values()].slice(0, 30),
+          brands: [...brands].sort((a, b) => a.localeCompare(b, 'he')).slice(0, 30),
+          packs: [...packs.values()].sort((a, b) => a.unit.localeCompare(b.unit) || a.quantity - b.quantity).slice(0, 30),
+        };
+      });
       setResult(prior => page && prior?.release_id === next.release_id ? {
         ...next, candidates: [...prior.candidates, ...next.candidates.filter(candidate => !prior.candidates.some(row => row.product.id === candidate.product.id))],
       } : next);
@@ -250,15 +310,37 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
       if (!controller.signal.aborted) setError(errorMessage(reason));
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [api, submitted, text, area.scope, medium, inherited, refresh, page]);
+  }, [api, submitted, text, area.scope, requested, inherited, refresh, page]);
+
+  function applyQuery(query: string, filters: Filters) {
+    const url = targetPath('/search', target, {
+      ...filterParams(filterValues(filters, inherited)),
+      ...(query && { q: query }),
+      ...(needId && { need: needId }),
+      ...(area.scope && { region: area.scope }),
+      ...(area.selected.length && { stores: area.selected.join(',') }),
+    });
+    if (url !== location.pathname + location.search) {
+      navigate(url, { replace: true });
+      return;
+    }
+    setPage('');
+    setResult(undefined);
+    setSubmitted(query);
+    setRefresh(i => i + 1);
+  }
 
   function submitSearch(event: FormEvent) {
     event.preventDefault();
-    setPage('');
-    setResult(undefined);
-    setSubmitted(text.trim());
-    setRefresh(i => i + 1);
+    applyQuery(text.trim(), selected);
   }
+
+  const activeFilters = [
+    { key: 'family_id', label: selected.family_id ? facets.families.find(row => row.family_id === selected.family_id)?.family ?? 'משפחה שנבחרה' : null },
+    { key: 'brand', label: selected.brand },
+    { key: 'pack_content', label: selected.pack_content ? selected.pack_content.quantity + ' ' + packUnits[selected.pack_content.unit] : null },
+    { key: 'tuna_medium', label: selected.tuna_medium ? (selected.tuna_medium === 'water' ? 'טונה במים' : 'טונה בשמן') : null },
+  ] as const;
   const resultRows = submitted === text.trim() ? result?.candidates ?? [] : [];
   return <>
     <TopBar title="חיפוש מוצרים" back={needId ? targetPath('/clarify', target) : undefined} />
@@ -273,36 +355,45 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
             setError('');
           }} aria-label="חיפוש לפי שם המוצר" placeholder="חיפוש לפי שם המוצר" />
           {text && <Button tone="quiet" aria-label="ניקוי החיפוש" onClick={() => {
-            setText(''); setSubmitted(''); setResult(undefined); setError('');
+            applyQuery('', selected); setText(''); setError('');
           }}><Icon name="close" /></Button>}
         </div>
         <ButtonLink to={targetPath('/scan', target, needId ? { need: needId } : {})} tone="secondary" aria-label="סריקת ברקוד"><Icon name="barcode_scanner" /></ButtonLink>
       </form>
       <div className="mz-choice-row">
-        <Button tone="secondary" onClick={() => { setFilterDraft(medium); setFilters(true); }}><Icon name="tune" /> מסננים{medium ? ' (1)' : ''}</Button>
+        <Button tone="secondary" onClick={() => { setFilterDraft(selected); setFilters(true); }}><Icon name="tune" /> מסננים{selectedCount ? ' (' + selectedCount + ')' : ''}</Button>
         <Button tone="secondary" onClick={() => setPicker(true)}><Icon name="storefront" />{area.selected.length ? area.selected.length + ' סניפים' : 'בחירת סניפים'}</Button>
       </div>
+      {selectedCount > 0 && <div className="mz-choice-row" aria-label="מסננים פעילים">
+        {activeFilters.flatMap(({ key, label }) => !label ? [] : [<Button key={key} type="button" tone="quiet"
+          aria-label={'הסרת המסנן ' + label} onClick={() => applyQuery(text.trim(), { ...selected, [key]: undefined })}>
+          {label} <Icon name="close" />
+        </Button>])}
+      </div>}
       {loading && <p role="status" className="subtle">מחפשים מוצרים…</p>}
       {error && <Notice tone="error">{error}<Button tone="quiet" onClick={() => setRefresh(i => i + 1)}>ניסיון חוזר</Button></Notice>}
       {result?.delivery?.mode === 'cached' && <Notice tone="warning">מוצגות תוצאות שמורות {toDate(result.delivery.saved_at)}. אי אפשר לאשר בחירה בלי אימות עדכני.</Notice>}
       {open && !needId && <Section title="הוספה כצורך כללי">
         <Card className="mz-neutral-result">
           <span className="mz-result-icon"><Icon name="edit_note" /></span>
-          <div className="mz-list-stack-4 grow"><strong>להוסיף ״{open}״</strong><small className="subtle">צורך כללי · בחירת מותג גמישה</small></div>
-          <Button tone="secondary" aria-label={'הוספת ' + open + ' כצורך כללי'} onClick={() => setAdd({ label: open, requirements: medium ? { tuna_medium: medium } : undefined })}><Icon name="add" /></Button>
+          <div className="mz-list-stack-4 grow"><strong>להוסיף ״{open}״</strong><small className="subtle">{selectedCount ? 'צורך כללי עם המסננים שנבחרו' : 'צורך כללי · בחירת מותג גמישה'}</small></div>
+          <Button tone="secondary" aria-label={'הוספת ' + open + ' כצורך כללי'} onClick={() => setAdd({ label: open, requirements: selectedCount ? selected : undefined })}><Icon name="add" /></Button>
         </Card>
       </Section>}
       {submitted === text.trim() && Boolean(result?.families.length) && !needId && <Section title="משפחות מוצרים">
         <div className="mz-hairline">{result?.families.map(family => <div key={family.family_id} className="mz-list-link">
-          <span className="grow"><strong>{family.family}</strong><small className="subtle">{family.department}</small></span>
+          <div className="grow mz-list-stack-4">
+            <Button type="button" tone="quiet" onClick={() => applyQuery(text.trim(), { ...selected, family_id: family.family_id })}>{family.family}</Button>
+            <small className="subtle">{family.department}</small>
+          </div>
           <Button tone="secondary" aria-label={'הוספת ' + family.family} onClick={() => setAdd({ label: family.family,
-            requirements: { family_id: family.family_id, ...(medium && { tuna_medium: medium }) },
+            requirements: { ...selected, family_id: family.family_id },
           })}><Icon name="add" /></Button>
         </div>)}</div>
       </Section>}
       {resultRows.length > 0 && <Section title="תוצאות בקטלוג">
         <div className="mz-item-list">{resultRows.map(({ product, eligible_for_selection }) => {
-          const link = lookupLink(product, { target, needId, scope: area.scope, q: submitted, medium, stores: area.selected });
+          const link = lookupLink(product, { target, needId, scope: area.scope, q: submitted, filters: selected, stores: area.selected });
           return <ResultProduct key={product.id} product={product} link={link} eligible={eligible_for_selection}
             action={eligible_for_selection && <ButtonLink tone="secondary" to={link} aria-label={'בחירת ' + product.name}><Icon name="add" /></ButtonLink>} />;
         })}</div>
@@ -313,15 +404,44 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
     </Page>
     {picker && <StorePicker area={area} close={() => setPicker(false)} />}
     {filters && <Sheet title="מסנני חיפוש" onClose={() => setFilters(false)}>
-      <label className="mz-list-stack-4">סוג שימור טונה
-        <select className="mz-input" value={filterDraft} disabled={Boolean(inherited?.tuna_medium)}
-          onChange={event => setFilterDraft(event.target.value as typeof medium)}>
-          <option value="">ללא סינון</option><option value="water">במים</option><option value="oil">בשמן</option>
-        </select>
-      </label>
-      <Button onClick={() => {
-        setMedium(filterDraft); setPage(''); setResult(undefined); setRefresh(i => i + 1); setFilters(false);
-      }}>החלת המסננים</Button>
+      <div className="stack">
+        <label className="mz-list-stack-4">משפחת מוצרים
+          <select className="mz-input" disabled={Boolean(inherited?.family_id)} value={inherited?.family_id ?? filterDraft.family_id ?? ''}
+            onChange={event => setFilterDraft({ ...filterDraft, family_id: event.target.value || undefined })}>
+            <option value="">כל המשפחות</option>
+            {(inherited?.family_id ?? filterDraft.family_id) && !facets.families.some(row => row.family_id === (inherited?.family_id ?? filterDraft.family_id)) &&
+              <option value={inherited?.family_id ?? filterDraft.family_id}>משפחה שנבחרה</option>}
+            {facets.families.map(row => <option value={row.family_id} key={row.family_id}>{row.family}</option>)}
+          </select>
+        </label>
+        <label className="mz-list-stack-4">מותג
+          <select className="mz-input" disabled={Boolean(inherited?.brand)} value={inherited?.brand ?? filterDraft.brand ?? ''}
+            onChange={event => setFilterDraft({ ...filterDraft, brand: event.target.value || undefined })}>
+            <option value="">כל המותגים</option>
+            {[...new Set([...facets.brands, inherited?.brand ?? filterDraft.brand].filter(Boolean))].map(brand =>
+              <option key={brand} value={brand}>{brand}</option>)}
+          </select>
+        </label>
+        <label className="mz-list-stack-4">תכולה מאומתת לאריזה
+          <select className="mz-input" disabled={Boolean(inherited?.pack_content)}
+            value={inherited?.pack_content ? encodePack(inherited.pack_content) : filterDraft.pack_content ? encodePack(filterDraft.pack_content) : ''}
+            onChange={event => setFilterDraft({ ...filterDraft, pack_content: packFilter(event.target.value) })}>
+            <option value="">כל הגדלים</option>
+            {[...new Map([...facets.packs, inherited?.pack_content ?? filterDraft.pack_content].flatMap(pack => pack ? [[encodePack(pack), pack] as const] : [])).values()].map(pack =>
+              <option key={encodePack(pack)} value={encodePack(pack)}>{pack.quantity} {packUnits[pack.unit]}</option>)}
+          </select>
+        </label>
+        <label className="mz-list-stack-4">סוג שימור טונה
+          <select className="mz-input" value={inherited?.tuna_medium ?? filterDraft.tuna_medium ?? ''} disabled={Boolean(inherited?.tuna_medium)}
+            onChange={event => setFilterDraft({ ...filterDraft, tuna_medium: (event.target.value || undefined) as Filters['tuna_medium'] })}>
+            <option value="">ללא סינון</option><option value="water">במים</option><option value="oil">בשמן</option>
+          </select>
+        </label>
+        <div className="mz-choice-row">
+          <Button tone="quiet" onClick={() => setFilterDraft({})}>איפוס מסנני חיפוש</Button>
+          <Button onClick={() => { applyQuery(text.trim(), filterDraft); setFilters(false); }}>החלת המסננים</Button>
+        </div>
+      </div>
     </Sheet>}
     {add && <AddNeed {...add} target={target} announce={announce} close={() => setAdd(undefined)} />}
   </>;
@@ -337,7 +457,12 @@ const lookupLabels = {
 
 export function Barcode({ target, needId, announce }: SourceList) {
   const { api, regions } = useApp();
-  const [code, setCode] = useState('');
+  const { search } = useLocation();
+  const navigate = useNavigate();
+  const params = new URLSearchParams(search);
+  const [code, setCode] = useState(() => params.get('code')?.match(/^\d{8}$|^\d{12,14}$/u)?.[0] ?? '');
+  const [variantsOpen, setVariantsOpen] = useState(false);
+  const [variant, setVariant] = useState('');
   const [result, setResult] = useState<Result<S['BarcodePage']>>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -352,7 +477,7 @@ export function Barcode({ target, needId, announce }: SourceList) {
   const generation = useRef(0);
   const lastRead = useRef('');
   const decoder = useRef<IScannerControls | undefined>(undefined);
-  const source = regions[0];
+  const source = params.get('region') || regions[0];
 
   function stopCamera(update = true) {
     generation.current += 1;
@@ -388,6 +513,8 @@ export function Barcode({ target, needId, announce }: SourceList) {
     lastRead.current = value;
     setCode(value);
     setResult(undefined);
+    setVariantsOpen(false);
+    setVariant('');
     setError('');
     setLoading(true);
     try {
@@ -397,6 +524,7 @@ export function Barcode({ target, needId, announce }: SourceList) {
         const next = response as unknown as Result<S['BarcodePage']>;
         lastRelease.current = next.release_id;
         setResult(next);
+        if (next.lookup_state === 'ambiguous' && next.products.length) setVariantsOpen(true);
       }
     } catch (reason) {
       if (!controller.signal.aborted) setError(/^(?:[0-9]{8}|[0-9]{12,14})$/u.test(value) ? errorMessage(reason) : lookupLabels.invalid);
@@ -416,6 +544,8 @@ export function Barcode({ target, needId, announce }: SourceList) {
     }
     setError('');
     setResult(undefined);
+    setVariant('');
+    setVariantsOpen(false);
     setCamera('starting');
     const activeGeneration = ++generation.current;
     try {
@@ -457,7 +587,9 @@ export function Barcode({ target, needId, announce }: SourceList) {
       setFlash(!flash);
     } catch { setError('הפנס אינו זמין כרגע.'); }
   }
-  const back = target ? targetPath('/list', target) : '/search';
+  const back = needId ? targetPath('/clarify', target) : target ? targetPath('/list', target) : '/search';
+  const chosen = result?.products.find(product => product.id === variant);
+  const productPath = (product: Product) => lookupLink(product, { target, needId, scope: source, barcode: code });
   return <>
     <TopBar title="סריקת ברקוד" back={back}>
       {camera === 'active' && <Button tone="quiet" aria-label={flash ? 'כיבוי הפנס' : 'הדלקת הפנס'} aria-pressed={flash} onClick={toggleFlash}>
@@ -476,11 +608,13 @@ export function Barcode({ target, needId, announce }: SourceList) {
       <section className="mz-scan-sheet">
         {error && <Notice tone="error">{error}</Notice>}
         {result?.delivery?.mode === 'cached' && <Notice tone="warning">זיהוי שמור · {toDate(result.delivery.saved_at)}. נדרש אימות עדכני לפני בחירה.</Notice>}
-        {result?.products.length ? <div className="mz-item-list">
+        {result?.lookup_state === 'ambiguous' && result.products.length > 0 &&
+          <Button type="button" tone="secondary" onClick={() => setVariantsOpen(true)}>בחירת אריזה</Button>}
+        {result?.lookup_state !== 'ambiguous' && result?.products.length ? <div className="mz-item-list">
           {result.products.map(product => <ResultProduct key={product.id} product={product}
-            link={lookupLink(product, { target, needId, scope: source })}
+            link={productPath(product)}
             action={<ButtonLink tone={result.lookup_state === 'exact' ? 'primary' : 'secondary'}
-              to={lookupLink(product, { target, needId, scope: source })}>פרטים</ButtonLink>} />)}
+              to={productPath(product)}>פרטים</ButtonLink>} />)}
         </div> : null}
         {result && result.lookup_state !== 'exact' && result.lookup_state !== 'invalid' && !needId &&
           <Button tone="secondary" onClick={() => setSaveOpen(true)}>שמירת הקוד לבירור</Button>}
@@ -490,7 +624,7 @@ export function Barcode({ target, needId, announce }: SourceList) {
           <input aria-label="הזנת מספר ברקוד" ref={input} dir="ltr" inputMode="numeric" autoComplete="off"
             onChange={event => {
               scanRequest.current?.abort(); scanRequest.current = undefined; setLoading(false);
-              setCode(event.target.value); setResult(undefined); setError('');
+              setCode(event.target.value); setResult(undefined); setVariant(''); setVariantsOpen(false); setError('');
             }} value={code} maxLength={14} placeholder="מספר ברקוד" />
           <Button disabled={loading || !code.trim()} type="submit">בדיקת הקוד</Button>
         </form>
@@ -504,6 +638,25 @@ export function Barcode({ target, needId, announce }: SourceList) {
         </div>
       </section>
     </Page>
+    {variantsOpen && result?.lookup_state === 'ambiguous' && <Sheet title="בחירת אריזה" onClose={() => setVariantsOpen(false)}>
+      <div className="stack">
+        <p>כמה אריזות חולקות את הברקוד <bdi dir="ltr">{code}</bdi>. בדקו את הכמות שעל האריזה לפני בחירה.</p>
+        <fieldset className="stack">
+          <legend>האריזות שנמצאו</legend>
+          {result.products.map(product => <label className="mz-choice-check" key={product.id}>
+            <input type="radio" name="barcode-variant" checked={variant === product.id} onChange={() => setVariant(product.id)} />
+            <span className="mz-list-stack-4">
+              <strong>{product.name}</strong>
+              <small className="subtle">{[packLabel(product), product.quantity_in_package == null ? null : product.quantity_in_package + ' פריטים במארז',
+                product.identity_confidence === 'retailer_scoped' || product.identity_confidence === 'store_scoped'
+                  ? product.retailer ?? 'זיהוי מקומי' : null].filter(Boolean).join(' · ') || 'תכולת האריזה לא דווחה'}</small>
+            </span>
+          </label>)}
+        </fieldset>
+        <Button disabled={!chosen} onClick={() => { if (chosen) navigate(productPath(chosen)); }}>בדיקת האריזה שנבחרה</Button>
+        <Button tone="quiet" onClick={() => { setVariantsOpen(false); input.current?.focus(); }}>חזרה לברקוד</Button>
+      </div>
+    </Sheet>}
     {saveOpen && <AddNeed label={'ברקוד ' + code} note={'ברקוד לאימות: ' + code} target={target}
       announce={announce} action="שמירת הקוד לבירור" close={() => setSaveOpen(false)} />}
   </>;
@@ -512,13 +665,17 @@ export function Barcode({ target, needId, announce }: SourceList) {
 type QuoteCell = { store: S['ScopedStore']; offer?: S['Offer'] };
 const freshLabels = { fresh: 'מחיר עדכני', aging: 'מחיר דורש רענון', stale: 'מחיר ישן', future: 'זמן המקור דורש בדיקה', unknown: 'מועד מקור לא ידוע' };
 
-function OfferRow({ row }: { row: QuoteCell }) {
+function OfferRow({ row, memberships }: { row: QuoteCell; memberships: S['Membership'][] }) {
   const { store, offer } = row;
   const listed = offer?.price_status === 'listed' && offer.line_total_cents != null;
   const freshness = offer?.freshness.status || 'unknown';
   const stamp = toDate(offer?.freshness.source_timestamp);
   const promo = offer?.promotions.find(entry => entry.eligibility === 'eligible' || entry.eligibility === 'club_quote' ||
     entry.eligibility === 'membership_required' || entry.eligibility === 'basket_requirement');
+  const retailer = retailerForStore(store.id, store.gln);
+  const matching = promo?.club_id && promo.club_id !== '0' && retailer
+    ? memberships.find(member => member.clubId === promo.club_id && member.retailerId === retailer)
+    : undefined;
   return <article className="mz-offer-row">
     <div className="mz-list-stack-4 grow">
       <div className="mz-inline-wrap"><strong>{storeName(store)}</strong>
@@ -530,7 +687,13 @@ function OfferRow({ row }: { row: QuoteCell }) {
           {promo.description && <span>{promo.description}</span>}
           {promo.eligibility === 'eligible' && promo.offer_total_cents !== null && freshness === 'fresh' &&
             <span>אומדן מבצע לכמות שנבחרה <Money cents={promo.offer_total_cents} /></span>}
-          {promo.eligibility !== 'eligible' && <small className="subtle">ההטבה אינה כלולה במחיר המדף. נדרשת בדיקת תנאים או זכאות.</small>}
+          {promo.eligibility !== 'eligible' && <>
+            {promo.eligibility === 'club_quote' && promo.offer_total_cents !== null && freshness === 'fresh' &&
+              <span>אומדן מותנה לזכאים <Money cents={promo.offer_total_cents} /></span>}
+            <small className="subtle">{matching?.membershipState === 'declared'
+              ? 'הצהרתם על חברות במועדון. עדיין צריך לבדוק את תנאי הזכאות בקנייה.'
+              : 'ההטבה אינה כלולה במחיר המדף. נדרשת בדיקת תנאים או זכאות.'}</small>
+          </>}
         </div>
       </details>}
       {!listed && <small className="subtle">לא נמצא מחיר לכמות ולאריזה שנבחרו בסניף.</small>}
@@ -556,15 +719,17 @@ function packTarget(product: Product, quantity: number): { unit: 'g' | 'ml' | 'p
 }
 
 export function ProductDetails({ id, target, needId, announce }: SourceList & { id: string }) {
-  const { api, lists } = useApp();
+  const { api, lists, scope, identity: signedIn, online, draft } = useApp();
   const { search } = useLocation();
   const params = new URLSearchParams(search);
   const searchText = params.get('q') || '';
   const initialScope = params.get('region') || '';
-  const filter = params.get('medium');
+  const filters = readFilters(params);
+  const scannedCode = params.get('barcode')?.match(/^\d{8}$|^\d{12,14}$/u)?.[0];
   const area = useArea(initialScope, params.has('stores') ? (params.get('stores') || '').split(',').filter(Boolean) : undefined);
   const navigate = useNavigate();
   const [productResult, setProductResult] = useState<Result<ProductReply>>();
+  const [loyalty, setLoyalty] = useState<{ scope: string; memberships: S['Membership'][] }>();
   const product = productResult?.product ?? undefined;
   const [quote, setQuote] = useState<Result<S['BasketReply']>>();
   const [amount, setAmount] = useState<string | null>(null);
@@ -594,14 +759,27 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
   const key = area.selected.join(',');
   const thumb = useCatalogImage(product, productResult?.release_id);
   const write = useWrite(announce);
-  const historyUrl = targetPath('/search', target, {
+  const historyUrl = targetPath(scannedCode ? '/scan' : '/search', target, {
     ...(needId && { need: needId }),
     ...(searchText && { q: searchText }),
-    ...(filter && { medium: filter }),
+    ...filterParams(filters),
+    ...(scannedCode && { code: scannedCode }),
     ...(area.scope && { region: area.scope, stores: area.selected.join(',') }),
   });
   const differentQuantityBasis = Boolean(current && current.unit !== unit && !(unit === 'kg' && current.unit === 'g'));
   const alternativeTarget = product && validAmount ? packTarget(product, numericAmount) : undefined;
+
+  useEffect(() => {
+    if (!signedIn || !scope || !online || !quote?.lines.some(line =>
+      Object.values(line.stores).some(offer => offer.promotions.some(promo => promo.club_id && promo.club_id !== '0')))) return;
+    const controller = new AbortController();
+    void readPolicy(api, scope, draft?.id, controller.signal).then(policy => {
+      if (!controller.signal.aborted) setLoyalty({ scope, memberships: policy.memberships });
+    }).catch(() => {
+      if (!controller.signal.aborted) setLoyalty(undefined);
+    });
+    return () => controller.abort();
+  }, [api, draft?.id, online, quote, scope, signedIn]);
 
   useEffect(() => {
     if (!area.scope) return;
@@ -680,7 +858,7 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
     if (!product || !productResult || !area.scope || !validAmount || missing || (needId && !current)) return;
     const accepted = await write.run(async () => {
       const lookup = { product_id: product.id, regions: [area.scope] };
-      const requirements: Requirements = { ...oldIntent?.requirements, ...(filter === 'water' || filter === 'oil' ? { tuna_medium: filter } : {}) };
+      const requirements: Requirements = { ...filters, ...oldIntent?.requirements };
       const response = await api.catalog({ operation: 'resolve_intent', lookup, requirements,
         approval: { product_id: product.id, release_id: productResult.release_id },
       }) as unknown as Result<S['IntentReply']>;
@@ -745,7 +923,7 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
         <Icon name="storefront" /><span className="grow">בחירת סניפים{area.selected.length ? ' · ' + area.selected.length + ' סניפים' : ''}</span><Icon name="expand_more" />
       </Button>
       {quote && <Section title="הצעות בסניפים">
-        <div className="mz-item-list">{rows.map(row => <OfferRow key={row.store.id} row={row} />)}</div>
+        <div className="mz-item-list">{rows.map(row => <OfferRow key={row.store.id} row={row} memberships={online && loyalty?.scope === scope ? loyalty.memberships : []} />)}</div>
         <small className="subtle">המחירים מבוססים על מחירוני הסניפים. מלאי פיזי בסניף לא ידוע.</small>
       </Section>}
       {product && area.selected.length > 0 && <div className="mz-choice-row">
@@ -766,7 +944,7 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
       {alternatives && <Section title="חלופות מאותה משפחה">
         {!alternatives.candidates.length && <Notice tone="info">לא נמצאו חלופות עם בסיס מאומת להשוואה בהקשר הזה.</Notice>}
         <div className="mz-item-list">{alternatives.candidates.map(({ product: option }) => <ResultProduct key={option.id} product={option}
-          link={lookupLink(option, { target, needId, scope: area.scope, q: searchText, medium: filter ?? '' })} />)}</div>
+          link={lookupLink(option, { target, needId, scope: area.scope, q: searchText, filters })} />)}</div>
       </Section>}
       {product && <div className="action-bar mz-list-actions">
         <Button disabled={!validAmount || Boolean(oldIntent?.condition)} onClick={() => { setReplace(false); setAdding(true); }}>

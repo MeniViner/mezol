@@ -3,6 +3,7 @@ import { Button, ButtonLink, Money, Notice } from '../ui';
 import { householdClient } from '../../../sdk/client.mjs';
 import { AccountFrame, ActionRow, Section, ToggleRow, type AccountSession } from './account-session';
 import type { AccountServices, ConsentKey, Device, DirectoryStore, NoticeKind, SourceList } from './contracts';
+import { useDeviceNotices } from './device-notices';
 
 const permissionLabels: { key: ConsentKey; title: string; detail: string }[] = [
   { key: 'learning', title: 'למידה מתוך קניות', detail: 'הצעות למוצרים שחזרו בקניות סגורות' },
@@ -191,6 +192,7 @@ export function Notifications({ services, session }: { services: AccountServices
   const [drop, setDrop] = useState<number | null>(null);
   const [draft, setDraft] = useState<NoticeKind[] | null>(null);
   const kinds = draft ?? saved?.kinds ?? [];
+  const device = useDeviceNotices(session.profile?.scope, session.record?.queue.length ? [] : saved?.kinds ?? []);
   return <AccountFrame title="התראות באפליקציה" back="/account/privacy">
     {!services.identity ? <ButtonLink to="/account/sign-in?next=%2Faccount%2Fnotifications">התחברות לניהול התראות</ButtonLink> :
       <form className="ac-form" onSubmit={e => {
@@ -212,7 +214,14 @@ export function Notifications({ services, session }: { services: AccountServices
           value={drop ?? (saved?.minDropCents ?? 0) / 100} onChange={e => setDrop(Number(e.target.value))} disabled={!kinds.includes('price-drop')} /></label>
         <Button type="submit" disabled={!saved || session.busy}>שמירת הגדרות</Button>
       </form>}
-    <ForegroundOffers services={services} session={session} />
+    {services.identity && device.supported && <Section title="התראות במכשיר">
+      <p className="ac-description">אפשר לקבל התראה על תוצאות בדיקה שביקשת בזמן השימוש באפליקציה.</p>
+      <Button tone="secondary" disabled={!saved} aria-pressed={device.allowed} onClick={() => void device.toggle()}>
+        {device.allowed ? 'כיבוי התראות במכשיר' : 'הפעלת התראות במכשיר'}
+      </Button>
+      {device.error && <Notice tone="warning">{device.error}</Notice>}
+    </Section>}
+    <ForegroundOffers services={services} session={session} deliver={device.deliver} />
   </AccountFrame>;
 }
 
@@ -227,7 +236,9 @@ type OfferResult = {
   candidates: OfferCandidate[];
 };
 
-function ForegroundOffers({ services, session }: { services: AccountServices; session: AccountSession }) {
+function ForegroundOffers({ services, session, deliver }: {
+  services: AccountServices; session: AccountSession; deliver: (candidates: OfferCandidate[]) => Promise<void>;
+}) {
   const [lists, setLists] = useState<SourceList[]>([]);
   const [stores, setStores] = useState<DirectoryStore[]>([]);
   const [items, setItems] = useState<OfferLine[]>([]);
@@ -271,6 +282,7 @@ function ForegroundOffers({ services, session }: { services: AccountServices; se
       }) as OfferResult;
       if (data.scope !== profile.scope) throw Object.assign(new Error('identity_changed'), { status: 401 });
       setResult(data);
+      if (data.state === 'checked') void deliver(data.candidates).catch(() => {});
     });
   }
 

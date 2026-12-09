@@ -2,7 +2,7 @@
 
 | Dependency | Pinned identity |
 |---|---|
-| Application API | OpenAPI 0.7.0, shopper HTTP v1, application `0dded2da66f2dc240782e13d6c0152c8ce2228bf` |
+| Application API | OpenAPI 0.7.0, shopper HTTP v1, application base `0dded2da66f2dc240782e13d6c0152c8ce2228bf` |
 | Browser SDK | v1 import surface `/api/sdk/v1/client.mjs`; bundled directly from the pinned application checkout |
 | National price reader | `379035759d243dc7836e552220aca62326a4c054` |
 | Ashkelon reference | Lock records `f90104759dfceef0ed4565aea010d95867ffe5d0` as read-only. Frontend does not route to it directly |
@@ -23,4 +23,4 @@ Frontend work started on application `5acaff7` and reader `6c300e7`. It advanced
 
 The hosted synthetic API has a separate restricted browser transport, an HTTPS origin allowlist and a Firebase cohort. Its public health returned HTTP 200, its gated contract returned 403 without a key, and its documented preview-origin CORS preflight returned 204. Frontend hosted acceptance would require the owner-issued key, a designated account and the final preview origin on the allowlist. The existing service was used only for these probes. [Backend cloud integration](../backend-v0.7/cloud/README.md)
 
-No versioned backend guest purchase authorization is exposed. The app can collect and complete a guest shopping trip in its local journal; signed-in shopping uses the remote purchase contract. A signed-in cross-list atomic move needs a backend command with both list versions. A signed-in offline list editor needs a durable replay and conflict interface for the library-wide version. Account preference and shopping replay use their own SDK contexts.
+No versioned backend guest purchase authorization is exposed. The app can collect and complete a guest shopping trip in its local journal; signed-in shopping uses the remote purchase contract. A signed-in cross-list atomic move needs a backend command with both list versions. Signed-in offline list editing uses an account-scoped snapshot and replay queue with the library-wide revision. Lost acknowledgements replay the original operation ID. Draft writes depend on the backward-compatible name, creation and activation fields introduced in `b21d337`. The browser saves the selected visit and open shopping contexts for the authenticated scope. Discovering open private purchases on a new device would require a server endpoint. Account preference and shopping replay use their own SDK contexts. [Remediation and acceptance coverage](REMEDIATION_ACCEPTANCE.md)

@@ -21,7 +21,20 @@ MEZOL_E2E_FIXTURE_FILE=/path/printed/by/the/runner/fixture.json npm --prefix fro
 
 For a built preview, run `MEZOL_API_UPSTREAM=http://127.0.0.1:4396 MEZOL_FRONTEND_MODE=fixture MEZOL_FRONTEND_PORT=4399 npm --prefix frontend run preview`. Use `MEZOL_E2E_URL=http://127.0.0.1:4399` to run browser tests against it.
 
-## Run authenticated local tests
+## Run the CI-equivalent checks locally
+
+Install Java 21, Firebase CLI 15.29.0, and Chrome. Use the same reader checkout and Python environment as above. The runner allocates loopback ports and temporary state, builds both synthetic releases, starts the Auth and Firestore emulators, and runs against the production frontend build. It stops all services when the suite finishes.
+
+```sh
+npm ci --prefix frontend
+npm --prefix frontend run build
+npm --prefix frontend run test:unit
+node frontend/scripts/verify-e2e.mjs
+```
+
+For the Playwright-managed Chromium used in CI, run `cd frontend && npx playwright install chromium` and set `MEZOL_E2E_BUNDLED_CHROMIUM=1`. Pass a Playwright test filename or `--grep` to run a focused regression. [Remediation and acceptance coverage](REMEDIATION_ACCEPTANCE.md)
+
+## Configure an emulator manually
 
 Use a fresh demo Firebase project ID with local Auth and Firestore emulators. Apply the checked-in `firestore.rules` to the emulator. Start the local Node service with `MEZOL_FIREBASE_AUTH_PROJECT=demo-mezol-frontend`, `MEZOL_FIREBASE_USE_AUTH_EMULATOR=1`, and `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9499` in addition to the fixture variables. Start Vite with the same fixture flag, its upstream pointing to that Node service, and a local configuration such as:
 
@@ -49,6 +62,8 @@ Use disposable identities in the emulator. Leave Firebase configuration unset fo
   "regions": []
 }
 ```
+
+The backend must include the backward-compatible draft contract from commit `b21d337` before enabling authenticated writes from this frontend. That revision adds atomic creation, explicit activation and durable draft names to `/api/lists/v1/save-draft`. It also supports naming and activation in `compose-draft`. The shopping API and SDK routes stay on v1.
 
 The backend URL lives in the same-origin proxy configuration. Changing upstream or public app configuration does not require rebuilding the frontend. Health checks should confirm the contract version, catalog source kind and private 401/403 behavior before consumer access. Keep server secrets in the approved backend's environment.
 

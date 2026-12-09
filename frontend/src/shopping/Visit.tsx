@@ -4,23 +4,24 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app';
 import { Button, ButtonLink, Card, Icon, Money, Notice, Page, ProductThumb, Sheet, TopBar } from '../ui';
 import { shoppingScanSession } from '../../../sdk/client.mjs';
+import { shoppingPath } from './contexts';
 import { formatQuantity, friendlyError, localDate } from './Planning';
+import { PromotionReview } from './promotion-review';
 import { openStores, scopedLines } from './journal';
 import { aggregateEstimate, moneyInput } from './model';
 import type { Decision, Estimate, Line, Receipt, Session, SessionCommand, Visit } from './model';
 
 type Execute = (command: SessionCommand) => Promise<Session | null>;
-type Reallocation = (row: Line, store: string, quantity: number, product?: { productId: string; name: string; approval: Line['approval'] }) => Promise<boolean>;
+type Reallocation = (row: Line, store: string, quantity: number, product?: { productId: string; name: string; approval: Line['approval']; packageTarget: NonNullable<Line['packageTarget']> }) => Promise<boolean>;
 type Props = {
   page: string;
   session: Session;
   busy: boolean;
   execute: Execute;
   storeName: (id: string | null) => string;
-  chooseStore: (id: string | null) => void;
+  chooseStore: (id: string | null) => Promise<boolean>;
   currentStore: string | null;
   reallocation: Reallocation;
-  followRemainder: () => Promise<void>;
   addNeed: (name: string, quantity: number, unit: 'piece' | 'package' | 'g' | 'ml') => Promise<boolean>;
   pending?: ReactNode;
 };
@@ -100,7 +101,7 @@ function Inspection({ row, session, storeId, execute, busy }: { row: Line; sessi
     event.preventDefault();
     if (Number.isNaN(price)) { setError('יש להזין מחיר תקין עם עד שתי ספרות אחרי הנקודה.'); return; }
     const checked = await execute({ action: 'observe-shelf', observation: { id: row.id, storeId, unitCents: price, basis } });
-    if (checked) navigate('/shop');
+    if (checked) navigate(shoppingPath('/shop', session.sessionId));
   }
   return <form className="shopping-stack" onSubmit={save}>
     <div className="shopping-rule"><p className="subtle">תצפית מדף · נשמרת לקנייה הזו</p><h1>{row.name}</h1><p>כמות בתוכנית {formatQuantity(row)}</p></div>
@@ -235,7 +236,11 @@ function Exceptions({ row, session, storeName, storeId, reallocation, busy }: {
   const quantity = session.cart?.find(pick => pick.id === row.id)?.quantity ?? 0;
   const remaining = Math.max(0, row.quantity - quantity);
   const next = openStores(session).filter(id => id != null && id !== storeId) as string[];
-  const canSubstitute = Boolean(row.packageTarget && row.productId && !row.requirements?.exact_product_id && !row.requirements?.product_id);
+  const availableTarget = row.packageTarget && (!quantity ? row.packageTarget
+    : row.packageMatch ? { ...row.packageTarget, quantity: row.packageTarget.quantity - quantity * row.packageMatch.perPackage }
+    : null);
+  const canSubstitute = Boolean(availableTarget && availableTarget.quantity > 0 && row.productId &&
+    !row.requirements?.exact_product_id && !row.requirements?.product_id);
   async function alternativesForRemainder() {
     setDecision('alternative');
     setMessage('');
@@ -246,11 +251,8 @@ function Exceptions({ row, session, storeName, storeId, reallocation, busy }: {
     }
     setChecking(true);
     try {
-      const target = {
-        unit: row.packageTarget!.unit,
-        quantity: row.packageTarget!.quantity,
-        allow_excess: row.packageTarget!.allowExcess,
-      };
+      if (!availableTarget) return;
+      const target = { unit: availableTarget.unit, quantity: availableTarget.quantity, allow_excess: availableTarget.allowExcess };
       const reply = await api.catalog({
         operation: 'alternatives', release_id: session.remaining.releaseId,
         source_product_id: row.productId!, mode: 'suggest', text: row.name,
@@ -264,14 +266,14 @@ function Exceptions({ row, session, storeName, storeId, reallocation, busy }: {
     } catch (error) { setMessage(friendlyError(error)); } finally { setChecking(false); }
   }
   async function apply() {
-    if (decision === 'later') { navigate('/shop'); return; }
-    if (decision === 'summary') { navigate(session.cart?.length ? '/checkout/review' : '/summary'); return; }
+    if (decision === 'later') { navigate(shoppingPath('/shop', session.sessionId)); return; }
+    if (decision === 'summary') { navigate(shoppingPath(session.cart?.length ? '/checkout/review' : '/summary', session.sessionId)); return; }
     if (decision.startsWith('move:')) {
       await reallocation(row, decision.slice(5), remaining);
       return;
     }
     const candidate = alternatives.find(item => item.product.id === approved);
-    if (!candidate?.approval_lookup || !candidate.quantity || !storeId || quantity > 0) return;
+    if (!candidate?.approval_lookup || !candidate.quantity || !storeId || !availableTarget) return;
     setChecking(true);
     try {
       const confirmed = await api.catalog({
@@ -282,13 +284,14 @@ function Exceptions({ row, session, storeName, storeId, reallocation, busy }: {
       if (confirmed.state !== 'confirmed' || confirmed.selected_product_id !== candidate.product.id) throw new Error('יש לבדוק את החלופה מחדש.');
       await reallocation(row, storeId, Number(candidate.quantity.commercial_quantity), {
         productId: candidate.product.id, name: candidate.product.name, approval: { lookup: candidate.approval_lookup, releaseId: epoch },
+        packageTarget: availableTarget,
       });
     } catch (error) { setMessage(friendlyError(error)); } finally { setChecking(false); }
   }
   return <div className="shopping-stack">
     <div className="shopping-identity shopping-rule"><ProductThumb name={row.name}/><div><h1>{row.name}</h1><p>נדרש {formatQuantity(row)} · נאסף <bdi>{quantity}</bdi> · נותר <bdi>{remaining}</bdi></p></div></div>
     <fieldset className="shopping-paper shopping-fieldset"><legend>מה לעשות עם הכמות שלא נמצאה?</legend>
-      {canSubstitute && quantity === 0 && <label className="shopping-choice"><input type="radio" name="resolution" checked={decision === 'alternative'} onChange={() => void alternativesForRemainder()}/><span><strong>למצוא חלופה בסניף זה</strong><small>אישור נפרד לאריזה מתאימה</small></span></label>}
+      {canSubstitute && <label className="shopping-choice"><input type="radio" name="resolution" checked={decision === 'alternative'} onChange={() => void alternativesForRemainder()}/><span><strong>למצוא חלופה בסניף זה</strong><small>אישור נפרד לאריזה מתאימה</small></span></label>}
       {next.map(store => <label className="shopping-choice" key={store}><input type="radio" name="resolution" checked={decision === 'move:' + store} onChange={() => setDecision('move:' + store)}/><span><strong>להעביר ל{storeName(store)}</strong><small>רק הכמות שלא נאספה תיכלל בתיקון</small></span></label>)}
       <label className="shopping-choice"><input type="radio" name="resolution" checked={decision === 'later'} onChange={() => setDecision('later')}/><span><strong>להשאיר פתוח</strong><small>אפשר להמשיך לאסוף ולבחור בהמשך</small></span></label>
       <label className="shopping-choice"><input type="radio" name="resolution" checked={decision === 'summary'} onChange={() => setDecision('summary')}/><span><strong>להמשיך לסיום ולבחירת יתרה</strong><small>אפשר להעביר לקנייה הבאה או לוותר במפורש</small></span></label>
@@ -320,9 +323,9 @@ function AddNeed({ add, busy }: { add: Props['addNeed']; busy: boolean }) {
   </form>;
 }
 
-function StopCheckout({ session, store, name, picked, estimate, pending, busy, execute, onNext }: {
+function StopCheckout({ session, store, name, picked, estimate, pending, busy, execute }: {
   session: Session; store: string | null; name: string; picked: Line[]; estimate: Estimate; pending?: ReactNode;
-  busy: boolean; execute: Execute; onNext: (session: Session) => void;
+  busy: boolean; execute: Execute;
 }) {
   const [amount, setAmount] = useState('');
   const [confirmZero, setConfirmZero] = useState(false);
@@ -336,11 +339,10 @@ function StopCheckout({ session, store, name, picked, estimate, pending, busy, e
       setValidation('יש לבדוק את התשלום. סכום אפס דורש אישור, וניתן להזין סכום חיובי רק כשנאספו פריטים.');
       return;
     }
-    const saved = await execute({ action: 'close-stop', stop: { storeId: store, paidCents: cents, paymentScope: scope } });
-    if (saved) onNext(saved);
+    await execute({ action: 'close-stop', stop: { storeId: store, paidCents: cents, paymentScope: scope } });
   }
   return <Page className="shopping-page shopping-task-page">
-    <TopBar title={'סיום ב' + name} back="/checkout/review"/>
+    <TopBar title={'סיום ב' + name} back={shoppingPath('/checkout/review', session.sessionId)}/>
     <form className="shopping-stack" onSubmit={close}>
       {pending}
       <div className="shopping-dual">
@@ -360,12 +362,12 @@ function StopCheckout({ session, store, name, picked, estimate, pending, busy, e
         {!picked.length && <p className="shopping-line">לא נמצאו פריטים בעגלה.</p>}
       </div></section>
       {validation && <Notice tone="error">{validation}</Notice>}
-      <div className="action-bar shopping-actions"><Button type="submit" disabled={busy}>אישור סיום בסניף</Button><ButtonLink tone="secondary" to="/shop">חזרה לאיסוף</ButtonLink></div>
+      <div className="action-bar shopping-actions"><Button type="submit" disabled={busy}>אישור סיום בסניף</Button><ButtonLink tone="secondary" to={shoppingPath('/shop', session.sessionId)}>חזרה לאיסוף</ButtonLink></div>
     </form>
   </Page>;
 }
 
-export function VisitScreens({ page, session, currentStore, chooseStore, storeName, execute, busy, reallocation, addNeed, followRemainder, pending }: Props) {
+export function VisitScreens({ page, session, currentStore, chooseStore, storeName, execute, busy, reallocation, addNeed, pending }: Props) {
   const navigate = useNavigate();
   const [query] = useSearchParams();
   const [quantity, setQuantity] = useState<Line | null>(null);
@@ -374,9 +376,18 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
   const [filter, setFilter] = useState('');
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [reorder, setReorder] = useState(false);
+  const [skipping, setSkipping] = useState(false);
+  const [retained, setRetained] = useState<string[]>([]);
+  const forSession = (path: string) => shoppingPath(path, session.sessionId);
   const stores = openStores(session);
   const store = stores.includes(currentStore) ? currentStore : stores[0] ?? null;
   const name = storeName(store);
+  const requestedVisit = query.get('visit');
+  const closedVisit = page === '/checkout/close' && requestedVisit !== null && session.receipts.some(receipt =>
+    (receipt.storeId ?? 'manual') === requestedVisit);
+  useEffect(() => {
+    if (closedVisit) navigate(shoppingPath(stores.length && session.remaining.lines.length ? '/transition' : '/summary', session.sessionId), { replace: true });
+  }, [closedVisit, navigate, session.sessionId, session.remaining.lines.length, stores.length]);
   const baseLines = scopedLines(session, store);
   const pickedById = new Map(session.cart?.filter(row => row.storeId === store).map(row => [row.id, row.quantity]));
   const picked = baseLines.flatMap(row => pickedById.has(row.id) ? [{ ...row, quantity: pickedById.get(row.id)! }] : []);
@@ -391,7 +402,11 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
   const requested = session.totals.needs.requested;
   const planned = aggregateEstimate(session.remaining.lines.filter(value => value.storeId === store));
   const percent = visit.allocatedNeeds ? 100 * visit.fullyCollectedNeeds / visit.allocatedNeeds : 0;
-  useEffect(() => { setFilter(''); }, [store, session.sessionId]);
+  useEffect(() => {
+    setFilter('');
+    setSkipping(false);
+    setRetained([]);
+  }, [store, session.sessionId]);
 
   async function collect(row: Line, quantity: number) {
     const result = await execute({ action: 'collect', pick: { id: row.id, quantity, storeId: store } });
@@ -408,29 +423,31 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
       <div><strong>{item.name}</strong><div className="subtle">{formatQuantity(item)}</div></div>
     </div>{actions ?? <strong><Money cents={item.estimateCents}/></strong>}</div>;
   }
-  function closeNext(saved: Session) {
-    const next = openStores(saved);
-    chooseStore(next[0] ?? null);
-    navigate(next.length && saved.remaining.lines.length ? '/transition' : '/summary');
+  async function skipVisit() {
+    if (picked.length || baseLines.some(item => !retained.includes(item.id))) return;
+    await execute({ action: 'close-stop', stop: { storeId: store, paidCents: null } });
   }
+
   const quantitySheet = quantity && <QuantitySheet key={quantity.id} row={quantity} quantity={pickedById.get(quantity.id) ?? 0}
     busy={busy} close={() => setQuantity(null)} submit={value => collect(quantity, value)}/>;
   const picksCount = Math.min(visit.fullyCollectedNeeds, visit.allocatedNeeds);
 
-  if (page === '/shop/add') return <Page className="shopping-page"><TopBar title="הוספת צורך לקנייה" back="/shop"/>{pending}
+  if (page === '/shop/add') return <Page className="shopping-page"><TopBar title="הוספת צורך לקנייה" back={forSession('/shop')}/>{pending}
     <AddNeed add={addNeed} busy={busy}/></Page>;
-  if (page === '/shop/shelf' && row) return <Page className="shopping-page"><TopBar title="עדכון מחיר מדף" back="/shop"/>{pending}
+  if (page === '/shop/shelf' && row) return <Page className="shopping-page"><TopBar title="עדכון מחיר מדף" back={forSession('/shop')}/>{pending}
     <Inspection key={row.id} row={row} session={session} storeId={store} execute={execute} busy={busy}/></Page>;
-  if (page === '/shop/missing' && row) return <Page className="shopping-page shopping-task-page"><TopBar title="לא מצאת את המוצר?" back="/shop"/>{pending}
+  if (page === '/shop/missing' && row) return <Page className="shopping-page shopping-task-page"><TopBar title="לא מצאת את המוצר?" back={forSession('/shop')}/>{pending}
     <Exceptions key={row.id} row={row} session={session} storeName={storeName} storeId={store} reallocation={reallocation} busy={busy}/></Page>;
-  if (page === '/shop/verify') return <Page className="shopping-page"><TopBar title="בדיקת ברקוד בסניף" back="/shop"/>{pending}
-    <VerifyBarcode lines={baseLines} pick={async item => { navigate('/shop'); setQuantity(item); }}/>{quantitySheet}</Page>;
-  if (page === '/checkout/close') return <StopCheckout key={store} session={session} store={store} name={name} picked={picked} pending={pending} estimate={estimate} busy={busy} execute={execute} onNext={closeNext}/>;
+  if (page === '/shop/verify') return <Page className="shopping-page"><TopBar title="בדיקת ברקוד בסניף" back={forSession('/shop')}/>{pending}
+    <VerifyBarcode lines={baseLines} pick={async item => { navigate(forSession('/shop')); setQuantity(item); }}/>{quantitySheet}</Page>;
+  if (closedVisit) return <Page role="status">פותחים את המשך הקנייה…</Page>;
+  if (page === '/checkout/close' && stores.length && !session.finished) return <StopCheckout key={store} session={session} store={store} name={name} picked={picked} pending={pending} estimate={estimate} busy={busy} execute={execute}/>;
   if (page === '/checkout' || page === '/checkout/review') return <Page className="shopping-page">
-    <TopBar title="סיכום לפני הקופה" back="/shop"/><div className="shopping-stack">
+    <TopBar title="סיכום לפני הקופה" back={forSession('/shop')}/><div className="shopping-stack">
       {pending}
       <AmountHero cents={meaningfulAmount(estimate)} label={estimate.totalCents == null ? 'אומדן חלקי בעגלה' : 'אומדן בעגלה'}><strong className="shopping-green-text">{picksCount} מתוך {visit.allocatedNeeds} צרכים נאספו</strong></AmountHero>
       {estimate.promotionExplanation && <Notice>{estimate.promotionExplanation.text}</Notice>}
+      <PromotionReview session={session} visit={visit} busy={busy} onTransfer={reallocation}/>
       <section><h2>בעגלה כרגע ({picked.length})</h2><div className="shopping-paper">
         {!picked.length && <p className="shopping-line">אין פריטים בעגלה.</p>}
         {picked.map(item => allocationLine(item, <div className="shopping-row-actions"><Button tone="quiet" disabled={busy} onClick={() => setQuantity(baseLines.find(line => line.id === item.id) ?? item)}>עריכה</Button><Button tone="quiet" disabled={busy} onClick={() => void collect(item, 0)}>החזרה למדף</Button></div>))}
@@ -438,8 +455,8 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
       {unpicked.length > 0 && <section><h2>נותרו לאיסוף ({unpicked.length})</h2><div className="shopping-paper">{unpicked.map(item =>
         allocationLine({ ...item, quantity: item.quantity - (pickedById.get(item.id) ?? 0) }, <span className="shopping-tag shopping-warning">יישאר ביתרה פתוחה</span>))}</div></section>}
       {session.undoableOperationId && <Button tone="quiet" disabled={busy} onClick={() => void execute({ action: 'undo', undoOf: session.undoableOperationId! })}>ביטול שינוי אחרון</Button>}
-      <ButtonLink to="/checkout/close">המשך לסיום ב{name}</ButtonLink>
-      <ButtonLink to="/shop" tone="quiet">חזרה לאיסוף</ButtonLink>
+      <ButtonLink to={forSession('/checkout/close?visit=' + encodeURIComponent(store ?? 'manual'))}>המשך לסיום ב{name}</ButtonLink>
+      <ButtonLink to={forSession('/shop')} tone="quiet">חזרה לאיסוף</ButtonLink>
     </div>{quantitySheet}
   </Page>;
   if (page === '/transition') return <Page className="shopping-page">
@@ -452,19 +469,38 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
         {!baseLines.length && <p className="shopping-line">אין כרגע צרכים ששויכו לסניף זה.</p>}
       </div></section>}
       {openUnallocated.length > 0 && <Notice tone="warning">{openUnallocated.length} צרכים נותרו ללא סניף או מחיר.</Notice>}
-      {stores.length > 0 && <Button onClick={() => { chooseStore(store); navigate('/shop'); }}>פתיחת {name}</Button>}
-      <div className="shopping-dual"><Button tone="secondary" onClick={() => setReorder(true)}>שינוי או דילוג</Button><ButtonLink tone="secondary" to="/summary">סיום הקנייה</ButtonLink></div>
+      {stores.length > 0 && <Button disabled={busy} onClick={async () => {
+        if (await chooseStore(store)) navigate(forSession('/shop'));
+      }}>פתיחת {name}</Button>}
+      <div className="shopping-dual"><Button tone="secondary" onClick={() => setReorder(true)}>שינוי או דילוג</Button><ButtonLink tone="secondary" to={forSession('/summary')}>סיום הקנייה</ButtonLink></div>
       {reorder && <Sheet title="בחירת המשך לקנייה" onClose={() => setReorder(false)}><div className="shopping-stack">
-        {stores.map(value => <Button tone="secondary" key={value ?? 'manual'} onClick={() => { chooseStore(value); setReorder(false); }}>{storeName(value)}</Button>)}
-        <ButtonLink to="/plan?replan=1">חישוב מחדש ליתרה</ButtonLink>
+        {stores.map(value => <Button tone="secondary" key={value ?? 'manual'} disabled={busy} onClick={async () => {
+          if (await chooseStore(value)) setReorder(false);
+        }}>{storeName(value)}</Button>)}
+        {store !== null && <Button tone="secondary" onClick={() => { setReorder(false); setSkipping(true); }}>דילוג על {name}</Button>}
+        <ButtonLink to={shoppingPath('/plan', session.sessionId, { replan: true })}>חישוב מחדש ליתרה</ButtonLink>
         <ButtonLink tone="quiet" to="/">השהיה וחזרה לבית</ButtonLink>
       </div></Sheet>}
+      {skipping && <Sheet title={'דילוג על ' + name} onClose={() => setSkipping(false)}>
+        <div className="shopping-stack">
+          {picked.length > 0 ? <Notice tone="warning">יש לסגור את הקנייה של הפריטים שכבר נאספו או להחזיר אותם למדף לפני דילוג.</Notice> : <>
+            <Notice>הצרכים מהסניף יישארו פתוחים לתכנון מחדש. לא יירשם סכום לתשלום.</Notice>
+            {baseLines.map(item => <label className="shopping-check-label" key={item.id}>
+              <input type="checkbox" checked={retained.includes(item.id)} onChange={event =>
+                setRetained(previous => event.target.checked ? [...previous, item.id] : previous.filter(id => id !== item.id))}/>
+              להשאיר ביתרה: {item.name} · {formatQuantity(item)}
+            </label>)}
+            <Button disabled={busy || baseLines.some(item => !retained.includes(item.id))} onClick={() => void skipVisit()}>אישור דילוג ושמירת היתרה</Button>
+          </>}
+          <Button tone="quiet" onClick={() => { setSkipping(false); setRetained([]); }}>חזרה לבחירת סניף</Button>
+        </div>
+      </Sheet>}
     </div>
   </Page>;
   if (page === '/summary') {
     const paid = session.totals.actualPaidCents;
     const balance = session.remaining.lines;
-    return <Page className="shopping-page"><TopBar title={session.finished ? 'סיכום קנייה' : 'סקירת סיום הקנייה'} back={session.finished ? '/history' : '/transition'}/>
+    return <Page className="shopping-page"><TopBar title={session.finished ? 'סיכום קנייה' : 'סקירת סיום הקנייה'} back={session.finished ? '/history' : forSession('/transition')}/>
       <div className="shopping-stack">
         {pending}
         <section className="shopping-editorial">
@@ -490,13 +526,13 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
         </div></section>}
         {session.cart?.length ? <Notice tone="warning">יש לסגור את הביקור או להחזיר את הפריטים שבעגלה לפני סיום הקנייה.</Notice> : null}
         {session.finished
-          ? <>{session.remainderSessionId && <Button disabled={busy} onClick={() => void followRemainder()}>פתיחת הקנייה הבאה</Button>}<ButtonLink to="/history">להיסטוריית הקניות</ButtonLink></>
+          ? <>{session.remainderSessionId && <ButtonLink to={shoppingPath('/shop', session.remainderSessionId)}>פתיחת הקנייה הבאה</ButtonLink>}<ButtonLink to="/history">להיסטוריית הקניות</ButtonLink></>
           : <><Button disabled={busy || Boolean(session.cart?.length) || balance.some(row => !decisions[row.id])} onClick={() => void endTrip()}>סיום קנייה ושמירה בהיסטוריה</Button>
-              <ButtonLink tone="quiet" to={session.cart?.length ? '/checkout/review' : '/transition'}>להמשיך לקנות</ButtonLink></>}
+              <ButtonLink tone="quiet" to={forSession(session.cart?.length ? '/checkout/review' : '/transition')}>להמשיך לקנות</ButtonLink></>}
       </div>
     </Page>;
   }
-  if (!stores.length || session.finished) return <Page><TopBar title="מצב קנייה" back="/"/>{pending}<ButtonLink to="/summary">לסיכום הקנייה</ButtonLink></Page>;
+  if (!stores.length || session.finished) return <Page><TopBar title="מצב קנייה" back="/"/>{pending}<ButtonLink to={forSession('/summary')}>לסיכום הקנייה</ButtonLink></Page>;
   return <Page className="shopping-page shopping-task-page">
     <TopBar title={name} back="/"><button className="shopping-icon" type="button" aria-label="אפשרויות קנייה" onClick={() => setGlobalMenu(true)}><Icon name="more_horiz"/></button></TopBar>
     <div className="shopping-stack">
@@ -506,8 +542,8 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
         <div className="shopping-progress-track" role="progressbar" aria-label="התקדמות בסניף" aria-valuenow={picksCount} aria-valuemax={visit.allocatedNeeds || 1} aria-valuemin={0}><span style={{ inlineSize: percent + '%' }}/></div>
         <div className="subtle">אומדן לסניף <Money cents={meaningfulAmount(planned)}/> {estimate.totalCents == null && picked.length > 0 && '· אומדן עגלה חלקי'}</div>
       </Card>
-      {visit.promotionReview?.length ? <Notice tone="warning">כדאי לבדוק את תנאי המבצעים לפני סגירת הביקור.</Notice> : null}
-      <div className="shopping-pills shopping-department-filters" aria-label="סינון לפי מחלקה">
+      <PromotionReview session={session} visit={visit} busy={busy} onTransfer={reallocation}/>
+      <div className="shopping-pills shopping-department-filters" role="group" aria-label="סינון לפי מחלקה">
         <button type="button" aria-pressed={filter === ''} onClick={() => setFilter('')}>הכל ({baseLines.length})</button>
         {groups.map(group => <button type="button" key={group} aria-pressed={filter === group} onClick={() => setFilter(group)}>{group}</button>)}
       </div>
@@ -541,18 +577,18 @@ export function VisitScreens({ page, session, currentStore, chooseStore, storeNa
       {session.undoableOperationId && <Button tone="quiet" disabled={busy} onClick={() => void execute({ action: 'undo', undoOf: session.undoableOperationId! })}>ביטול הפעולה האחרונה</Button>}
     </div>
     <div className="action-bar shopping-onehand">
-      <ButtonLink to="/shop/add" tone="secondary" aria-label="הוספת צורך לקנייה"><Icon name="add"/></ButtonLink>
-      <ButtonLink to="/shop/verify" tone="secondary" aria-label="בדיקת ברקוד"><Icon name="barcode_scanner"/></ButtonLink>
-      <ButtonLink to="/checkout/review">סיום בסניף</ButtonLink>
+      <ButtonLink to={forSession('/shop/add')} tone="secondary" aria-label="הוספת צורך לקנייה"><Icon name="add"/></ButtonLink>
+      <ButtonLink to={forSession('/shop/verify')} tone="secondary" aria-label="בדיקת ברקוד"><Icon name="barcode_scanner"/></ButtonLink>
+      <ButtonLink to={forSession('/checkout/review')}>סיום בסניף</ButtonLink>
     </div>
     {menu && <Sheet title={menu.name} onClose={() => setMenu(null)}><div className="shopping-stack">
       <Button tone="secondary" disabled={busy} onClick={() => { setQuantity(menu); setMenu(null); }}>עדכון כמות</Button>
-      <ButtonLink tone="secondary" to={'/shop/missing?need=' + encodeURIComponent(menu.id)} onClick={() => setMenu(null)}>המוצר חסר</ButtonLink>
-      <ButtonLink tone="secondary" to={'/shop/shelf?need=' + encodeURIComponent(menu.id)} onClick={() => setMenu(null)}>עדכון מחיר מדף</ButtonLink>
+      <ButtonLink tone="secondary" to={forSession('/shop/missing?need=' + encodeURIComponent(menu.id))} onClick={() => setMenu(null)}>המוצר חסר</ButtonLink>
+      <ButtonLink tone="secondary" to={forSession('/shop/shelf?need=' + encodeURIComponent(menu.id))} onClick={() => setMenu(null)}>עדכון מחיר מדף</ButtonLink>
     </div></Sheet>}
     {globalMenu && <Sheet title="אפשרויות בסניף" onClose={() => setGlobalMenu(false)}><div className="shopping-stack">
-      <ButtonLink tone="secondary" to="/transition">סניפים ויתרה</ButtonLink>
-      <ButtonLink tone="secondary" to="/plan?replan=1">תכנון יתרה</ButtonLink>
+      <ButtonLink tone="secondary" to={forSession('/transition')}>סניפים ויתרה</ButtonLink>
+      <ButtonLink tone="secondary" to={shoppingPath('/plan', session.sessionId, { replan: true })}>תכנון יתרה</ButtonLink>
       <ButtonLink tone="quiet" to="/">השהיה וחזרה לבית</ButtonLink>
     </div></Sheet>}
     {quantitySheet}

@@ -91,7 +91,7 @@ try {
   ]);
 
   const servingEnv = {
-    ...process.env, HOST: local, MEZOL_NATIONAL_SHOPPING: '1', MEZOL_SERVING_DATA_KIND: 'synthetic_fixture',
+    ...process.env, HOST: local, MEZOL_API_REQUESTS_PER_MINUTE: '1200', MEZOL_NATIONAL_SHOPPING: '1', MEZOL_SERVING_DATA_KIND: 'synthetic_fixture',
     MEZOL_SERVING_AT: '2026-12-08T08:00:00Z', MEZOL_SERVING_ROOT: engine, MEZOL_SERVING_PYTHON: python,
     MEZOL_FIREBASE_AUTH_PROJECT: project, MEZOL_FIREBASE_USE_AUTH_EMULATOR: '1',
     FIREBASE_AUTH_EMULATOR_HOST: local + ':' + auth, FIRESTORE_EMULATOR_HOST: local + ':' + firestore,

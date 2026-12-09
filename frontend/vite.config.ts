@@ -24,7 +24,7 @@ function offlineShell(): Plugin {
     apply: 'build',
     generateBundle(_options, bundle) {
       const files = Object.keys(bundle).filter(name => name !== 'index.html');
-      const version = createHash('sha256').update('shell-v1|' + files.join('|')).digest('hex').slice(0, 12);
+      const version = createHash('sha256').update('shell-v2|' + files.join('|')).digest('hex').slice(0, 12);
       this.emitFile({
         type: 'asset',
         fileName: 'offline-shell.js',
@@ -40,6 +40,16 @@ self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys
     .filter(key => key.startsWith('mezol-shell-') && key !== cacheName)
     .map(key => caches.delete(key)))).then(() => self.clients.claim()));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  if (event.notification.data?.url !== '/account/notifications') return;
+  const target = new URL('account/notifications', scope).href;
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async clients => {
+    const existing = clients.find(client => client.url === target);
+    if (existing) return existing.focus();
+    return self.clients.openWindow(target);
+  }));
 });
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);

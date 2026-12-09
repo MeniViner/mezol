@@ -303,12 +303,15 @@
 .shopping-plan-controls .button-secondary { background: var(--surface); color: var(--ink); border-color: var(--line); }
 .shopping-options > summary { min-block-size: var(--touch); align-content: center; cursor: pointer; color: var(--primary); }
 .shopping-department-filters {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  flex-wrap: wrap;
   padding: 4px;
 }
-.shopping-department-filters button { flex: none; }
+.shopping-department-filters button {
+  min-inline-size: var(--touch);
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 @media (max-width: 800px) and (orientation: landscape) {
   .shopping-task-page { min-block-size: 0; }

@@ -30,11 +30,27 @@ export type DataMode = 'online' | 'fixture';
 
 export type IntegrationSession = { origin: string; key: string };
 
+// The shared SDK already exposes a numeric Retry-After on HTTP errors.
+async function fetchWithRetryAfter(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const response = await fetch(input, init);
+  if (response.status !== 429 && response.status !== 503) return response;
+  const header = response.headers.get('retry-after');
+  if (!header || /^\d+$/.test(header)) return response;
+  const deadline = Date.parse(header);
+  if (!Number.isFinite(deadline)) return response;
+  const serverTime = Date.parse(response.headers.get('date') ?? '');
+  const delay = Math.max(0, Math.ceil((deadline - (Number.isFinite(serverTime) ? serverTime : Date.now())) / 1000));
+  const headers = new Headers(response.headers);
+  headers.set('retry-after', String(Math.min(99_999, delay)));
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 export function makeApi(dataMode: DataMode, token: () => Promise<string | null>, integration?: IntegrationSession): Api {
   const options = {
     token,
     origin: integration?.origin ?? location.origin,
     integrationKey: integration?.key,
+    fetcher: fetchWithRetryAfter,
   };
   const client = createMeZolClient(options);
   return {

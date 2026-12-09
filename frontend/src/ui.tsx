@@ -1,5 +1,5 @@
 import {
-  useEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode,
+  useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode,
 } from 'react';
 import { Link, useLocation, type LinkProps } from 'react-router-dom';
 import { useApp } from './app';
@@ -89,17 +89,26 @@ export function Money({ cents, className }: { cents?: number | null; className?:
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useId();
   useEffect(() => {
     const element = dialog.current;
-    if (element && !element.open) element.showModal();
-    return () => { if (element?.open) element.close(); };
+    if (!element) return;
+    const trigger = document.activeElement;
+    if (!element.open) element.showModal();
+    return () => {
+      const focus = document.activeElement;
+      if (element.open) element.close();
+      if ((focus === document.body || element.contains(focus)) && trigger instanceof HTMLElement && trigger.isConnected) {
+        trigger.focus({ preventScroll: true });
+      }
+    };
   }, []);
-  return <dialog className="sheet" ref={dialog} aria-label={title} onCancel={event => {
+  return <dialog className="sheet" ref={dialog} aria-labelledby={heading} onCancel={event => {
     event.preventDefault();
     onClose();
   }}>
     <div className="row sheet-heading">
-      <h2 className="grow">{title}</h2>
+      <h2 className="grow" id={heading}>{title}</h2>
       <button className="icon-button" type="button" aria-label="סגירה" onClick={onClose}><Icon name="close" /></button>
     </div>
     {children}
