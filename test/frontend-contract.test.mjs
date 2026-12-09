@@ -202,3 +202,29 @@ test('department proposals require consent and repeated trips at the same store;
   now = 60001;
   assert.equal(admit('c'), true);
 });
+
+test('a reviewed product attribute evicts earlier cache entries and requires online revalidation', async () => {
+  const release = 'b'.repeat(64),
+    request = { operation: 'search', text: 'חלב' };
+  let mode = 'ordinary';
+  const client = createMeZolClient({
+    origin: 'http://127.0.0.1',
+    fetcher: async () => {
+      if (mode === 'offline') throw new Error('offline');
+      return Response.json({
+        schema_version: 1,
+        release_id: release,
+        products: [],
+        source_context: mode === 'restricted' ? { attribute_evidence: 'online_required' } : {}
+      });
+    }
+  });
+  await client.catalog(request);
+  mode = 'restricted';
+  await client.catalog(request);
+  mode = 'offline';
+  await assert.rejects(
+    client.catalog(request, { fallbackRelease: release }),
+    (e) => e.code === 'network_unavailable'
+  );
+});

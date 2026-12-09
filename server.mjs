@@ -36,6 +36,16 @@ const SESSION_DAYS = 60;
 mkdirSync(DATA_DIR, { recursive: true });
 const store = createStore(env, DATA_DIR);
 const executeServing = servingExecutor(env);
+function checkedOrigin(value) {
+  try {
+    const url=new URL(value);
+    if (['http:','https:'].includes(url.protocol) && !url.username && !url.password &&
+        url.pathname==='/' && !url.search && !url.hash) return url.origin;
+  } catch {}
+  return null;
+}
+const publicOrigin = env.MEZOL_PUBLIC_ORIGIN ? checkedOrigin(env.MEZOL_PUBLIC_ORIGIN) : null;
+if (env.MEZOL_PUBLIC_ORIGIN && !publicOrigin) throw new Error('Invalid MEZOL_PUBLIC_ORIGIN');
 const admitApi = requestBudget(Number(env.MEZOL_API_REQUESTS_PER_MINUTE ?? 240));
 const readTravelEstimate = travelEstimates(env.MEZOL_ROUTE_EVIDENCE_ROOT);
 const firebaseOwner = firebasePurchaseAuth(env, HOST);
@@ -335,9 +345,8 @@ const server = http.createServer(async (req, res) => {
       throw fail(429, 'API request budget reached');
     }
     if (u.pathname.startsWith('/api/') && req.method !== 'GET' && req.headers.origin) {
-      let origin;
-      try { origin = new URL(req.headers.origin); } catch {}
-      if (!origin || !['http:', 'https:'].includes(origin.protocol) || origin.host !== req.headers.host) {
+      const expected = publicOrigin ?? checkedOrigin((req.socket.encrypted ? 'https://' : 'http://') + req.headers.host);
+      if (!expected || checkedOrigin(req.headers.origin) !== expected) {
         throw fail(403, 'cross-site request');
       }
     }

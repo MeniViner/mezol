@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -29,6 +30,36 @@ test('synthetic fixture runs through a real release, regional API, SDK, durable 
       { env: { ...process.env, PYTHONPATH: engine, PYTHONDONTWRITEBYTECODE: '1' } }
     );
     const data = JSON.parse(await readFile(join(dir, 'fixture.json'), 'utf8'));
+    const termsFile = join(dir, 'basket-terms.json');
+    const rule = {
+      id: 'fixture-milk-eggs',
+      store_id: data.stores['demo-a'],
+      club_id: '0',
+      method: 'fixed_package_bundle',
+      qualifying_basis: 'listed_before_discounts',
+      stacking: 'exclusive_in_store',
+      uses_per_visit: 1,
+      starts_at: '2026-12-08T00:00:00Z',
+      ends_at: '2026-12-09T00:00:00Z',
+      verified_at: '2026-12-08T00:00:00Z',
+      source_ref: 'canonical synthetic package group',
+      proof_sha256: createHash('sha256').update('synthetic milk and eggs only').digest('hex'),
+      components: [
+        { product_id: data.products.milk.product_id, packages: 2 },
+        { product_id: data.products.eggs.product_id, packages: 1 }
+      ],
+      group_price_cents: 2200
+    };
+    await writeFile(
+      termsFile,
+      JSON.stringify({
+        schema_version: 1,
+        kind: 'synthetic_fixture',
+        currency: 'ILS',
+        release_id: data.release_id,
+        rules: [rule]
+      })
+    );
     const child = spawn(process.execPath, [join(app, 'server.mjs')], {
       env: {
         PATH: process.env.PATH,
@@ -40,6 +71,8 @@ test('synthetic fixture runs through a real release, regional API, SDK, durable 
         MEZOL_SERVING_ROOT: engine,
         MEZOL_SERVING_STORAGE: join(dir, 'storage.json'),
         MEZOL_SERVING_AT: data.at,
+        MEZOL_BASKET_TERMS_FILE: termsFile,
+        MEZOL_BASKET_TERMS_FIXTURES: '1',
         MEZOL_SERVING_DATA_KIND: 'synthetic_fixture'
       },
       stdio: ['ignore', 'pipe', 'pipe']
@@ -70,6 +103,9 @@ test('synthetic fixture runs through a real release, regional API, SDK, durable 
     return { client, data, url };
   }
   const { client, data, url } = await open('r7');
+  const crossScheme = await fetch(url + '/api/route/v1/estimate',{method:'POST',
+    headers:{'content-type':'application/json',origin:url.replace('http:', 'https:')},body:'{}'});
+  assert.equal(crossScheme.status,403);
   const mapping = data.products,
     stores = Object.values(data.stores);
   const request = {
@@ -85,6 +121,15 @@ test('synthetic fixture runs through a real release, regional API, SDK, durable 
     })),
     extra_stop_cost_cents: 0
   };
+  const bundle = await client.catalog({
+    ...request,
+    store_ids: [data.stores['demo-a']],
+    max_stops: 1,
+    lines: request.lines.slice(0, 2),
+    price_basis: 'verified_promotions'
+  });
+  assert.equal(bundle.recommended.shelf_total_cents, 3200);
+  assert.equal(bundle.recommended.product_estimate_cents, 2200);
   const lookup = await client.catalog({ operation: 'barcode', code: mapping.milk.gtin });
   assert.equal(lookup.products.length, 1);
   assert.equal(lookup.products[0].id, mapping.milk.product_id);

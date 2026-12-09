@@ -166,7 +166,8 @@ def run(engine, request, at=None):
     if operation == "basket":
         if at:
             request = {**request, "at": at}
-        return shopper_basket(engine.execute(request), shelf_only=shelf_only)
+        return {**shopper_basket(engine.execute(request), shelf_only=shelf_only),
+                "shelf_fresh_hours": engine.manifest["thresholds"]["fresh_hours"]}
     if operation == "history":
         history = engine.execute(request)
         return {**shopper_history(history), "next_cursor": history.get("next_cursor"),

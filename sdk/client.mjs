@@ -128,7 +128,9 @@ export function createMeZolClient({
       const cacheKey = stable([value.release_id, key]);
       cache.delete(cacheKey);
       const at = new Date(clock()).toISOString();
-      cache.set(cacheKey, { at, data: structuredClone(value) });
+      if (value.source_context?.attribute_evidence !== 'online_required') {
+        cache.set(cacheKey, { at, data: structuredClone(value) });
+      }
       if (cache.size > cacheEntries) cache.delete(cache.keys().next().value);
     }
     return { ...value, delivery: { mode: 'server' } };
