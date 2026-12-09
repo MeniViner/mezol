@@ -1,12 +1,14 @@
 """Extract a verified archive into a new private directory."""
+import argparse
 from pathlib import Path
 import re
 import shutil
-import sys
 from zipfile import ZIP_STORED, ZipFile
 
 
-def unpack(archive, target):
+def unpack(archive, target, max_bytes=16_000_000):
+    if max_bytes not in (16_000_000, 24_000_000) or archive.stat().st_size > max_bytes:
+        raise ValueError("Release archive exceeds transport limit")
     seen = set()
     size = 0
     with ZipFile(archive) as source:
@@ -21,7 +23,7 @@ def unpack(archive, target):
                 raise ValueError('Invalid release member')
             seen.add(name)
             size += entry.file_size
-            if len(seen) > 8192 or size > 16_000_000:
+            if len(seen) > 8192 or size > max_bytes:
                 raise ValueError('Release archive exceeds limits')
             output = target / name
             output.parent.mkdir(parents=True, exist_ok=True)
@@ -32,4 +34,9 @@ def unpack(archive, target):
 
 
 if __name__ == '__main__':
-    unpack(*(Path(arg) for arg in sys.argv[1:]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("target", type=Path)
+    parser.add_argument("--max-bytes", type=int, default=16_000_000, choices=(16_000_000, 24_000_000))
+    args = parser.parse_args()
+    unpack(args.archive, args.target, args.max_bytes)
