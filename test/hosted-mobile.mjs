@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -8,6 +9,7 @@ const { settings, testUsers } = JSON.parse(await readFile(process.argv[2]));
 const api = 'https://mezol-backend-integration.onrender.com';
 const site = 'https://me-zol.web.app';
 const prefix = site + '/__mezol_backend_check__/';
+const guestSource = 'offline-' + randomBytes(6).toString('hex');
 assert.equal(settings.MEZOL_FIREBASE_AUTH_PROJECT, 'me-zol');
 assert.equal(testUsers.length, 3);
 assert.ok(testUsers.every(({ uid, email }) => /^mezol-cloud-[a-f0-9]{12}-(tester-[ab]|outsider)$/.test(uid) &&
@@ -58,17 +60,17 @@ try {
   }
 
   await a.context.setOffline(true);
-  await a.page.evaluate(async () => {
-    await guest.save('list',{id:'offline-list',name:'Synthetic phone list',items:[{id:'need-1',name:'Demo',quantity:1,unit:'piece'}]},
+  await a.page.evaluate(async id => {
+    await guest.save('list',{id,name:'Synthetic phone list',items:[{id:'need-1',name:'Demo',quantity:1,unit:'piece'}]},
       {localRevision:0,operationId:'prepare'});
-  });
+  },guestSource);
   assert.equal(await b.page.evaluate(async () => (await guest.read()).library.lists.length),0);
   await a.context.setOffline(false);
   await Promise.all([login(a.page,testUsers[0]),login(b.page,testUsers[1])]);
-  const preview = await a.page.evaluate(async () => {
+  const preview = await a.page.evaluate(async id => {
     const target = await client.read('account','profile');
-    return guest.review(target,{listIds:['offline-list']});
-  });
+    return guest.review(target,{listIds:[id]});
+  },guestSource);
   assert.equal(await b.page.evaluate(async body => {
     try { await client.mutate('account','import-guest',body); } catch(error) {return error.status;}
   },preview.request),409);
