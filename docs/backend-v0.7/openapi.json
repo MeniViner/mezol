@@ -6263,6 +6263,18 @@
           "generated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "scope_regions": {
+            "type": "array",
+            "items": { "type": "string" },
+            "maxItems": 8,
+            "description": "Geographic regions evaluated for this request."
+          },
+          "scope_availability": {
+            "type": "array",
+            "maxItems": 8,
+            "items": { "$ref": "#/components/schemas/RetailerPartitionAvailability" },
+            "description": "Price availability by retailer partition, with original publication time and hard expiry."
           }
         },
         "required": [
@@ -6271,6 +6283,18 @@
           "source_context"
         ],
         "additionalProperties": true
+      },
+      "RetailerPartitionAvailability": {
+        "type": "object",
+        "properties": {
+          "partition": { "type": "string", "maxLength": 40 },
+          "region": { "type": "string", "maxLength": 40 },
+          "status": { "enum": ["available", "expired", "unavailable"] },
+          "price_baseline_at": { "type": "string", "format": "date-time" },
+          "shelf_expires_at": { "type": "string", "format": "date-time" }
+        },
+        "required": ["partition", "region", "status", "price_baseline_at", "shelf_expires_at"],
+        "additionalProperties": false
       },
       "Freshness": {
         "type": "object",

@@ -16,6 +16,7 @@ CACHE_OBJECTS = 192
 CATALOG = re.compile(r"serving/mezol/v1/catalog/(search|barcode|products)/[0-9a-f]{2}\.json\.gz")
 REGION_PATH = re.compile(r"(?:serving/mezol/v1/regions|history/mezol/v1)/([^/]+)/")
 PRICE_PATH = re.compile(r"serving/mezol/v1/regions/[^/]+/prices/([0-9a-f]{2})\.json\.gz")
+PROMO_PATH = re.compile(r"serving/mezol/v1/regions/[^/]+/promotions/([^/]+)(?:/[0-9a-f]{2})?\.json\.gz")
 
 
 def retained_bytes(root):
@@ -80,7 +81,8 @@ class DecodedEngine(Engine):
             return None
         plain = inflate(body, 6_000_000) if compressed else body
         value = strict_json(plain)
-        if isinstance(key, str) and "/promotions/" in key and isinstance(value.get("records"), dict):
+        path = key if isinstance(key, str) else key[-1]
+        if isinstance(path, str) and PROMO_PATH.fullmatch(path) and isinstance(value.get("records"), dict):
             value["records"] = PromotionRecords(value["records"], key, self._decoded)
         self._remember(key, value)
         self.parse_ms += (perf_counter() - start) * 1000
@@ -95,10 +97,11 @@ class DecodedEngine(Engine):
             self.decoded[key] = value, size
             self.cached_bytes += size
 
-    def _selected_records(self, path, ids, project=None):
+    def _selected_records(self, path, ids, project=None, *, partition=None):
         found, pending = {}, []
+        file = (partition, path) if partition else path
         for ident in ids:
-            key = (path, ident)
+            key = (file, ident)
             if key in self.decoded:
                 self.decoded.move_to_end(key)
                 value = self.decoded[key][0]
@@ -109,13 +112,13 @@ class DecodedEngine(Engine):
         if not pending:
             return found
         start = perf_counter()
-        body = self.reader.read(path)
+        body = self.reader.read_partition(partition, path) if partition else self.reader.read(path)
         shard = strict_json(inflate(body, 6_000_000)) if body is not None else {}
         for ident in pending:
             value = shard.get(ident)
             if value is not None and project:
                 value = project(value)
-            self._remember((path, ident), value)
+            self._remember((file, ident), value)
             if value is not None:
                 found[ident] = value
         self.parse_ms += (perf_counter() - start) * 1000
@@ -133,26 +136,35 @@ class RegionalReader:
         self.manifest = Path(manifest).read_bytes()
         self.release_id = release_id
         self.sources = {}
+        self.markets = {}
+        self.store_partitions = {}
+        self.source_regions = {}
 
     def pin(self, sources):
-        self.sources = {region: DirectoryReader(meta["directory"]) for region, meta in sorted(sources.items())}
+        self.sources = {key: DirectoryReader(meta["directory"]) for key, meta in sorted(sources.items())}
+        self.markets, self.store_partitions, self.source_regions = {}, {}, {}
+        for key in self.sources:
+            meta = sources[key]
+            self.markets.setdefault(meta["region"], []).append(key)
+            self.source_regions[key] = meta["region"]
+            for store in meta["store_ids"]:
+                self.store_partitions[store] = key
 
     def read(self, path):
-        if path == MANIFEST:
-            return self.manifest
-        region = REGION_PATH.match(path)
-        source = self.sources.get(region[1]) if region else None
-        return source.read(path) if source else None
+        return self.manifest if path == MANIFEST else None
 
-    def read_catalog(self, region, path):
-        return self.sources[region].read(path)
+    def read_partition(self, key, path):
+        return self.sources[key].read(path)
 
 
 class RegionalEngine(DecodedEngine):
     price_selection = None
+    history_selection = None
 
     def pin(self, sources):
-        if not isinstance(sources, dict) or not sources.keys() <= self.manifest["regions"].keys():
+        if not isinstance(sources, dict) or any(
+            meta["region"] not in self.manifest["regions"] for meta in sources.values()
+        ):
             raise ValueError("Expected scoped regional release paths")
         # The bridge is single-threaded. These pinned directories cannot be
         # evicted until the request's JSON has returned to Node.
@@ -180,35 +192,97 @@ class RegionalEngine(DecodedEngine):
         if store.get("promotion_index") != "store-bucket-v1":
             return super()._promotion_records(region, store_id, store, ids, **kwargs)
         groups, found = {}, {}
+        partition = self.reader.reader.store_partitions[store_id]
         for ident in ids:
             groups.setdefault(model.promo_bucket(ident), []).append(ident)
         for index, wanted in groups.items():
             path = model.promo_shard_path(region, store_id, index)
-            found.update(self._selected_records(path, wanted, promotion_quote_record))
+            found.update(self._selected_records(path, wanted, promotion_quote_record, partition=partition))
         if len(found) != len(ids):
             raise IntegrityError("Linked promotion is absent")
         return found
 
-    def _read(self, path, *, required=False):
-        price = PRICE_PATH.fullmatch(path)
-        if price and self.price_selection is not None:
-            return self._selected_records(path, self.price_selection[int(price[1], 16)])
-        kind = CATALOG.fullmatch(path)
-        if not kind:
-            return super()._read(path, required=required)
+    def history(self, ident, regions, **kwargs):
+        self.history_selection = {ident} if isinstance(ident, str) else None
+        try:
+            return super().history(ident, regions, **kwargs)
+        finally:
+            self.history_selection = None
+
+    def _partition(self, key, path):
+        return self._decoded((key, path), lambda: self.reader.read_partition(key, path), True)
+
+    def _catalog(self, path, kind):
         found = {}
         # Reuse the parsed index for each region and merge only the requested
         # catalog bucket. Never assemble (or retain) a national index.
-        for region in self.reader.reader.sources:
-            entries = self._decoded((region, path), lambda: self.reader.read_catalog(region, path), True)
-            if kind[1] == "products":
+        for key, region in self.reader.reader.source_regions.items():
+            entries = self._partition(key, path)
+            if kind == "products":
                 for ident, row in (entries or {}).items():
                     found.setdefault(ident, row)
                 continue
             for row in entries or []:
                 existing = found.get(row["id"])
                 if existing is None:
-                    found[row["id"]] = {**row, "listed_regions": [region]} if kind[1] == "search" else row
-                elif kind[1] == "search":
+                    found[row["id"]] = {**row, "listed_regions": [region]} if kind == "search" else row
+                elif kind == "search" and region not in existing["listed_regions"]:
                     existing["listed_regions"].append(region)
-        return found if kind[1] == "products" else [found[key] for key in sorted(found)]
+        return found if kind == "products" else [found[key] for key in sorted(found)]
+
+    def _market_prices(self, keys, path, bucket):
+        found = {}
+        for key in keys:
+            shard = self._partition(key, path) if self.price_selection is None else self._selected_records(
+                path, self.price_selection[bucket], partition=key
+            )
+            for ident, row in (shard or {}).items():
+                existing = found.get(ident)
+                if existing is None:
+                    found[ident] = row
+                else:
+                    if not existing["stores"].keys().isdisjoint(row["stores"]) or any(
+                        existing["product"].get(field) != row["product"].get(field) for field in ("gtin", "weighted")
+                    ):
+                        raise IntegrityError("Conflicting records for one basket product")
+                    found[ident] = {**existing, "stores": existing["stores"] | row["stores"]}
+        return found
+
+    def _read(self, path, *, required=False):
+        catalog = CATALOG.fullmatch(path)
+        if catalog:
+            return self._catalog(path, catalog[1])
+        market = REGION_PATH.match(path)
+        if market:
+            reader = self.reader.reader
+            keys = reader.markets.get(market[1], [])
+            price = PRICE_PATH.fullmatch(path)
+            promo = PROMO_PATH.fullmatch(path)
+            if price:
+                return self._market_prices(keys, path, int(price[1], 16))
+            if promo:
+                key = reader.store_partitions.get(promo[1])
+                found = self._partition(key, path) if key else None
+                if found is not None or not required:
+                    return found
+            elif path == model.store_path(market[1]) and keys:
+                found = {"stores": {}, "unresolved_stores": {}}
+                for key in keys:
+                    shard = self._partition(key, path)
+                    if shard is None:
+                        raise IntegrityError("Missing partition store directory")
+                    for category in found:
+                        if not found[category].keys().isdisjoint(shard[category]):
+                            raise IntegrityError("A store appears in conflicting partitions")
+                        found[category].update(shard[category])
+                return found
+            elif path.startswith("history/"):
+                found = {}
+                for key in keys:
+                    shard = self._partition(key, path) if self.history_selection is None else self._selected_records(
+                        path, self.history_selection, partition=key
+                    )
+                    for ident, events in (shard or {}).items():
+                        found.setdefault(ident, []).extend(events)
+                return found
+        return super()._read(path, required=required)
