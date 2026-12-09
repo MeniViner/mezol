@@ -48,7 +48,7 @@ async function fetchWithRetryAfter(input: RequestInfo | URL, init?: RequestInit)
 function regionalPrivateRequests() {
   let active = 0;
   const waiting: (() => void)[] = [];
-  // The regional API admits three concurrent private requests per account.
+  // The regional service admits three concurrent private requests across accounts.
   // Leave room for another tab or an account operation already in flight.
   return async <T>(request: () => Promise<T>, signal?: AbortSignal): Promise<T> => {
     if (active < 2) active += 1;
@@ -77,10 +77,24 @@ export function makeApi(
   };
   const client = createMeZolClient(options);
   const privateRequest = regionalPrivateRequests();
+  async function readRegional(...args: Parameters<Api['read']>) {
+    const signal = args[3]?.signal;
+    const read = () => privateRequest(() => client.read(...args), signal);
+    try {
+      return await read();
+    } catch (reason) {
+      const error = reason as MeZolError & { retryAfterSeconds?: number };
+      const delay = error?.retryAfterSeconds;
+      if (error?.status !== 429 || delay == null || delay < 0 || delay > 5 || signal?.aborted) throw reason;
+      // Retry one transient busy response. Leave longer account limits and writes to the caller.
+      await new Promise(resolve => setTimeout(resolve, delay * 1000));
+      return read();
+    }
+  }
   return {
     ...client,
     ...(guestOrigin && {
-      read: (...args: Parameters<Api['read']>) => privateRequest(() => client.read(...args), args[3]?.signal),
+      read: readRegional,
       mutate: (...args: Parameters<Api['mutate']>) => privateRequest(() => client.mutate(...args), args[3]?.signal),
       erasePrivateData: (input: Parameters<Api['erasePrivateData']>[0]) => privateRequest(() => client.erasePrivateData(input)),
     }),

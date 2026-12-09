@@ -84,4 +84,24 @@ describe('public guest API', () => {
     ]);
     expect(peak).toBe(2);
   });
+
+  it('retries a busy regional private read once after the server delay', async () => {
+    vi.stubGlobal('location', { origin: 'https://me-zol.web.app' });
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response('{}', { status:429, headers:{'retry-after':'3'} }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({success:true,data:[]})));
+    vi.stubGlobal('fetch', fetcher);
+    vi.useFakeTimers();
+    try {
+      const api = makeApi('online', async () => 'test-firebase-bearer', undefined, apiOrigin);
+      const result = expect(api.read('lists','index')).resolves.toEqual([]);
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await result;
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
