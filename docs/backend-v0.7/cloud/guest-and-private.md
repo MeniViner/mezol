@@ -2,7 +2,7 @@
 
 The retailer integration supports stateless guest browsing without a Firebase account. Guests can use regions, stores, product and barcode lookup, search, discovery, history, basket comparison, planning and approved product alternatives. The public contract advertises the permitted operations. The existing catalog request envelope, release identifiers and response envelopes carry through to the guest path.
 
-Read-only requests use the same deterministic retailer release as authenticated requests. The instance applies its existing ingress budget plus shared per-instance guest admission of 240 serving requests per minute, including up to 120 compute-intensive operations. The application sends `Cache-Control: no-store`. The full directory and internal quote operations are outside the guest contract. `/readyz` still requires the operator integration key.
+Read-only requests use the same deterministic retailer release as authenticated requests. The instance applies its existing ingress budget plus shared per-instance guest admission of 240 serving requests per minute, including up to 120 compute-intensive operations. The application sends `Cache-Control: no-store`. The compatibility directory covers up to two fresh regions by default. Internal quote operations are outside the guest contract. `/readyz` still requires the operator integration key.
 
 ## Frontend integration
 

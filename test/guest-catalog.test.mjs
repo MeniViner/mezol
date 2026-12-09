@@ -55,18 +55,18 @@ test('preflight and hosted OpenAPI describe the same guest and private bearer ro
   assert.deepEqual(api.paths['/api/serving/v1'].post.security,[]);
   assert.deepEqual(api.paths['/api/account/v1/private-data'].get.security,[{firebaseIdToken:[]}]);
   assert.ok(api.components.schemas.ServingRequest.oneOf.some(row=>row.$ref.endsWith('/Request_basket')));
-  assert.ok(!api.components.schemas.ServingRequest.oneOf.some(row=>row.$ref.endsWith('/Request_directory')));
-  assert.equal(api.paths['/api/serving/v1'].post['x-operation-response-schemas'].directory,undefined);
+  assert.ok(api.components.schemas.ServingRequest.oneOf.some(row=>row.$ref.endsWith('/Request_directory')));
+  assert.ok(api.paths['/api/serving/v1'].post['x-operation-response-schemas'].directory);
   const legacy = JSON.parse(cloudContract(base, {...config,guestCatalog:false,privateGuest:false}));
   assert.deepEqual(legacy.paths['/api/serving/v1'].post.security,[{integrationKey:[],firebaseIdToken:[]}]);
 });
 
-test('public API does not expose bulk directory or internal quote operations', () => {
+test('public API budgets the bounded directory and denies internal quote operations', () => {
   const admit = guestCatalogAdmission();
-  assert.throws(() => admit({operation:'directory'}), {status:400});
+  assert.doesNotThrow(() => admit({operation:'directory'}));
   assert.throws(() => admit({operation:'basket_for_checkout'}), {status:400});
   assert.doesNotThrow(() => admit({operation:'regions'}));
-  for (let i=0;i<120;i++) assert.doesNotThrow(() => admit({operation:'basket'}));
+  for (let i=1;i<120;i++) assert.doesNotThrow(() => admit({operation:'basket'}));
   assert.throws(() => admit({operation:'basket'}), {status:429});
 });
 
