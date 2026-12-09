@@ -60,9 +60,15 @@ test('a full private store rejects bytes atomically and can still recover capaci
   const dir = await temporary(t),
     env = { MEZOL_PRIVATE_BYTES: '1024' },
     kv = createStore(env, dir);
-  await kv.set('ok', 'a'.repeat(900));
+  await kv.set('ok', 'a'.repeat(490));
   await assert.rejects(kv.set('lost', 'ש'.repeat(70)), (e) => e.status === 507);
   assert.equal(await createStore(env, dir).get('lost'), null);
+  for (const id of ['a','b']) {
+    const keys = ['list-library','purchases'].map(k=>k+':v1:firebase:'+id.repeat(43)+':1796803200000');
+    await kv.erasePrivateDocuments(keys);
+    await kv.erasePrivateDocuments(keys);
+    for (const key of keys) assert.deepEqual(await createStore(env,dir).get(key),{deleted:true});
+  }
   await kv.del('ok');
   await kv.set('new', 'ok');
   assert.equal(await createStore(env, dir).get('new'), 'ok');
@@ -147,4 +153,23 @@ test('scoped camera frames require explicit confirmation, suppress repeats and n
     ).state,
     'needs_review',
   );
+});
+
+test('legacy production server keeps health and session while denying the whole candidate API',async t=>{
+  const {spawn}=await import('node:child_process');
+  const {once}=await import('node:events');
+  const {createInterface}=await import('node:readline');
+  const dir=await temporary(t);
+  const child=spawn(process.execPath,['server.mjs'],{env:{PATH:process.env.PATH,NODE_ENV:'production',
+    HOST:'127.0.0.1',PORT:'0',DATA_DIR:dir},stdio:['ignore','pipe','inherit']});
+  const closed=once(child,'close');
+  t.after(async()=>{child.kill();await closed});
+  const [line]=await once(createInterface({input:child.stdout}),'line',{signal:AbortSignal.timeout(5000)});
+  const base='http://127.0.0.1:'+line.match(/localhost:(\d+)/)[1];
+  for(const path of ['/healthz','/api/session']) assert.equal((await fetch(base+path)).status,200);
+  for(const [path,operations] of Object.entries(spec.paths)){
+    for(const method of Object.keys(operations)){
+      assert.equal((await fetch(base+path,{method})).status,404,path);
+    }
+  }
 });

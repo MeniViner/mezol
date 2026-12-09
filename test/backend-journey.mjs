@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 import { performance } from 'node:perf_hooks';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { createMeZolClient } from '../sdk/client.mjs';
+import { createMeZolClient, shoppingScanSession } from '../sdk/client.mjs';
 
 const app = fileURLToPath(new URL('../', import.meta.url));
 const fixture = process.env.MEZOL_FIXTURE_PATH || join(app, 'test/fixtures/mezol-v07-r7.json');
@@ -137,6 +137,11 @@ test('synthetic fixture runs through a real release, regional API, SDK, durable 
   assert.equal(lookup.products.length, 1);
   assert.equal(lookup.products[0].id, mapping.milk.product_id);
   assert.equal(lookup.source_context.kind, 'synthetic_fixture');
+  const scanner = shoppingScanSession();
+  const frame = scanner.observe(lookup, mapping.milk.product_id);
+  assert.equal(frame.state, 'confirm');
+  assert.equal(scanner.observe(lookup, mapping.milk.product_id).state, 'duplicate');
+  assert.equal(scanner.confirm(frame.proposal, data.release_id).kind, 'match');
   assert.equal((await client.catalog({ operation: 'barcode', code: '0000000000018' })).products.length, 0);
   const search = await client.catalog({
     operation: 'discover',

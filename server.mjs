@@ -36,6 +36,7 @@ if (stage) {
 const API = env.PRICEIL_API || 'https://api.priceil.dev';
 const PORT = Number(env.PORT || 3000);
 const HOST = env.HOST || (env.PORT ? '0.0.0.0' : '127.0.0.1');   // hosting platforms set PORT and need 0.0.0.0
+const v07Enabled = !!stage || (env.NODE_ENV !== 'production' && ['127.0.0.1','::1'].includes(HOST));
 const DATA_DIR = env.DATA_DIR || path.join(__dir, 'data');
 const INVITE = (env.INVITE_CODE || '').trim();                    // empty = anyone who reaches the server can register
 const UA = 'priceil-split/0.3 (personal grocery tool)';
@@ -358,6 +359,7 @@ const handle = async (req, res) => {
     return res.end(JSON.stringify(allowed ? telemetry.snapshot() : {error:'forbidden'}));
   }
   try {
+    if (!v07Enabled && /^\/api\/[^/]+\/v1(?:\/|$)/.test(u.pathname)) throw fail(404,'not found');
     if (stage) {
       res.setHeader('x-content-type-options','nosniff');
       res.setHeader('cross-origin-resource-policy','same-origin');

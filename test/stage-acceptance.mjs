@@ -169,6 +169,16 @@ test(
     );
     assert.equal((await call('/healthz', { headers: { host: '127.0.0.1:1' } })).status, 403);
     verify(await query('r7'), 'r7');
+    const timings = [];
+    for (let group = 0; group < 12; group++) {
+      await Promise.all(Array.from({length:8},async (_,index)=>{
+        const began = performance.now();
+        verify(await query('r7',index%2 ? 'phone-a' : 'phone-b'),'r7');
+        timings.push(performance.now()-began);
+      }));
+    }
+    timings.sort((a,b)=>a-b);
+    const tlsP95Ms = +timings[Math.ceil(timings.length*0.95)-1].toFixed(2);
     const barrier = join(root, 'r7', 'objects', 'STOP');
     writeFileSync(barrier, 'test', { flag: 'wx' });
     const outage = await query('r7');
@@ -197,6 +207,7 @@ test(
     t.diagnostic(
       JSON.stringify({
         scope: 'loopback mTLS synthetic',
+        tlsRequests:timings.length,tlsConcurrency:8,tlsP95Ms,
         rollbackMs,
         restoreMs: Math.ceil(performance.now() - begin),
         statuses: [200, outage.status, 200],
