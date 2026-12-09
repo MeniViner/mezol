@@ -9,7 +9,6 @@ from time import perf_counter
 
 from incremental.model import instant
 from incremental.promotions import quote
-from object_storage.__main__ import repository
 from serving.model import store_path
 from serving.query import DirectoryReader, Engine, ReleaseReader
 
@@ -198,7 +197,10 @@ def main():
         parser.error("A verified release ID requires an immutable directory")
     if args.region_manifest and not args.release_id:
         parser.error("Regional serving requires a verified release ID")
-    repo = repository(args.storage_config, allow_s3=False) if args.storage_config else None
+    repo = None
+    if args.storage_config:
+        from object_storage.__main__ import repository
+        repo = repository(args.storage_config, allow_s3=False)
     open_current = repo.serving_cursor() if repo and hasattr(repo, "serving_cursor") else (repo.open_release if repo else None)
     reader = engine = None
     for row in sys.stdin:
