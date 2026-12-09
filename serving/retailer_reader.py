@@ -1,0 +1,133 @@
+"""Request-scoped release readers for verified, immutable retailer files."""
+from collections import OrderedDict
+import json
+from pathlib import Path
+import re
+from sys import getsizeof
+from time import perf_counter
+
+from audit import strict_json
+from serving.model import MANIFEST, inflate
+from serving.query import DirectoryReader, Engine, IntegrityError
+
+CACHE_BYTES = 6_000_000
+CACHE_OBJECTS = 192
+CATALOG = re.compile(r"serving/mezol/v1/catalog/(search|barcode)/[0-9a-f]{2}\.json\.gz")
+REGION_PATH = re.compile(r"(?:serving/mezol/v1/regions|history/mezol/v1)/([^/]+)/")
+
+
+def retained_bytes(root):
+    # Account for container overhead, keys, and values in the decoded graph.
+    # Reused Python objects are conservatively counted each time they appear.
+    size = 0
+    nodes = [root]
+    while nodes and size <= CACHE_BYTES:
+        current = nodes.pop()
+        size += getsizeof(current)
+        if isinstance(current, dict):
+            for key, item in current.items():
+                nodes.append(key)
+                nodes.append(item)
+        elif isinstance(current, list):
+            nodes.extend(current)
+        elif isinstance(current, PromotionRecords):
+            nodes.append(current.encoded)
+    return size
+
+
+class PromotionRecords:
+    """Store a compact record index and decode only the promotions a basket uses."""
+
+    def __init__(self, rows, cache_key, decoder):
+        self.key = cache_key
+        self.decode = decoder
+        self.encoded = {key: json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode()
+                        for key, row in rows.items()}
+
+    def __getitem__(self, key):
+        return self.decode((self.key, key), lambda: self.encoded[key], False)
+
+
+class DecodedEngine(Engine):
+    def __init__(self, reader):
+        self.decoded = OrderedDict()
+        self.cached_bytes = 0
+        self.parse_ms = 0
+        # Keep a single cache for this immutable released data. Retaining the
+        # inflated JSON alongside its object graph would use memory twice.
+        super().__init__(reader, cache_bytes=0, cache_objects=0)
+
+    def _decoded(self, key, read, compressed):
+        if key in self.decoded:
+            self.decoded.move_to_end(key)
+            return self.decoded[key][0]
+        start = perf_counter()
+        body = read()
+        if body is None:
+            return None
+        plain = inflate(body, 6_000_000) if compressed else body
+        value = strict_json(plain)
+        if isinstance(key, str) and "/promotions/" in key and isinstance(value.get("records"), dict):
+            value["records"] = PromotionRecords(value["records"], key, self._decoded)
+        size = retained_bytes(value)
+        if size <= CACHE_BYTES:
+            while self.decoded and (self.cached_bytes + size > CACHE_BYTES or len(self.decoded) >= CACHE_OBJECTS):
+                _, (_, removed) = self.decoded.popitem(last=False)
+                self.cached_bytes -= removed
+            self.decoded[key] = value, size
+            self.cached_bytes += size
+        self.parse_ms += (perf_counter() - start) * 1000
+        return value
+
+    def _read(self, path, *, required=False):
+        value = self._decoded(path, lambda: self.reader.read(path), path.endswith(".gz"))
+        if value is None and required:
+            raise IntegrityError(f"Required serving object is absent: {path}")
+        return value
+
+
+class RegionalReader:
+    def __init__(self, manifest, release_id):
+        self.manifest = Path(manifest).read_bytes()
+        self.release_id = release_id
+        self.sources = {}
+
+    def pin(self, sources):
+        self.sources = {region: DirectoryReader(meta["directory"]) for region, meta in sorted(sources.items())}
+
+    def read(self, path):
+        if path == MANIFEST:
+            return self.manifest
+        region = REGION_PATH.match(path)
+        source = self.sources.get(region[1]) if region else None
+        return source.read(path) if source else None
+
+    def read_catalog(self, region, path):
+        return self.sources[region].read(path)
+
+
+class RegionalEngine(DecodedEngine):
+    def pin(self, sources):
+        if not isinstance(sources, dict) or not sources.keys() <= self.manifest["regions"].keys():
+            raise ValueError("Expected scoped regional release paths")
+        # The bridge is single-threaded. These pinned directories cannot be
+        # evicted until the request's JSON has returned to Node.
+        self.reader.reader.pin(sources)
+        self.manifest["history_input_loaded"] = any(meta["history"] for meta in sources.values())
+
+    def _read(self, path, *, required=False):
+        kind = CATALOG.fullmatch(path)
+        if not kind:
+            return super()._read(path, required=required)
+        found = {}
+        # Reuse the parsed index for each region and merge only the requested
+        # catalog bucket. Never assemble (or retain) a national index.
+        for region in self.reader.reader.sources:
+            entries = self._decoded((region, path), lambda: self.reader.read_catalog(region, path), True) or []
+            for row in entries:
+                existing = found.get(row["id"])
+                if existing is None:
+                    found[row["id"]] = {**row, "listed_regions": [region]} if kind[1] == "search" else row
+                elif kind[1] == "search":
+                    existing["listed_regions"].append(region)
+        return [found[key] for key in sorted(found)]
