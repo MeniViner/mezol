@@ -14,8 +14,14 @@ export function assessTravelOptions(
     throw new TypeError('Invalid route preferences');
   const unknown = (reason) => ({ state: 'unavailable', reason, recommended: null });
   if (!plan?.approval_id || !Array.isArray(plan.single_store_options)) return unknown('missing_comparison');
-  const routes = [...plan.single_store_options, plan.best_complete_split, plan.recommended].filter(
-    (row) => row?.complete
+  const routes = [
+    ...plan.single_store_options,
+    ...Object.values(plan.best_by_stop_count ?? {}),
+    plan.best_complete_split,
+    plan.recommended
+  ].filter(
+    (row) =>
+      row?.complete && (plan.inputs?.required_store_ids ?? []).every((id) => row.store_ids.includes(id))
   );
   const results = [];
   let basis, kind;
@@ -48,9 +54,11 @@ export function assessTravelOptions(
     const route = routes.find(
       (r) => ids.length === r.store_ids.length && ids.every((id) => r.store_ids.includes(id))
     );
+    const productCents =
+      plan.price_basis === 'verified_promotions' ? route?.product_estimate_cents : route?.shelf_total_cents;
     if (
       !route ||
-      ![route.shelf_total_cents, route.additional_stop_cost_cents].every(
+      ![productCents, route.shelf_total_cents, route.additional_stop_cost_cents].every(
         (n) => Number.isSafeInteger(n) && n >= 0
       )
     )
@@ -59,12 +67,13 @@ export function assessTravelOptions(
     const timeValueCents = Math.round((quote.duration_s * timeValuePerHour) / 3600);
     results.push({
       store_ids: ids,
-      productCents: route.shelf_total_cents,
+      productCents,
+      shelfCents: route.shelf_total_cents,
+      priceBasis: plan.price_basis ?? 'shelf',
       travelCostCents,
       timeValueCents,
       stopPreferenceCents: route.additional_stop_cost_cents,
-      scoreCents:
-        route.shelf_total_cents + travelCostCents + timeValueCents + route.additional_stop_cost_cents
+      scoreCents: productCents + travelCostCents + timeValueCents + route.additional_stop_cost_cents
     });
   }
   results.sort((a, b) => a.scoreCents - b.scoreCents);

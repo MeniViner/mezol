@@ -49,6 +49,16 @@ test('local route observations bind origin, directed stops, expiry and separate 
   const settings = { now, agorotPerKm: 100, timeValuePerHour: 400 };
   const score = assessTravelOptions(plan, [two], settings);
   assert.equal(score.scope, 'submitted_alternatives');
+  const promotional = {
+    ...plan,
+    price_basis: 'verified_promotions',
+    best_complete_split: { ...plan.best_complete_split, product_estimate_cents: 9200 }
+  };
+  assert.equal(assessTravelOptions(promotional, [two], settings).recommended.scoreCents, 10700);
+  assert.equal(
+    assessTravelOptions({ ...plan, price_basis: 'verified_promotions' }, [two], settings).state,
+    'unavailable'
+  );
   assert.deepEqual(
     [
       score.recommended.productCents,

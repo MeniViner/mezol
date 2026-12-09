@@ -168,6 +168,23 @@ test('conditional promotion and notices require verified evidence, consent, scop
     now
   };
   const [notice] = promotionNotices(reply, settings);
+  const multi = { ...reply, lines: [{ product_id: 'p', stores: { s: cell, other: cell } }] };
+  const two = {
+    ...settings,
+    subscriptions: [...settings.subscriptions, { product_id: 'p', store_id: 'other' }]
+  };
+  assert.deepEqual(promotionNotices(multi, two), []);
+  assert.equal(
+    promotionNotices(multi, { ...two, memberships: [{ storeId: 's', clubId: 'club' }] }).length,
+    1
+  );
+  for (const extra of [{ stacking: 'unknown' }, { minimum_basket_cents: 20000 }]) {
+    const unsafe = {
+      ...reply,
+      lines: [{ product_id: 'p', stores: { s: { ...cell, promotions: [{ ...offer, ...extra }] } } }]
+    };
+    assert.equal(promotionCondition(unsafe, 'p', 's', settings).state, 'unknown');
+  }
   assert.equal(notice.estimate_cents, 2500);
   assert.deepEqual(promotionNotices(reply, { ...settings, acknowledged: [notice.key] }), []);
   assert.deepEqual(

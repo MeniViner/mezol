@@ -103,9 +103,12 @@ test('synthetic fixture runs through a real release, regional API, SDK, durable 
     return { client, data, url };
   }
   const { client, data, url } = await open('r7');
-  const crossScheme = await fetch(url + '/api/route/v1/estimate',{method:'POST',
-    headers:{'content-type':'application/json',origin:url.replace('http:', 'https:')},body:'{}'});
-  assert.equal(crossScheme.status,403);
+  const crossScheme = await fetch(url + '/api/route/v1/estimate', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: url.replace('http:', 'https:') },
+    body: '{}'
+  });
+  assert.equal(crossScheme.status, 403);
   const mapping = data.products,
     stores = Object.values(data.stores);
   const request = {

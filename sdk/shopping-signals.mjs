@@ -1,3 +1,5 @@
+import { verifiedPromotion } from './offer-eligibility.mjs';
+
 // Evaluate a conditional need from a just-read, store-specific public basket cell.
 // Loyalty memberships stay in the caller's private account or guest context.
 export function promotionCondition(reply, productId, storeId, { clubIds = [], now = Date.now() } = {}) {
@@ -10,6 +12,7 @@ export function promotionCondition(reply, productId, storeId, { clubIds = [], no
   if (
     !cell ||
     reply.delivery?.mode === 'cached' ||
+    cell.source?.retained === true ||
     cell.price_status !== 'listed' ||
     cell.freshness?.status !== 'fresh' ||
     cell.promotion_freshness?.status !== 'fresh' ||
@@ -20,38 +23,27 @@ export function promotionCondition(reply, productId, storeId, { clubIds = [], no
   if (cell.promotion_status === 'no_linked_offers')
     return { state: 'false', reason: 'no_linked_offers', promotion_id: null };
   if (cell.promotion_status !== 'offers_present' || !cell.promotions?.length) return unknown('terms');
-  let unresolved = false;
-  const offers = [];
-  for (const offer of cell.promotions) {
-    const start = Date.parse(offer.starts_at),
-      end = Date.parse(offer.ends_at);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
-      unresolved = true;
-      continue;
-    }
-    if (now < start || now >= end) continue;
-    if (offer.eligibility === 'club_quote' && !clubIds.includes(offer.club_id)) continue;
-    if (
-      !['eligible', 'club_quote'].includes(offer.eligibility) ||
-      !Number.isSafeInteger(offer.offer_total_cents) ||
-      offer.offer_total_cents < 0
-    ) {
-      unresolved = true;
-      continue;
-    }
-    if (offer.offer_total_cents < cell.line_total_cents) offers.push(offer);
-  }
-  offers.sort(
-    (a, b) => a.offer_total_cents - b.offer_total_cents || String(a.id).localeCompare(String(b.id))
-  );
-  if (offers.length)
+  const offer = verifiedPromotion(cell, new Date(now).toISOString(), clubIds);
+  if (offer)
     return {
       state: 'true',
       reason: 'verified_offer',
-      promotion_id: offers[0].id,
-      estimate_cents: offers[0].offer_total_cents,
+      promotion_id: offer.id,
+      estimate_cents: offer.offer_total_cents,
       shelf_cents: cell.line_total_cents
     };
+  const unresolved = cell.promotions.some((candidate) => {
+    const start = Date.parse(candidate?.starts_at),
+      end = Date.parse(candidate?.ends_at);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return true;
+    if (now < start || now >= end) return false;
+    if (candidate.eligibility === 'club_quote' && !clubIds.includes(candidate.club_id)) return false;
+    return (
+      candidate.eligibility !== 'eligible' ||
+      !Number.isSafeInteger(candidate.offer_total_cents) ||
+      candidate.offer_total_cents < cell.line_total_cents
+    );
+  });
   return unresolved
     ? unknown('terms')
     : { state: 'false', reason: 'no_applicable_discount', promotion_id: null };
@@ -61,7 +53,14 @@ export function promotionCondition(reply, productId, storeId, { clubIds = [], no
 // offer and price level across releases; the private caller persists acknowledged ids.
 export function promotionNotices(
   reply,
-  { enabled = false, subscriptions = [], clubIds = [], acknowledged = [], now = Date.now() } = {}
+  {
+    enabled = false,
+    subscriptions = [],
+    memberships = [],
+    clubIds = [],
+    acknowledged = [],
+    now = Date.now()
+  } = {}
 ) {
   if (
     !enabled ||
@@ -72,9 +71,12 @@ export function promotionNotices(
     return [];
   const seen = new Set(acknowledged),
     notices = [];
+  const legacySingleStore = new Set(subscriptions.map((row) => row.store_id)).size === 1;
   for (const { product_id, store_id, min_saving_cents = 1 } of subscriptions) {
     if (!Number.isSafeInteger(min_saving_cents) || min_saving_cents < 1) continue;
-    const condition = promotionCondition(reply, product_id, store_id, { clubIds, now });
+    const storeClubs = memberships.filter((row) => row.storeId === store_id).map((row) => row.clubId);
+    if (legacySingleStore) storeClubs.push(...clubIds);
+    const condition = promotionCondition(reply, product_id, store_id, { clubIds: storeClubs, now });
     if (condition.state !== 'true' || condition.shelf_cents - condition.estimate_cents < min_saving_cents)
       continue;
     const offer = reply.lines

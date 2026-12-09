@@ -47,7 +47,7 @@ jobs:
           persist-credentials: false
       - name: Install test dependencies
         run: |
-          python -m pip install -r .paired-feed/requirements-audit.txt -r .paired-feed/infra/object-storage/requirements-test.txt pytest==9.0.2
+          python -m pip install -r .paired-feed/requirements-audit.txt -r .paired-feed/infra/object-storage/requirements-test.txt pytest==9.0.2 openapi-spec-validator==0.8.5
           if ! command -v redis-server >/dev/null; then
             sudo apt-get update
             sudo apt-get install --yes redis-server
@@ -61,7 +61,9 @@ jobs:
       - name: Exercise the three local releases
         env:
           MEZOL_SERVING_ROOT: ${{ github.workspace }}/.paired-feed
-        run: npm run test:backend-v07
+        run: |
+          npm run test:backend-v07
+          python test/backend-schema-wire.py --openapi
   authorization:
     runs-on: ubuntu-latest
     timeout-minutes: 15

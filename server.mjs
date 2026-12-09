@@ -325,7 +325,7 @@ const MIME = { '.json': 'application/json; charset=utf-8', '.html': 'text/html; 
 const PUBLIC = path.join(__dir, 'dist');
 const serving = servingRoute(env, executeServing);
 const sdkModules = new Set([
-  'client.mjs', 'catalog-requirements.mjs', 'shopping-intent.mjs', 'shopping-signals.mjs',
+  'client.mjs', 'catalog-requirements.mjs', 'offer-eligibility.mjs', 'shopping-intent.mjs', 'shopping-signals.mjs',
   'journey-metrics.mjs', 'route-costs.mjs', 'shopping-choices.mjs', 'account-sync.mjs',
   'guest-library.mjs', 'household.mjs', 'account-privacy.mjs', 'offline-shopping.mjs', 'visit-sync.mjs'
 ]);

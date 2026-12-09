@@ -91,16 +91,16 @@ def shopper_basket(response, *, shelf_only=False):
         stores = {}
         for key, cell in line["stores"].items():
             stores[key] = {name: cell[name] for name in fields if name in cell}
+            source_store = response["stores"][key]
+            audit = source_store.get("audit") or {}
+            stores[key]["source"] = {
+                "store_id": key, "source_key": source_store.get("source_key"),
+                "kind": source_store.get("data_kind"), "retained": audit.get("retained"),
+                "provenance": audit.get("provenance"),
+                "observed_at": cell.get("observed_at") or audit.get("observed_at"),
+                "published_at": (cell.get("freshness") or {}).get("source_timestamp"),
+            }
             if not shelf_only:
-                source_store = response["stores"][key]
-                audit = source_store.get("audit") or {}
-                stores[key]["source"] = {
-                    "store_id": key, "source_key": source_store.get("source_key"),
-                    "kind": source_store.get("data_kind"), "retained": audit.get("retained"),
-                    "provenance": audit.get("provenance"),
-                    "observed_at": cell.get("observed_at") or audit.get("observed_at"),
-                    "published_at": (cell.get("freshness") or {}).get("source_timestamp"),
-                }
                 stores[key]["promotions"] = [
                     candidate(promo, cell, line["product"], line, response["at"])
                     for promo in cell["promotions"]
