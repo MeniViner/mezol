@@ -15,6 +15,7 @@ import { travelEstimates } from './lib/travel-estimates.mjs';
 import { userId, validName, hashPassword, checkPassword, sign, verify, safeEqual } from './lib/auth.mjs';
 import { runtimeTelemetry } from './admin/servers.mjs';
 import { servingExecutor, servingRoute } from './lib/serving.mjs';
+import { accountRoutes } from './lib/account-platform.mjs';
 import { sourceListsKey, sourceListRoutes } from './lib/source-lists.mjs';
 import { eraseFirebasePurchaseAccount, purchaseKey, purchaseRoutes } from './lib/purchases.mjs';
 import { catalogImagesPath, catalogImagesRoute } from './lib/catalog-images.mjs';
@@ -268,6 +269,7 @@ const open = {   // no session needed
 const privateShopping = {
   ...purchaseRoutes(store, executeServing, readJson),
   ...sourceListRoutes(store, readJson),
+  ...accountRoutes(store, readJson, executeServing),
   'DELETE /api/account/v1/private-data': async (u, req, res, me) => {
     const body = await readJson(req, 512);
     if (body?.confirm !== 'erase-private-shopping-data') throw fail(400, 'Explicit deletion confirmation required');
@@ -306,7 +308,11 @@ const authed = {
 const MIME = { '.json': 'application/json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
 const PUBLIC = path.join(__dir, 'dist');
 const serving = servingRoute(env, executeServing);
-const sdkModules = new Set(['client.mjs','shopping-intent.mjs','shopping-signals.mjs','journey-metrics.mjs','route-costs.mjs','shopping-choices.mjs']);
+const sdkModules = new Set([
+  'client.mjs', 'catalog-requirements.mjs', 'shopping-intent.mjs', 'shopping-signals.mjs',
+  'journey-metrics.mjs', 'route-costs.mjs', 'shopping-choices.mjs', 'account-sync.mjs',
+  'guest-library.mjs', 'household.mjs', 'offline-shopping.mjs', 'visit-sync.mjs'
+]);
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');

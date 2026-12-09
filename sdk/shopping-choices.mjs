@@ -66,6 +66,7 @@ export function chooseNeed(row, decision, resolution) {
     throw new TypeError('Unknown need decision');
   const intent = { ...row.intent };
   delete intent.approvedReleaseId;
+  delete intent.approvalLookup;
   if (decision === 'defer') return { ...row, productId: null, intent: { ...intent, status: 'deferred' } };
   if (row.intent.action !== 'add' || row.intent.condition)
     throw new TypeError('Review the proposed action or condition first');
@@ -81,6 +82,10 @@ export function chooseNeed(row, decision, resolution) {
   return {
     ...row,
     productId: selected.product.id,
-    intent: { ...intent, status: 'confirmed', approvedReleaseId: resolution.release_id }
+    intent: {
+      ...intent, status: 'confirmed', approvedReleaseId: resolution.release_id,
+      ...(resolution.approval_basis && {approvalLookup: resolution.approval_basis.lookup,
+        requirements: resolution.approval_basis.requirements})
+    }
   };
 }

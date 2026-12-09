@@ -116,12 +116,15 @@ def shopper_history(response):
         events.append({
             "store_id": event["store_id"], "observed_at": event["observed_at"],
             "effective_at": event.get("effective_at"),
+            "identity_transition": event.get("identity_transition"),
             "before_cents": before["price_cents"] if before else None,
             "after_cents": after["price_cents"] if after else None,
             "same_basis": bool(before and after and before["product"] == after["product"]),
         })
     return {key: response[key] for key in ("schema_version", "release_id", "generated_at",
-                                          "history_input_loaded", "has_more")} | {"events": events}
+                                          "history_input_loaded", "has_more")} | {
+        key: response.get(key) for key in ("history_coverage", "stores", "unresolved_stores")
+    } | {"events": events}
 
 
 def run(engine, request, at=None):
@@ -131,7 +134,7 @@ def run(engine, request, at=None):
         "stores": {"regions", "text", "limit", "cursor"},
         "product": {"ident", "regions"},
         "search": {"text", "limit", "regions", "cursor"},
-        "barcode": {"code", "limit", "regions", "store_ids"},
+        "barcode": {"code", "limit", "regions", "store_ids", "cursor"},
         "basket": {"lines", "regions", "store_ids"},
         "basket_for_plan": {"release_id", "lines", "regions", "store_ids"},
         "basket_for_checkout": {"release_id", "lines", "regions", "store_ids"},

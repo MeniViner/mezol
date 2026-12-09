@@ -4,6 +4,12 @@ export { localJourneyMetrics } from './journey-metrics.mjs';
 export { assessTravelOptions } from './route-costs.mjs';
 export { discoveryChoices, comparisonScope, clarificationQueue, chooseNeed } from './shopping-choices.mjs';
 
+export { openOfflineShopping } from './offline-shopping.mjs';
+export { guestLibrary } from './guest-library.mjs';
+export { householdClient } from './household.mjs';
+export { offlineAccount } from './account-sync.mjs';
+export { offlineVisit } from './visit-sync.mjs';
+
 export class MeZolError extends Error {
   constructor(status, code, detail) {
     super(detail || code);
@@ -15,8 +21,8 @@ export class MeZolError extends Error {
 const publicCatalogReads = new Set(['search', 'discover', 'barcode', 'regions', 'stores']);
 const readActions = {
   lists: new Set(['index', 'list', 'draft']),
-  purchases: new Set(['session', 'history']),
-  account: new Set(['profile', 'suggestions', 'export'])
+  purchases: new Set(['session', 'history', 'plan']),
+  account: new Set(['profile', 'suggestions', 'export', 'planning-context', 'guest-history'])
 };
 function stable(value) {
   return JSON.stringify(value, (_key, v) =>

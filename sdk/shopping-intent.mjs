@@ -1,3 +1,5 @@
+import { normalizeSelectionLookup, validateRequirements } from './catalog-requirements.mjs';
+
 // Runs in a browser or Node. A preview never mutates a list or selects a SKU.
 const numbers = new Map(
   Object.entries({
@@ -104,7 +106,9 @@ export function normalizeStoredIntent(value) {
     'approximate',
     'packCount',
     'quantityExplicit',
-    'approvedReleaseId'
+    'approvedReleaseId',
+    'approvalLookup',
+    'requirements'
   ];
   if (
     !value ||
@@ -127,7 +131,12 @@ export function normalizeStoredIntent(value) {
       (!Number.isSafeInteger(value.packCount) || value.packCount < 1 || value.packCount > 999))
   )
     bad('Invalid shopping intent');
+  if (value.requirements !== undefined) validateRequirements(value.requirements);
+  const lookup = value.approvalLookup == null ? undefined : normalizeSelectionLookup(value.approvalLookup);
+  if (lookup && (!value.approvedReleaseId || value.status !== 'confirmed')) bad('Invalid stored approval');
   return {
+    ...(lookup && {approvalLookup: lookup}),
+    ...(value.requirements !== undefined && {requirements: structuredClone(value.requirements)}),
     raw: value.raw,
     status: value.status,
     action: value.action,
