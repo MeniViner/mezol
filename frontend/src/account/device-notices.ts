@@ -27,7 +27,11 @@ export function useDeviceNotices(scope: string | undefined, kinds: NoticeKind[])
     if (!supported || !key) return;
     setError('');
     try {
-      const accepted = !allowed && await Notification.requestPermission() === 'granted';
+      let accepted = false;
+      if (!allowed) {
+        const permission = Notification.permission;
+        accepted = (permission === 'default' ? await Notification.requestPermission() : permission) === 'granted';
+      }
       if (latest.current.key !== key) return;
       localStorage.setItem(key, accepted ? 'allowed' : 'off');
       setChoice({ key, value: accepted });

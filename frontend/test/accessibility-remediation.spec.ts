@@ -64,17 +64,33 @@ test('J16 department controls fit RTL mobile at 200% and return focus from a mod
   const view = await filters.evaluate(node => ({ direction: getComputedStyle(node).direction, width: node.clientWidth, scroll: node.scrollWidth }));
   expect(view.direction).toBe('rtl');
   expect(view.scroll).toBeLessThanOrEqual(view.width);
+  const close = page.getByRole('link', { name: 'סיום בסניף', exact: true });
+  await expect(close.locator('..')).toHaveCSS('position', 'static');
+  await close.scrollIntoViewIfNeeded();
+  await expect(close).toBeInViewport({ ratio: 1 });
   const menu = page.getByRole('button', { name: 'אפשרויות קנייה' });
   await menu.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'אפשרויות בסניף' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+  await page.getByRole('button', { name: /פעולות עבור חלב/ }).click();
+  await page.getByRole('link', { name: 'המוצר חסר' }).click();
+  const product = page.getByRole('heading', { name: 'חלב 3% ליטר' });
+  await expect(product).toBeVisible();
+  const location = await product.boundingBox();
+  expect(location?.y).toBeLessThan(180);
 });
 
-test('J15 browser notification choice is opt-in and disabling survives reload', async ({ page, context }) => {
+test('J15 browser notification choice is opt-in and disabling survives reload', async ({ page }) => {
   test.skip(!process.env.MEZOL_E2E_AUTH, 'Requires the isolated Auth emulator.');
-  await context.grantPermissions(['notifications']);
+  await page.addInitScript(() => {
+    // Headless Chromium has no device notification service. Model a browser that has already granted permission.
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+    Object.defineProperty(Notification, 'requestPermission', { value: () => Promise.resolve('denied') });
+  });
   await page.goto('/account/sign-in');
   await page.getByRole('button', { name: 'יצירת חשבון חדש' }).click();
   await page.getByLabel('דוא״ל').fill('device-notices-' + crypto.randomUUID() + '@example.test');

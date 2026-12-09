@@ -287,6 +287,7 @@
 
 .shopping-task-page > .shopping-stack { flex: 1; }
 .shopping-task-page > .shopping-stack:has(> .shopping-actions) { display: flex; flex-direction: column; }
+.shopping-task-page > .shopping-stack > .shopping-identity { flex: none; }
 .shopping-task-page > .shopping-actions,
 .shopping-task-page > .shopping-onehand,
 .shopping-task-page > .shopping-stack > .shopping-actions { margin-block-start: auto; }
@@ -313,7 +314,7 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 800px) and (orientation: landscape) {
+@media (max-height: 620px), (max-width: 800px) and (orientation: landscape) {
   .shopping-task-page { min-block-size: 0; }
   .shopping-task-page .shopping-actions,
   .shopping-task-page .shopping-onehand { position: static; }
