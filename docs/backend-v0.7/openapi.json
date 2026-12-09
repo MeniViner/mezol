@@ -1263,6 +1263,15 @@
                     },
                     "minItems": 0,
                     "maxItems": 1000
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 150
+                  },
+                  "activate": {
+                    "type": "boolean",
+                    "description": "Activate the new draft. Omission preserves the legacy behavior of activating it."
                   }
                 },
                 "required": [
@@ -1375,6 +1384,19 @@
                     },
                     "minItems": 0,
                     "maxItems": 1000
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 150
+                  },
+                  "activate": {
+                    "type": "boolean",
+                    "description": "Activate this draft as part of the same write. False or omission preserves the active selection."
+                  },
+                  "create": {
+                    "type": "boolean",
+                    "description": "Create a new draft atomically. The identifier must not already exist."
                   }
                 },
                 "required": [
@@ -8311,6 +8333,11 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 150
                 }
               },
               "required": [
@@ -8523,6 +8550,11 @@
               "overLineLimit"
             ],
             "additionalProperties": true
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
           }
         },
         "required": [

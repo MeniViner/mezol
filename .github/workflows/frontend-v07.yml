@@ -1,0 +1,81 @@
+name: Frontend v0.7 checks
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/frontend-v07.yml'
+      - 'frontend/**'
+      - 'sdk/**'
+      - 'lib/**'
+      - 'serving/**'
+      - 'scripts/**'
+      - 'test/**'
+      - 'hosting/sally-items.js'
+      - 'server.mjs'
+      - 'firestore.rules'
+      - 'firebase*.json'
+      - 'docs/backend-v0.7/**'
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify PR head and stacked base
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          git merge-base --is-ancestor "$PR_BASE" "$PR_HEAD"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Read paired reader revision
+        id: engine
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re
+          pin = json.loads(pathlib.Path('docs/backend-v0.7/integration-lock.json').read_text())['national_revision']
+          assert re.fullmatch('[a-f0-9]{40}', pin)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('sha=' + pin, file=output)
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: MeniViner/mezol-retailer-prices
+          ref: ${{ steps.engine.outputs.sha }}
+          path: .paired-feed
+          persist-credentials: false
+      - name: Install locked application and fixture tools
+        run: |
+          npm ci --prefix frontend
+          python -m pip install -r .paired-feed/requirements-audit.txt
+          npm install --global firebase-tools@15.29.0
+          cd frontend
+          npx playwright install --with-deps chromium
+      - name: Build TypeScript and run unit tests
+        run: |
+          npm --prefix frontend run build
+          npm --prefix frontend run test:unit
+      - name: Exercise the built shopper app with Chromium and Firebase emulators
+        env:
+          MEZOL_E2E_BUNDLED_CHROMIUM: '1'
+          MEZOL_SERVING_ROOT: ${{ github.workspace }}/.paired-feed
+        run: node frontend/scripts/verify-e2e.mjs

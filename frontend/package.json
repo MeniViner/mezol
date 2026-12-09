@@ -1,0 +1,38 @@
+{
+  "name": "@mezol/consumer",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "npm run types && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "types": "tsc --noEmit",
+    "contracts": "openapi-typescript ../docs/backend-v0.7/openapi.json -o src/contract.d.ts",
+    "test": "playwright test",
+    "test:unit": "vitest run src"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "@fontsource-variable/heebo": "^5.3.1",
+    "@zxing/browser": "^0.2.1",
+    "firebase": "^13.4.0",
+    "material-symbols": "^0.50.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.61.1",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "openapi-typescript": "^7",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^4"
+  }
+}
