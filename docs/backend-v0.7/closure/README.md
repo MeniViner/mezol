@@ -1,5 +1,7 @@
 # MeZol v0.7 backend release checks
 
+[Later cloud implementation and verification](../cloud/README.md). The findings below describe the prior closure baseline.
+
 **9 December 2026. The paired API and SDK are ready for local integration and an isolated test environment. Keep public pilot and production approval closed.** The release still needs acceptance on the intended host, real accounts and phones, permitted retailer data, a verified checkout pair and a prospective observation window.
 
 [Isolated staging and recovery](operations.md) · [Two-account procedure](access.md) · [Receipt acceptance](receipts.md) · [Application draft #1](https://github.com/MeniViner/mezol/pull/1) · [National data draft #11](https://github.com/MeniViner/mezol-retailer-prices/pull/11)

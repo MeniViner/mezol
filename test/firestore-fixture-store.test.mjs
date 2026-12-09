@@ -33,3 +33,24 @@ test('A mismatched service identity fails closed before any request can reach Fi
   await assert.rejects(store.get('synthetic'), { status: 503 });
   assert.deepEqual(seen, ['securetoken.googleapis.com']);
 });
+
+test('integration bounds database exchanges until the next UTC budget day', async () => {
+  let clock = Date.UTC(2026, 11, 9);
+  let exchanges = 0;
+  const store = firestoreFixtureStore({ ...fixture, MEZOL_FIRESTORE_FIXTURE_DAILY_REQUESTS: '1' }, {
+    clock: () => clock,
+    fetcher: async url => {
+      if (new URL(url).hostname === 'securetoken.googleapis.com') {
+        return Response.json({ user_id: fixture.MEZOL_FIRESTORE_FIXTURE_UID, id_token: 'scoped-token', expires_in: '3600' });
+      }
+      exchanges++;
+      return Response.json({ error: { status: 'NOT_FOUND' } }, { status: 404 });
+    },
+  });
+  assert.equal(await store.get('first'), null);
+  await assert.rejects(store.get('over-budget'), { status: 429 });
+  assert.equal(exchanges, 1);
+  clock += 86_400_000;
+  assert.equal(await store.get('next-day'), null);
+  assert.equal(exchanges, 2);
+});

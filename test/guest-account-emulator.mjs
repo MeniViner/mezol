@@ -15,7 +15,7 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   const auth=process.env.FIREBASE_AUTH_EMULATOR_HOST, project=process.env.GCLOUD_PROJECT;
   assert.match(auth??'',/^127\.0\.0\.1:\d+$/);
   assert.match(project??'',/^demo-[a-z0-9-]+$/);
-  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE):'playwright');
+  const {chromium,devices}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE):'playwright');
   const users=await Promise.all([1,2].map(async()=>{
     const r=await fetch('http://'+auth+'/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key',{
       method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({returnSecureToken:true})});
@@ -50,7 +50,7 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   assert.match(target.scope,/^[a-f0-9]{64}$/);
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
   t.after(()=>browser.close());
-  const context=await browser.newContext();
+  const context=await browser.newContext(devices['iPhone 13']);
   async function open() {
     const page=await context.newPage();
     await page.goto(origin+'/healthz');
@@ -194,7 +194,7 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   await owner.createSession(listId,sessionId);
   const remote=owner.visit(listId,sessionId,visitId);
   await remote.create('store-a');await remote.assign(bob.localId);
-  const secondBrowser=await browser.newContext();
+  const secondBrowser=await browser.newContext(devices['Pixel 7']);
   async function shopper(ctx,user) {
     const tab=await ctx.newPage();
     await tab.goto(origin+'/healthz');
