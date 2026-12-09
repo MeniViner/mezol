@@ -15,7 +15,7 @@ def unpack(archive, target):
             parts = name.split('/')
             if (name != 'retailer-release.json' and (len(parts) < 2 or parts[0] not in {'serving', 'history'})):
                 raise ValueError('Unexpected release path')
-            if (name in seen or any(part in {'.', '..'} or not re.fullmatch(r'[a-zA-Z0-9_%.-]+', part)
+            if (name in seen or any(part in {'.', '..'} or not re.fullmatch(r'[a-zA-Z0-9_%:.-]+', part)
                                    for part in parts) or entry.compress_type != ZIP_STORED or
                     entry.file_size != entry.compress_size):
                 raise ValueError('Invalid release member')
