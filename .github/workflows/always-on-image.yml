@@ -6,6 +6,7 @@ on:
       - codex/mezol-v07-backend
       - codex/mezol-backend-expansion
       - codex/mezol-expansion-frontend-compat
+      - codex/mezol-independent-live
 permissions:
   contents: read
   packages: write
