@@ -34,10 +34,13 @@ async function quote({ lines, stores, expectedComplete }) {
     return cell?.price_status === 'listed' && Number.isSafeInteger(cell.line_total_cents);
   })).length;
   assert.ok(complete >= expectedComplete, 'Incomplete real basket');
-  const timing = /(?:^|,)\s*serving;dur=([0-9.]+)/.exec(response.headers.get('server-timing') ?? '');
+  const timing = Object.fromEntries(
+    [...(response.headers.get('server-timing') ?? '').matchAll(/(?:^|,)\s*([a-z_]+);dur=([0-9.]+)/g)]
+      .map(([, name, value]) => [name, Number(value)]),
+  );
   return {
     elapsed: performance.now() - start, ttfb, complete, release: result.release_id,
-    compute: timing ? Number(timing[1]) : undefined,
+    timing,
   };
 }
 
@@ -71,10 +74,12 @@ for (const needs of [6, 30, 50]) {
   console.log(JSON.stringify({
     needs, concurrency, attempted: iterations, completed: completed.length, errors,
     release: first.release, storeIds: selected.stores, completeStores: first.complete,
-    firstRequestMs: Math.round(first.elapsed),
+    firstRequestMs: Math.round(first.elapsed), firstStagesMs: first.timing,
     endToEndMs: percentiles(completed.map(item => item.elapsed)),
     firstByteMs: percentiles(completed.map(item => item.ttfb)),
-    readerMs: percentiles(completed.map(item => item.compute)),
+    stagesMs: Object.fromEntries(Object.keys(first.timing).map(name => [
+      name, percentiles(completed.map(item => item.timing[name])),
+    ])),
   }));
   if (completed.length !== iterations) process.exitCode = 1;
 }
