@@ -1,0 +1,9 @@
+# Frontend architecture
+
+The consumer app uses React, TypeScript and bundled Vite assets. One Hebrew RTL shell supplies navigation, route focus, feedback, typography, light and dark tokens, buttons, price formatting, category fallbacks and bottom sheets. The feature entry points are `frontend/src/lists/`, `frontend/src/shopping/` and `frontend/src/account/`. Each owns its state and routes. Shared provider state supplies the current shopping mode, region, list library and verified identity.
+
+`frontend/src/api.ts` configures the versioned SDK. `frontend/src/contract.d.ts` is generated from the pinned OpenAPI file. Private commands use the SDK's authorization, revision and idempotency contracts. The SDK sends signed operations only with the identity captured when the client was created. The client checks that identity again when token retrieval completes.
+
+The app uses IndexedDB via the existing offline SDK. The guest library, guest shopping journal and signed-in shopping storage use independent namespaces. Guest edits are acknowledged after durable writes. Local guest list edits validate the revision against the rendered library. Account and session data are separated by verified scope. Reloading a durable trip recovers the current stop pointer. For a signed-in offline reload, a same-tab scope proof is bound to the Firebase UID and is cleared on exit or authorization loss. The production service worker caches the static shell and bundled assets. API requests and Firebase state remain outside the service worker cache.
+
+Store comparisons and priced allocations come from the pinned backend. Guest list-only shopping records counts, user-reported amounts and open needs locally. Guest actions that change the basis of a planned offer can make the estimate unknown. Verified backend pricing remains the source of comparable offers and estimates.
