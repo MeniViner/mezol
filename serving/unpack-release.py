@@ -27,7 +27,7 @@ def unpack(archive, target):
             output.parent.mkdir(parents=True, exist_ok=True)
             with source.open(entry) as stream, output.open('xb') as file:
                 shutil.copyfileobj(stream, file)
-    if 'serving/manifest.json' not in seen or 'retailer-release.json' not in seen:
+    if 'serving/mezol/v1/manifest.json' not in seen or 'retailer-release.json' not in seen:
         raise ValueError('Release archive is incomplete')
 
 
