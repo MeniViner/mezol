@@ -9,9 +9,12 @@ from time import perf_counter
 
 from incremental.model import instant
 from incremental.promotions import quote
-from object_storage.__main__ import repository
 from serving.model import store_path
 from serving.query import DirectoryReader, Engine, ReleaseReader
+
+# -P leaves the pinned retailer package ahead of this local adapter.
+sys.path.append(str(Path(__file__).resolve().parent))
+from retailer_reader import DecodedEngine, RegionalEngine, RegionalReader
 
 
 class MeteredReader:
@@ -22,7 +25,12 @@ class MeteredReader:
         self.objects = 0
 
     def read(self, path):
-        body = self.reader.read(path)
+        return self._tally(self.reader.read(path))
+
+    def read_partition(self, key, path):
+        return self._tally(self.reader.read_partition(key, path))
+
+    def _tally(self, body):
         if body is not None:
             self.bytes += len(body)
             self.objects += 1
@@ -32,7 +40,8 @@ class MeteredReader:
 def directory(engine):
     result = {}
     unresolved = 0
-    for region in sorted(engine.manifest["regions"]):
+    regions = engine.reader.reader.markets if isinstance(engine, RegionalEngine) else engine.manifest["regions"]
+    for region in sorted(regions):
         region_data = engine._read(store_path(region), required=True)
         unresolved += len(region_data["unresolved_stores"])
         for ident, store in region_data["stores"].items():
@@ -180,37 +189,56 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--directory", type=Path)
     source.add_argument("--storage-config", type=Path)
+    source.add_argument("--region-manifest", type=Path)
     parser.add_argument("--at")
     parser.add_argument("--release-id")
     args = parser.parse_args()
-    if args.release_id and (not args.directory or not re.fullmatch(r"[a-f0-9]{64}", args.release_id)):
+    if args.release_id and (not (args.directory or args.region_manifest) or not re.fullmatch(r"[a-f0-9]{64}", args.release_id)):
         parser.error("A verified release ID requires an immutable directory")
-    repo = repository(args.storage_config, allow_s3=False) if args.storage_config else None
+    if args.region_manifest and not args.release_id:
+        parser.error("Regional serving requires a verified release ID")
+    repo = None
+    if args.storage_config:
+        from object_storage.__main__ import repository
+        repo = repository(args.storage_config, allow_s3=False)
     open_current = repo.serving_cursor() if repo and hasattr(repo, "serving_cursor") else (repo.open_release if repo else None)
     reader = engine = None
     for row in sys.stdin:
         began = perf_counter()
         start = (reader.bytes, reader.objects) if reader else (0, 0)
+        parse_started = getattr(engine, "parse_ms", 0)
+        init_ms = 0
         try:
             request = json.loads(row)
             # Pin one verified immutable release per request. The manifest and
             # cached price shards always belong to that same publication.
             try:
+                init_started = perf_counter()
                 release = open_current() if open_current else None
                 if engine is None or release is not None and release.id != reader.release_id:
                     if repo:
-                        reader = ReleaseReader(repo, release)
+                        backing = ReleaseReader(repo, release)
+                        engine_type = Engine
+                    elif args.region_manifest:
+                        backing = RegionalReader(args.region_manifest, args.release_id)
+                        engine_type = RegionalEngine
                     else:
-                        reader = DirectoryReader(args.directory)
-                        reader.release_id = args.release_id
-                    new_reader = MeteredReader(reader)
-                    engine = Engine(new_reader)
+                        backing = DirectoryReader(args.directory)
+                        backing.release_id = args.release_id
+                        engine_type = DecodedEngine if args.release_id else Engine
+                    new_reader = MeteredReader(backing)
+                    engine = engine_type(new_reader)
                     reader = new_reader
+                    parse_started = getattr(engine, "parse_ms", 0)
+                init_ms = (perf_counter() - init_started) * 1000
             except Exception as error:
                 # A missing/broken publication is a service failure regardless
                 # of the validation exception raised by its reader or manifest.
                 raise RuntimeError("Release unavailable") from error
             start = reader.bytes, reader.objects
+            if args.region_manifest:
+                engine.pin(request["sources"])
+                request = request["request"]
             response = {"status": 200, "data": run(engine, request, args.at)}
         except (ValueError, KeyError, TypeError, AttributeError):
             response = {"status": 400}
@@ -218,10 +246,20 @@ def main():
             response = {"status": 503}
         response["metrics"] = {
             "ms": round((perf_counter() - began) * 1000, 2),
+            "init_ms": round(init_ms, 2),
+            "shard_ms": round(getattr(engine, "parse_ms", 0) - parse_started, 2),
+            "cache_bytes": getattr(engine, "cached_bytes", 0),
             "bytes": reader.bytes - start[0] if reader else 0,
             "objects": reader.objects - start[1] if reader else 0,
         }
-        print(json.dumps(response, ensure_ascii=False, separators=(",", ":")), flush=True)
+        encoding_started = perf_counter()
+        if "data" in response:
+            data_json = json.dumps(response.pop("data"), ensure_ascii=False, separators=(",", ":"))
+            response["metrics"]["encode_ms"] = round((perf_counter() - encoding_started) * 1000, 2)
+            shell = json.dumps(response, ensure_ascii=False, separators=(",", ":"))
+            print(shell[:-1] + ',"data":' + data_json + "}", flush=True)
+        else:
+            print(json.dumps(response, ensure_ascii=False, separators=(",", ":")), flush=True)
 
 
 if __name__ == "__main__":

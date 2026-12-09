@@ -78,17 +78,21 @@ export function createMeZolClient({
   cacheEntries = 24,
   mutualTls = false,
   integrationKey,
+  publicApi = false,
   clock = Date.now,
 } = {}) {
   const base = new URL(origin);
   if (integrationKey !== undefined &&
       (typeof integrationKey !== 'string' || !/^[A-Za-z0-9_-]{43,128}$/.test(integrationKey) || base.protocol !== 'https:' || mutualTls))
     throw new TypeError('Expected a restricted HTTPS integration key');
+  if (typeof publicApi !== 'boolean' || (publicApi && (base.protocol !== 'https:' ||
+      integrationKey !== undefined || mutualTls || origin !== base.origin)))
+    throw new TypeError('Expected an approved public API HTTPS origin');
   if (
     base.username ||
     base.password ||
     !['http:', 'https:'].includes(base.protocol) ||
-    (!integrationKey && globalThis.location?.origin && globalThis.location.origin !== base.origin)
+    (!publicApi && !integrationKey && globalThis.location?.origin && globalThis.location.origin !== base.origin)
   )
     throw new TypeError('Expected the same API origin');
   if (typeof mutualTls !== 'boolean' || (mutualTls && base.protocol !== 'https:'))
@@ -109,7 +113,7 @@ export function createMeZolClient({
     try {
       response = await fetcher(new URL(path, base.origin), {
         headers,
-        credentials: !integrationKey && (privateData || mutualTls) ? 'same-origin' : 'omit',
+        credentials: !publicApi && !integrationKey && (privateData || mutualTls) ? 'same-origin' : 'omit',
         redirect: 'error',
         method: method || (body === undefined ? 'GET' : 'POST'),
         body: body === undefined ? undefined : JSON.stringify(body),

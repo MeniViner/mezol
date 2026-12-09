@@ -65,7 +65,7 @@ jobs:
           MEZOL_SERVING_ROOT: ${{ github.workspace }}/.paired-feed
         run: |
           npm run test:backend-v07
-          node --test test/stage-acceptance.mjs test/cloud-integration.mjs
+          node --test test/stage-acceptance.mjs test/cloud-integration.mjs test/regional-retailer-release.mjs
           python test/capacity.py
           python test/backend-schema-wire.py --openapi
   integration-container:
@@ -113,6 +113,6 @@ jobs:
             npx playwright install --with-deps chromium
           fi
           node test/offline-shopping-browser.mjs
-          firebase emulators:exec --only auth,firestore --project demo-mezol-cloud-store --config firebase.shared-emulator.json 'node --test test/firestore-fixture-emulator.mjs'
+          firebase emulators:exec --only auth,firestore --project demo-mezol-cloud-store --config firebase.shared-emulator.json 'node --test test/firestore-fixture-emulator.mjs test/firestore-private-emulator.mjs'
           firebase emulators:exec --only auth --project demo-mezol-purchases --config test/firebase-purchase-emulator.json 'node --test test/firebase-purchase-emulator.mjs'
           firebase emulators:exec --only auth,firestore --project demo-mezol-household --config firebase.shared-emulator.json 'node --test --test-concurrency=1 test/shared-household-emulator.mjs test/shared-visit-emulator.mjs test/guest-account-emulator.mjs test/account-lifecycle-emulator.mjs'
