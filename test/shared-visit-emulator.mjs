@@ -14,6 +14,9 @@ async function actor(abortOnce, transport=fetch) {
   const {localId:uid,idToken}=await res.json();
   let aborted=false;
   const fetcher=async(url,options)=>{
+    if (options.method==='POST' && JSON.parse(options.body).structuredQuery) {
+      assert.ok(new URL(url).pathname.endsWith(':runQuery'), 'Firestore RPC separators must stay literal');
+    }
     if (abortOnce && !aborted && url.endsWith(':commit') &&
         JSON.parse(options.body).writes.some(write=>write.update?.name.endsWith('/operations/'+abortOnce))) {
       aborted=true;

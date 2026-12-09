@@ -43,12 +43,13 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
   return function forActor(uid,homeId) {
     uidSegment(uid);
     const home=homeId === undefined ? null : 'sharedHouseholds/'+identifier(homeId);
-    async function request(path,method='GET',body) {
+    async function request(path,method='GET',body,action='') {
       const identity=await getIdentity();
       if (!identity || identity.uid!==uid || typeof identity.idToken!=='string' || !identity.idToken) {
         throw makeError(401,'identity_changed');
       }
-      const url=[':commit',':runQuery'].includes(path)?base+path:base+'/'+path.split('/').map(encodeURIComponent).join('/');
+      const documentPath=path?'/'+path.split('/').map(encodeURIComponent).join('/'):'';
+      const url=base+documentPath+action;
       const result=await fetcher(url,{method,headers:{authorization:'Bearer '+identity.idToken,'content-type':'application/json'},
         ...(body && {body:JSON.stringify(body)}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10_000)});
       if (!result.ok) throw makeError(result.status,(await result.json().catch(()=>null))?.error?.status??'household_unavailable');
@@ -59,7 +60,7 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
       const query={from:[{collectionId:collection}],limit:size+1,orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}]};
       if (where) query.where={fieldFilter:{field:{fieldPath:where.key},op:'EQUAL',value:encode(where.value)}};
       if (cursor) query.startAt={values:[{referenceValue:[root,parent,collection,identifier(cursor)].filter(Boolean).join('/')}],before:false};
-      const data=await request(parent+':runQuery','POST',{structuredQuery:query});
+      const data=await request(parent,'POST',{structuredQuery:query},':runQuery');
       const rows=data.filter(row=>row.document).map(({document})=>({id:document.name.split('/').at(-1),...decodeFields(document)}));
       return {rows:rows.slice(0,size),nextCursor:rows.length>size?rows[size-1].id:null};
     }
@@ -69,7 +70,7 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
     }
     const write=(path,doc,precondition)=>({update:{name:root+'/'+path,fields:encodeFields(doc)},
       ...(precondition && {currentDocument:precondition})});
-    const commit=writes=>request(':commit','POST',{writes});
+    const commit=writes=>request('','POST',{writes},':commit');
     async function create(path,doc) {
       try { await commit([write(path,doc,{exists:false})]); }
       catch (error) {
@@ -245,9 +246,9 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
       }
       async function activity(afterRevision,size=25) {
         check(Number.isSafeInteger(afterRevision) && afterRevision>=0 && Number.isSafeInteger(size) && size>=1 && size<=100);
-        const rows=await request(path+':runQuery','POST',{structuredQuery:{from:[{collectionId:'operations'}],
+        const rows=await request(path,'POST',{structuredQuery:{from:[{collectionId:'operations'}],
           where:{fieldFilter:{field:{fieldPath:'visitRevision'},op:'GREATER_THAN',value:encode(afterRevision)}},
-          orderBy:[{field:{fieldPath:'visitRevision'},direction:'ASCENDING'}],limit:size+1}});
+          orderBy:[{field:{fieldPath:'visitRevision'},direction:'ASCENDING'}],limit:size+1}},':runQuery');
         const operations=rows.filter(row=>row.document).map(({document})=>({operationId:document.name.split('/').at(-1),
           recordedAt:document.createTime,...decodeFields(document)}));
         return {homeId,listId,sessionId,visitId,operations:operations.slice(0,size),hasMore:operations.length>size};
