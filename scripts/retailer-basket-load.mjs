@@ -28,8 +28,11 @@ async function quote(lines) {
   const result = await response.json();
   assert.equal(result.source_context.kind, 'retailer_snapshot');
   assert.equal(result.lines.length, lines.length);
-  assert.ok(Object.keys(result.stores).length >= expectedComplete);
-  const complete = Object.values(result.comparisons).filter(value => value.complete).length;
+  const compared = stores ?? Object.keys(result.lines[0].stores);
+  const complete = compared.filter(store => result.lines.every(line => {
+    const cell = line.stores[store];
+    return cell?.price_status === 'listed' && Number.isSafeInteger(cell.line_total_cents);
+  })).length;
   assert.ok(complete >= expectedComplete, 'Incomplete real basket');
   const timing = /(?:^|,)\s*serving;dur=([0-9.]+)/.exec(response.headers.get('server-timing') ?? '');
   return {
