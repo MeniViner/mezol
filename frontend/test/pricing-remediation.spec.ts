@@ -1,6 +1,24 @@
 import { expect, test } from '@playwright/test';
 import { fixtureFile, seedCanonicalBasket } from './fixture';
 
+test('J11 names expired retailer coverage while keeping the available basket usable', async ({ page }) => {
+  test.skip(!process.env.MEZOL_E2E_FIXTURE_FILE, 'Requires the pinned basket fixture.');
+  await seedCanonicalBasket(page, await fixtureFile());
+  await page.route('**/api/serving/v1', async route => {
+    if (route.request().postDataJSON().operation !== 'stores') return route.continue();
+    const response = await route.fetch();
+    const directory = await response.json();
+    directory.scope_availability = [{ partition:'fixture-expired', region:directory.stores[0].region, status:'expired',
+      price_baseline_at:'2026-12-04T08:00:00Z', shelf_expires_at:'2026-12-06T08:00:00Z' }];
+    await route.fulfill({ response, json:directory });
+  });
+  await page.goto('/compare');
+  await expect(page.getByText('מחירונים שפג תוקפם לא נכללו בהשוואה.')).toBeVisible();
+  await expect(page.locator('.shopping-hero-money').first()).toHaveText('₪111');
+  await page.goto('/');
+  await expect(page.getByText('מחירונים שפג תוקפם לא נכללו בהשוואה.')).toBeVisible();
+});
+
 test('J11 the initial rate limit offers a controlled retry with the same selections', async ({ page }) => {
   test.skip(!process.env.MEZOL_E2E_FIXTURE_FILE, 'Requires the pinned r7 fixture.');
   await seedCanonicalBasket(page, await fixtureFile());

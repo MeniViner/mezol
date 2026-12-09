@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../app';
 import type { Api } from '../api';
+import type { components } from '../contract';
 import type { Draft } from '../library';
 import { commercialLines, groupNeeds, moneyInput } from './model';
 import type { Comparison, Need, Session, Store } from './model';
@@ -8,8 +9,10 @@ import { excludedStores, readPolicy, reviewRequiredPreferences, scopedComparison
 
 type Settings = { max: number; charges: string; verifiedTerms: boolean; applyLoyalty: boolean };
 type Selection = { settings: Settings; regions: string[]; stores: string[] | null };
-type Directory = { release: string; stores: Store[]; unresolved: number; cursor: string | null };
-type DirectoryReply = { release_id: string; stores: { id: string | null; name?: string; address?: string; gln?: string | null; region: string }[]; next_cursor: string | null };
+type Availability = components['schemas']['RetailerPartitionAvailability'];
+type Directory = { release: string; stores: Store[]; unresolved: number; cursor: string | null; coverageNotice: string };
+type DirectoryReply = { release_id: string; stores: { id: string | null; name?: string; address?: string; gln?: string | null; region: string }[];
+  next_cursor: string | null; scope_availability?: Availability[] };
 type Region = { id: string; name?: string; label?: string };
 type PricingContext = { key: string; policy: Policy | null; directory: Directory | null; availableRegions: Region[]; regions: string[] };
 type Grouped = { groups: Need[][]; result: Comparison };
@@ -78,8 +81,14 @@ export function declaredStoreMemberships(policy: Policy | null, stores: Store[])
 }
 
 function mappedDirectory(reply: DirectoryReply, fixture: boolean): Directory {
+  const expired = reply.scope_availability?.some(row => row.status === 'expired');
+  const unavailable = reply.scope_availability?.some(row => row.status === 'unavailable');
+  const coverageNotice = expired && unavailable ? 'מחירונים שפג תוקפם ומחירונים שאינם זמינים לא נכללו בהשוואה.'
+    : expired ? 'מחירונים שפג תוקפם לא נכללו בהשוואה.'
+    : unavailable ? 'מחירונים שאינם זמינים כרגע לא נכללו בהשוואה.' : '';
   return {
     release: reply.release_id, cursor: reply.next_cursor,
+    coverageNotice,
     stores: reply.stores.flatMap(row => row.id ? [{ id: row.id, name: storeLabel(row.name ?? row.id, fixture), address: row.address, region: row.region, chain: retailerForStore(row.id, row.gln) }] : []),
     unresolved: reply.stores.filter(row => !row.id).length,
   };

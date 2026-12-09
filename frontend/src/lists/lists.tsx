@@ -139,7 +139,7 @@ function FixedLists({ lists, active, planning }: { lists: Draft[]; active?: bool
 
 function HomePlanning({ draft, unresolved, announce }: { draft: Draft; unresolved: number; announce: Announce }) {
   const { mode, setMode, online } = useApp();
-  const { grouped, error, loading, stale, retry, retryAfterSeconds, settings } = usePlanningQuote({ enabled: !unresolved });
+  const { grouped, directory, error, loading, stale, retry, retryAfterSeconds, settings } = usePlanningQuote({ enabled: !unresolved });
   const quote = grouped?.result;
   const route = quote?.recommended;
   const total = route?.complete ? route.product_estimate_cents : route?.known_estimate_cents;
@@ -183,6 +183,7 @@ function HomePlanning({ draft, unresolved, announce }: { draft: Draft; unresolve
             {retryAfterSeconds ? 'אפשר לרענן בעוד ' + retryAfterSeconds + ' שניות' : 'רענון מחירים'}
           </Button>
         </Notice>}
+        {directory?.coverageNotice && <Notice tone="warning">{directory.coverageNotice}</Notice>}
         <details className="mz-list-details"><summary>{route ? 'איך הגענו לסכום הזה?' : 'איך מחושב המחיר?'}</summary>
           <p>ההשוואה מבוססת על מחירים מדווחים לסניפים שנבחרו ועל הכמות המבוקשת. מחיר חסר מוצג בנפרד.</p>
           {quote?.best_complete_single && <p>השוואה לסל המלא בסניף אחד: <Money cents={quote.best_complete_single.shelf_total_cents} /></p>}

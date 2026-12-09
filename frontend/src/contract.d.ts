@@ -1100,8 +1100,22 @@ export interface components {
             source_context: components["schemas"]["SourceContext"];
             /** Format: date-time */
             generated_at?: string;
+            /** @description Geographic regions evaluated for this request. */
+            scope_regions?: string[];
+            /** @description Price availability by retailer partition, with original publication time and hard expiry. */
+            scope_availability?: components["schemas"]["RetailerPartitionAvailability"][];
         } & {
             [key: string]: unknown;
+        };
+        RetailerPartitionAvailability: {
+            partition: string;
+            region: string;
+            /** @enum {unknown} */
+            status: "available" | "expired" | "unavailable";
+            /** Format: date-time */
+            price_baseline_at: string;
+            /** Format: date-time */
+            shelf_expires_at: string;
         };
         Freshness: {
             /** @enum {unknown} */

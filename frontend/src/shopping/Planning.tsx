@@ -366,6 +366,7 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
     <div className="shopping-stack">
       {page === '/compare' && <div><h1>השוואת הקנייה</h1><p className="subtle">{title} · {needs.length} צרכים · {selectedStores.length} סניפים שנבחרו</p></div>}
       {notice}
+      {directory?.coverageNotice && <Notice tone="warning">{directory.coverageNotice}</Notice>}
       <div className={page === '/plan' ? 'shopping-plan-controls' : undefined}>
         <ModeControl value={mode} set={setMode} split={settings.max}/>
         {page === '/plan' && <Button tone="secondary" onClick={() => setSettingsOpen(true)}><Icon name="tune"/> עד {max} עצירות</Button>}
