@@ -9,6 +9,7 @@ COPY package.json server.mjs ./
 COPY lib ./lib
 COPY admin ./admin
 COPY sdk ./sdk
+COPY household/measure.js ./household/measure.js
 COPY serving ./serving
 COPY docs/backend-v0.7/openapi.json docs/backend-v0.7/integration-lock.json ./docs/backend-v0.7/
 COPY scripts/build-backend-fixture.py ./scripts/

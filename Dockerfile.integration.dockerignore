@@ -4,6 +4,7 @@
 !lib/**
 !admin/**
 !sdk/**
+!household/measure.js
 !serving/**
 !docs/backend-v0.7/openapi.json
 !docs/backend-v0.7/integration-lock.json
