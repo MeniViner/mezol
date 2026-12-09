@@ -202,3 +202,19 @@ test('transferred guest history retains reported amounts, restores to a distinct
   assert.ok(exported.drafts[0].items.every(r=>r.productId===null));
   assert.equal((await account.read(user,'suggestions')).suggestions.length,0);
 });
+
+test('weekly aggregates use the server clock, deduplicate retries, expire and erase with consent',async t=>{
+  const {write,account,clock}=await fixture(t);
+  await write('consents',0,{settings:{measurement:true}});
+  const measure={journey:'recurring-list',consentRevision:1,durationMs:60000,completed:true,clarifications:2};
+  for (let week=0;week<15;week++) {
+    clock.at=appTime+week*604800000;
+    await write('measure-journey',week+1,measure);
+    await write('measure-journey',week+1,measure);
+  }
+  const weeks=(await account.read(user,'profile')).profile.measurementWeeks;
+  assert.equal(weeks.length,13);
+  assert.ok(weeks.every(row=>row.samples===1 && row.completedWithinMinute===1 && row.totalClarifications===2));
+  await write('consents',16,{settings:{measurement:false}});
+  assert.equal((await account.read(user,'profile')).profile.measurementWeeks,undefined);
+});

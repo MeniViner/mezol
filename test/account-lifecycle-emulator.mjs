@@ -133,6 +133,11 @@ test('owner handover and interrupted account closure protect another family, the
   await assert.rejects(a.api.read('account', 'export', { scopes: 'household' }), (e) => e.status === 400);
   const reviewed = await privacy.review({ origin });
   assert.deepEqual(reviewed.ownedHouseholds, []);
+  const missingScope = await fetch(origin + '/api/account/v1/private-data', {
+    method:'DELETE', headers:{authorization:'Bearer ' + a.idToken, 'content-type':'application/json'},
+    body:JSON.stringify({confirm:'erase-private-shopping-data'})
+  });
+  assert.equal(missingScope.status,400);
   await assert.rejects(
     a.api.erasePrivateData({
       confirm: 'erase-private-shopping-data',

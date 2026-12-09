@@ -779,6 +779,59 @@
               },
               "notifications": {
                 "$ref": "#/components/schemas/NoticeSettings"
+              },
+              "measurementWeeks": {
+                "type": "array",
+                "maxItems": 65,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "weekStartMs": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "samples": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "completed": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "totalDurationMs": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "totalClarifications": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "completedWithinMinute": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "journey": {
+                      "type": "string",
+                      "enum": [
+                        "first-list",
+                        "recurring-list",
+                        "compare",
+                        "shopping",
+                        "clarification"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "weekStartMs",
+                    "samples",
+                    "completed",
+                    "totalDurationMs",
+                    "totalClarifications",
+                    "completedWithinMinute",
+                    "journey"
+                  ],
+                  "additionalProperties": false
+                }
               }
             }
           },

@@ -550,6 +550,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 320000
@@ -661,6 +664,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 320000
@@ -761,6 +767,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 320000
@@ -861,6 +870,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 320000
@@ -961,6 +973,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 320000
@@ -1064,6 +1079,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 320000
@@ -1174,6 +1192,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 320000
@@ -1308,6 +1329,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 320000
@@ -1417,6 +1441,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 320000
@@ -1517,6 +1544,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 320000
@@ -1617,6 +1647,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 320000
@@ -1753,6 +1786,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 320000
@@ -1865,6 +1901,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 320000
@@ -2183,6 +2222,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 48000
@@ -2292,6 +2334,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 48000
@@ -2362,6 +2407,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -2523,6 +2571,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -2668,7 +2719,8 @@
                   }
                 },
                 "required": [
-                  "confirm"
+                  "confirm",
+                  "scope"
                 ],
                 "additionalProperties": false
               }
@@ -2744,6 +2796,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "x-max-body-bytes": 512
@@ -3081,6 +3136,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3143,6 +3201,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3205,6 +3266,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3267,6 +3331,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3329,6 +3396,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3391,6 +3461,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3453,6 +3526,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3515,6 +3591,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3577,6 +3656,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3639,6 +3721,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3701,6 +3786,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3763,6 +3851,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3825,6 +3916,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3887,6 +3981,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -3949,6 +4046,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -4247,6 +4347,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -4309,6 +4412,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -4445,6 +4551,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -4544,6 +4653,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -4647,6 +4759,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -4750,6 +4865,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -4853,6 +4971,9 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          },
+          "507": {
+            "$ref": "#/components/responses/HTTP507"
           }
         },
         "requestBody": {
@@ -9144,6 +9265,59 @@
               },
               "notifications": {
                 "$ref": "#/components/schemas/NoticeSettings"
+              },
+              "measurementWeeks": {
+                "type": "array",
+                "maxItems": 65,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "weekStartMs": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "samples": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "completed": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "totalDurationMs": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "totalClarifications": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "completedWithinMinute": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "journey": {
+                      "type": "string",
+                      "enum": [
+                        "first-list",
+                        "recurring-list",
+                        "compare",
+                        "shopping",
+                        "clarification"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "weekStartMs",
+                    "samples",
+                    "completed",
+                    "totalDurationMs",
+                    "totalClarifications",
+                    "completedWithinMinute",
+                    "journey"
+                  ],
+                  "additionalProperties": false
+                }
               }
             }
           },
@@ -11501,6 +11675,32 @@
             "items": {
               "$ref": "#/components/schemas/BasketPromotionAdjustment"
             }
+          },
+          "promotionExplanation": {
+            "type": "object",
+            "properties": {
+              "listedCents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "discountCents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "membershipRequired": {
+                "type": "boolean"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "listedCents",
+              "discountCents",
+              "membershipRequired",
+              "text"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -11600,6 +11800,16 @@
                   "endsAt": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "validThrough": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Conservative evidence expiry in epoch milliseconds."
+                  },
+                  "membershipRequired": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -11618,6 +11828,13 @@
           },
           "shelfObservation": {
             "$ref": "#/components/schemas/ShelfObservation"
+          },
+          "bundleShelfValidThrough": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Bundle shelf evidence expiry in epoch milliseconds."
           }
         },
         "required": [
@@ -14051,6 +14268,25 @@
       },
       "HTTP503": {
         "description": "A required trusted source or bounded reader is unavailable.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "description": "Minimum suggested delay in seconds on reader overload. Do not retry mutations blindly.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "HTTP507": {
+        "description": "Private storage capacity reached. Preserve pending work locally.",
         "content": {
           "application/json": {
             "schema": {

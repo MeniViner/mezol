@@ -5,7 +5,7 @@ export function discoveryChoices(discovery, { usePersonalHistory = false, famili
     kind: 'family',
     label: f.family,
     familyId: f.family_id,
-    productId: null
+    productId: null,
   }));
   const products = discovery.candidates
     .filter((row) => row.eligible_for_selection)
@@ -13,13 +13,13 @@ export function discoveryChoices(discovery, { usePersonalHistory = false, famili
       kind: familiar.has(product.id) ? 'familiar' : 'sku',
       label: product.name,
       productId: product.id,
-      releaseId: discovery.release_id
+      releaseId: discovery.release_id,
     }));
   return [
     ...open,
     ...families,
     ...products.filter((p) => p.kind === 'familiar'),
-    ...products.filter((p) => p.kind === 'sku')
+    ...products.filter((p) => p.kind === 'sku'),
   ];
 }
 
@@ -31,17 +31,77 @@ export function comparisonScope(request, { excludedStoreIds = [], allowForThisTr
   if (allowForThisTrip.some((id) => !excluded.has(id) || !request.store_ids.includes(id)))
     throw new TypeError('Unknown store override');
   const stores = request.store_ids.filter((id) => !excluded.has(id) || allowed.has(id));
+  if (request.required_store_ids?.some((id) => !stores.includes(id)))
+    return { state: 'needs_review', reason: 'excluded_required_store', blocked_lines: [], request: null };
   const blocked = request.lines.flatMap((line, i) =>
-    line.locked_store_id && !stores.includes(line.locked_store_id) ? [i] : []
+    line.locked_store_id && !stores.includes(line.locked_store_id) ? [i] : [],
   );
   if (!stores.length || blocked.length)
     return {
       state: 'needs_review',
       reason: stores.length ? 'excluded_locked_store' : 'no_selected_stores',
       blocked_lines: blocked,
-      request: null
+      request: null,
     };
-  return { state: 'ready', request: { ...request, store_ids: stores }, blocked_lines: [] };
+  return {
+    state: 'ready',
+    request: {
+      ...request,
+      store_ids: stores,
+      ...(request.max_stops && { max_stops: Math.min(stores.length, request.max_stops) }),
+    },
+    blocked_lines: [],
+  };
+}
+
+// A frame can propose a selection. Only an explicit confirmation consumes it.
+// One instance belongs to one shopping context and holds no camera permission.
+export function shoppingScanSession({ clock = Date.now } = {}) {
+  let pending,
+    seen,
+    last = 0;
+  return {
+    observe(reply, expectedId) {
+      const product = reply?.products?.[0],
+        now = clock();
+      if (
+        reply?.lookup_state !== 'exact' ||
+        reply.delivery?.mode !== 'server' ||
+        reply.products?.length !== 1 ||
+        !/^[a-f0-9]{32}$/.test(product?.id) ||
+        !/^[a-f0-9]{64}$/.test(reply.release_id)
+      ) {
+        pending = null;
+        return { state: 'review_lookup' };
+      }
+      const key = JSON.stringify([reply.release_id, product.id, expectedId]);
+      if (seen === key && now >= last && now - last < 1500) return { state: 'duplicate' };
+      seen = key;
+      last = now;
+      pending = {
+        productId: product.id,
+        releaseId: reply.release_id,
+        kind: !expectedId ? 'addition' : expectedId === product.id ? 'match' : 'substitution',
+      };
+      return { state: 'confirm', proposal: (pending = Object.freeze(pending)) };
+    },
+    confirm(proposal, currentRelease) {
+      if (
+        !pending ||
+        pending !== proposal ||
+        currentRelease !== pending.releaseId ||
+        clock() < last ||
+        clock() - last > 30000
+      )
+        throw new Error('Review a current scan');
+      pending = null;
+      return proposal;
+    },
+    clear() {
+      pending = null;
+      seen = null;
+    },
+  };
 }
 
 // Ask questions only when an unresolved ambiguity changes what can be done with the need.
@@ -88,8 +148,8 @@ export function chooseNeed(row, decision, resolution) {
       approvedReleaseId: resolution.release_id,
       ...(resolution.approval_basis && {
         approvalLookup: resolution.approval_basis.lookup,
-        requirements: resolution.approval_basis.requirements
-      })
-    }
+        requirements: resolution.approval_basis.requirements,
+      }),
+    },
   };
 }

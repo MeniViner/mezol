@@ -2,7 +2,13 @@ export { parseShoppingText, referenceSuggestions } from './shopping-intent.mjs';
 export { promotionCondition, promotionNotices, suggestDepartmentOrder } from './shopping-signals.mjs';
 export { localJourneyMetrics } from './journey-metrics.mjs';
 export { assessTravelOptions } from './route-costs.mjs';
-export { discoveryChoices, comparisonScope, clarificationQueue, chooseNeed } from './shopping-choices.mjs';
+export {
+  discoveryChoices,
+  comparisonScope,
+  clarificationQueue,
+  chooseNeed,
+  shoppingScanSession,
+} from './shopping-choices.mjs';
 
 export { openOfflineShopping } from './offline-shopping.mjs';
 export { guestLibrary } from './guest-library.mjs';
@@ -19,10 +25,21 @@ export class MeZolError extends Error {
   }
 }
 const publicCatalogReads = new Set(['search', 'discover', 'barcode', 'regions', 'stores']);
+const writes = {
+  account:
+    'consents preference remove-preference stores loyalty notifications reset-learning dismiss-notice feedback apply-recurring record-order department-order measure-journey import-guest check-offers restore-guest-purchase adopt-guest-preference'.split(
+      ' ',
+    ),
+  purchases: 'preview confirm close-stop finish collect observe-shelf undo restore'.split(' '),
+  lists:
+    'save-list copy-list archive-list restore-list delete-list order-lists merge-items compose-draft save-draft activate-draft delete-draft import-legacy undo-legacy undo-edit'.split(
+      ' ',
+    ),
+};
 const readActions = {
   lists: new Set(['index', 'list', 'draft']),
   purchases: new Set(['session', 'history', 'plan']),
-  account: new Set(['profile', 'suggestions', 'export', 'planning-context', 'guest-history', 'private-data'])
+  account: new Set(['profile', 'suggestions', 'export', 'planning-context', 'guest-history', 'private-data']),
 };
 function stable(value) {
   return JSON.stringify(value, (_key, v) =>
@@ -30,9 +47,9 @@ function stable(value) {
       ? Object.fromEntries(
           Object.keys(v)
             .sort()
-            .map((k) => [k, v[k]])
+            .map((k) => [k, v[k]]),
         )
-      : v
+      : v,
   );
 }
 function apiError(status, data) {
@@ -45,7 +62,9 @@ function apiError(status, data) {
     410: 'erased',
     413: 'request_too_large',
     415: 'unsupported_media_type',
-    429: 'rate_limited'
+    422: 'collection_limit',
+    429: 'rate_limited',
+    507: 'private_storage_full',
   };
   return new MeZolError(status, data?.error || fallback[status] || 'unavailable', data?.message);
 }
@@ -57,7 +76,7 @@ export function createMeZolClient({
   token,
   fetcher = globalThis.fetch,
   cacheEntries = 24,
-  clock = Date.now
+  clock = Date.now,
 } = {}) {
   const base = new URL(origin);
   if (
@@ -86,7 +105,7 @@ export function createMeZolClient({
         redirect: 'error',
         method: method || (body === undefined ? 'GET' : 'POST'),
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: signal ?? AbortSignal.timeout(12000)
+        signal: signal ?? AbortSignal.timeout(12000),
       });
     } catch (err) {
       if (signal?.aborted) throw err;
@@ -98,7 +117,14 @@ export function createMeZolClient({
     } catch {
       throw apiError(response.ok ? 502 : response.status);
     }
-    if (!response.ok) throw apiError(response.status, value);
+    if (!response.ok) {
+      const error = apiError(response.status, value);
+      const retry = response.headers?.get('retry-after');
+      if (/^\d{1,5}$/.test(retry)) error.retryAfterSeconds = Number(retry);
+      throw error;
+    }
+    if (privateData && (value?.success !== true || !Object.hasOwn(value, 'data')))
+      throw new MeZolError(502, 'incompatible_contract');
     return privateData ? value.data : value;
   }
   async function catalog(request, { fallbackRelease, signal } = {}) {
@@ -119,10 +145,10 @@ export function createMeZolClient({
       if (!stored) throw error;
       return {
         ...structuredClone(stored.data),
-        delivery: { mode: 'cached', saved_at: stored.at, reason: error.code }
+        delivery: { mode: 'cached', saved_at: stored.at, reason: error.code },
       };
     }
-    if (value.schema_version !== 1 || typeof value.release_id !== 'string')
+    if (value?.schema_version !== 1 || !/^[a-f0-9]{64}$/.test(value.release_id))
       throw new MeZolError(502, 'incompatible_contract');
     if (cacheable) {
       const cacheKey = stable([value.release_id, key]);
@@ -154,10 +180,26 @@ export function createMeZolClient({
       if (!readActions[domain].has(action)) throw new TypeError('Unknown read operation');
       return call(path + '?' + new URLSearchParams(query), { privateData: true, signal: options.signal });
     },
-    mutate: (domain, action, body, options = {}) =>
-      call(pathFor(domain, action), { privateData: true, body, signal: options.signal }),
-    erasePrivateData: ({ confirm, scope } = {}) =>
-      call('/api/account/v1/private-data', { privateData: true, method: 'DELETE', body: { confirm, scope } }),
-    clearCache: () => cache.clear()
+    mutate: (domain, action, body, options = {}) => {
+      const path = pathFor(domain, action);
+      if (!writes[domain].includes(action) || !body || typeof body !== 'object' || Array.isArray(body))
+        throw new TypeError('Expected a declared private command and a JSON object');
+      return call(path, { privateData: true, body, signal: options.signal });
+    },
+    erasePrivateData: async ({ confirm, scope } = {}) => {
+      if (
+        confirm !== 'erase-private-shopping-data' ||
+        typeof scope !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(scope)
+      )
+        throw new MeZolError(400, 'review_required');
+      return call('/api/account/v1/private-data', {
+        privateData: true,
+        method: 'DELETE',
+        body: { confirm, scope },
+      });
+    },
+    contract: (options = {}) => call('/api/contract/v1/openapi.json', { signal: options.signal }),
+    clearCache: () => cache.clear(),
   };
 }

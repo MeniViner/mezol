@@ -54,6 +54,7 @@ class ContractClient:
         self.opener = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
         self.exchanges = 0
         self.public_operations = set()
+        self.covered = set()
 
     def fetch(self, path, method="GET", body=None, headers=None):
         request = Request(
@@ -100,6 +101,7 @@ class ContractClient:
         ]["schema"]
         label = f"{method} {path} HTTP {status}"
         check(response_schema, data, label)
+        self.covered.add(operation["operationId"])
         if status == 200 and path == "/api/serving/v1":
             self.public_operations.add(body["operation"])
             check(
@@ -116,6 +118,7 @@ class ContractClient:
     def sdk_modules(self):
         route = "/api/sdk/v1/{module}"
         operation = SCHEMA["paths"][route]["get"]
+        self.covered.add(operation["operationId"])
         declared = set(operation["parameters"][0]["schema"]["enum"])
         for name in declared:
             with self.opener.open(self.base + route.replace("{module}", name), timeout=5) as response:
@@ -491,6 +494,7 @@ def shopping(client, fixture, approved):
             "sourceId": "device",
             "sourceRevision": 6,
             "migrationId": "once",
+            "preferences": [{"id":"pref","targetKind":"family","targetId":"milk","attribute":"package","value":"ליטר","kind":"preferred"}],
             "lists": [],
             "drafts": [],
             "purchases": [
@@ -539,8 +543,53 @@ def shopping(client, fixture, approved):
     )
     client.private("account", "export", query={"scopes": "lists,lists"}, status=400, invalid=True)
     client.request(
-        "/api/account/v1/private-data", "DELETE", {"confirm": "erase-private-shopping-data"}, status=400
+        "/api/account/v1/private-data", "DELETE", {"confirm": "erase-private-shopping-data"}, status=400, invalid=True
     )
+    # Exercise the remaining routes with real revisions and schema-valid inputs.
+    def change(domain, name, /, expected=200, **fields):
+        current = client.private("account", "profile")
+        data = {"operationId": "change-" + name, "revision": current["revision"], **fields}
+        if domain == "account":
+            data["scope"] = scope
+        return client.private(domain, name, data=data, status=expected)
+
+    change("lists", "copy-list", listId="food", newId="copy", name="copy")
+    change("lists", "order-lists", listIds=["copy", "food"])
+    change("lists", "save-list", listId="copy", name="copy", items=[source, {**source,"id":"other"}])
+    change("lists", "merge-items", listId="copy", itemIds=["milk", "other"])
+    for name in ("archive-list", "restore-list", "delete-list"):
+        change("lists", name, listId="copy")
+    change("lists", "save-draft", draftId="weekly", items=[source])
+    change("lists", "activate-draft", draftId="weekly")
+    change("lists", "delete-draft", draftId="weekly")
+    change("lists", "import-legacy", source="legacy", selected=[{"key":"today","name":"legacy","items":[]}])
+    change("lists", "undo-legacy", source="legacy", selected=["today"])
+    change("account", "restore-guest-purchase", purchaseId=imported["mapping"]["purchases"][0]["targetId"],draftId="restore")
+    change("account", "adopt-guest-preference", guestPreferenceId=imported["mapping"]["preferences"][0]["targetId"])
+    change("account", "preference", preference={"id":"brand","targetKind":"sku","targetId":milk,
+           "attribute":"brand","value":"demo","kind":"preferred"})
+    change("account", "remove-preference", preferenceId="brand")
+    change("account", "stores", stores=[{"storeId":stores[0],"role":"excluded","contextRef":None}])
+    change("account", "notifications", settings={"kinds":["promotion"],"minDropCents":100})
+    change("account", "dismiss-notice", candidateId="a"*64)
+    change("account", "consents", settings={"measurement":True})
+    consent = client.private("account","profile")["profile"]["consentRevision"]
+    change("account", "measure-journey", journey="compare", durationMs=75, clarifications=1,
+           completed=True,consentRevision=consent)
+    change("account", "department-order", storeId=stores[0],departments=None,consentRevision=consent)
+    # A learning opt-in without personalization cannot authorize these writes.
+    change("account", "feedback",409, suggestionId="a"*64,response="accept",consentRevision=consent)
+    change("account", "record-order",409,sessionId="trip",storeId=stores[0],sequence=["milk","other"],consentRevision=consent)
+    change("account", "apply-recurring",409, listId="food",listRevision=3,consentRevision=consent,
+           selected=[{"suggestionId":"a"*64,"quantity":1}])
+    change("account", "reset-learning")
+    asset = "/api/catalog/v1/images/{productId}/{gtin}/{assetHash}"
+    operation = SCHEMA["paths"][asset]["get"]
+    status, error = client.fetch(asset.format(productId=milk,gtin=fixture["products"]["milk"]["gtin"],assetHash="a"*64))
+    assert status == 404
+    check(dereference(operation["responses"]["404"])["content"]["application/json"]["schema"],error,asset)
+    client.covered.add(operation["operationId"])
+    client.exchanges += 1
 
 
 def main():
@@ -580,6 +629,9 @@ def main():
             assert client.public_operations == set(dispatch)
             verified_claims(client, fixture, target)
             shopping(client, fixture, approved)
+            expected = {op["operationId"] for methods in SCHEMA["paths"].values() for op in methods.values()}
+            assert client.covered == expected, expected - client.covered
+            print(f"{len(expected)} distinct HTTP operations including denial cases.")
             exchanges = client.exchanges
         with server(target, engine, fixture, halted=True) as stopped:
             stopped.request("/api/serving/v1", "POST", {"operation": "regions"}, status=503)

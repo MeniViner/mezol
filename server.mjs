@@ -3,6 +3,8 @@
 //  - cached proxy for api.priceil.dev with API-key fallbacks (lib/keys.mjs)
 //  - address geocoding (OpenStreetMap Nominatim), because the API has no store coordinates
 import http from 'node:http';
+import https from 'node:https';
+import { prepareStage, claimStage, stageRouteAllowed } from './lib/stage.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync, mkdirSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
@@ -23,7 +25,14 @@ import { catalogImagesPath, catalogImagesRoute } from './lib/catalog-images.mjs'
 import { firebasePurchaseAuth } from './lib/firebase-purchase-auth.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
-const env = process.env;
+const stage = prepareStage(process.env);
+const env = stage?.env ?? process.env;
+if (stage) {
+  // Some optional evidence adapters read process.env at query time.
+  for (const name of Object.keys(process.env)) if (name.startsWith('MEZOL_')) delete process.env[name];
+  Object.assign(process.env, env);
+  claimStage(stage.root);
+}
 const API = env.PRICEIL_API || 'https://api.priceil.dev';
 const PORT = Number(env.PORT || 3000);
 const HOST = env.HOST || (env.PORT ? '0.0.0.0' : '127.0.0.1');   // hosting platforms set PORT and need 0.0.0.0
@@ -203,7 +212,7 @@ async function currentUser(req) {
   return sameAccount && u.v === tok.v ? u : null;
 }
 function sessionCookie(req, user) {
-  const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  const secure = publicOrigin?.startsWith('https://') || req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
   const token = user ? sign({ u: user.id, created: user.created, v: user.v, exp: Date.now() + SESSION_DAYS * 86400000 }, SECRET) : '';
   return `split_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${user ? SESSION_DAYS * 86400 : 0}${secure}`;
 }
@@ -289,7 +298,9 @@ const privateShopping = {
     const body = await readJson(req, 512);
     if (body?.confirm !== 'erase-private-shopping-data') throw fail(400, 'Explicit deletion confirmation required');
     if (me.provider !== 'firebase') throw fail(400, 'Use the account deletion route for a cookie account');
-    if (body.scope !== undefined && body.scope !== ownerScope(me)) throw fail(409, 'Account changed');
+    if (typeof body.scope !== 'string' || Object.keys(body).some(k => !['scope','confirm'].includes(k)))
+      throw fail(400, 'Review the account before deletion');
+    if (body.scope !== ownerScope(me)) throw fail(409, 'Account changed');
     await eraseFirebasePurchaseAccount(store, me);
     return {erased:true, scope:'private-shopping'};
   },
@@ -330,8 +341,15 @@ const sdkModules = new Set([
   'guest-library.mjs', 'household.mjs', 'account-privacy.mjs', 'offline-shopping.mjs', 'visit-sync.mjs'
 ]);
 
-const server = http.createServer(async (req, res) => {
-  const u = new URL(req.url, 'http://x');
+const handle = async (req, res) => {
+  let u;
+  try {
+    if (!req.url.startsWith('/') || req.url.startsWith('//') || req.url.includes('\\')) throw Error();
+    u = new URL(req.url, 'http://x');
+  } catch {
+    res.writeHead(400, {'cache-control':'no-store'});
+    return res.end();
+  }
   const route = `${req.method} ${u.pathname}`;
   if (telemetry) res.once('finish', () => telemetry.observe(res.statusCode));
   if (route === 'GET /api/admin/metrics' && telemetry) {
@@ -340,6 +358,17 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify(allowed ? telemetry.snapshot() : {error:'forbidden'}));
   }
   try {
+    if (stage) {
+      res.setHeader('x-content-type-options','nosniff');
+      res.setHeader('cross-origin-resource-policy','same-origin');
+      res.setHeader('referrer-policy','no-referrer');
+      if (req.headers.host !== stage.authority || !req.socket.authorized ||
+          (req.headers.origin && checkedOrigin(req.headers.origin) !== publicOrigin) ||
+          (req.headers['sec-fetch-site'] && !['same-origin','none'].includes(req.headers['sec-fetch-site'])))
+        throw fail(403,'Invalid staging origin');
+      if (!stageRouteAllowed(route, u.pathname, privateShopping)) throw fail(404,'not found');
+      if (Object.hasOwn(privateShopping, route) && !req.headers.authorization) throw fail(401,'Firebase bearer required');
+    }
     if (u.pathname.startsWith('/api/') && !admitApi(req.socket.remoteAddress)) {
       res.setHeader('retry-after','60');
       throw fail(429, 'API request budget reached');
@@ -397,11 +426,22 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ success: false, message: status >= 500 ? 'Service unavailable' : e.message }));
   }
-});
+};
+const server = stage ? https.createServer(stage.tls,handle) : http.createServer(handle);
+if (stage) {
+  server.maxConnections = 96;
+  server.requestTimeout = 15000;
+  server.headersTimeout = 10000;
+  server.setTimeout(20000, socket => socket.destroy());
+  for (const signal of ['SIGTERM','SIGINT']) process.once(signal, () => {
+    server.close(() => process.exit(0));
+  });
+}
 
 await initSecret();
 geo = (await store.get('geo').catch(() => null)) || {};
 server.listen(PORT, HOST, () => {
+  if (stage) return console.log('Isolated mTLS staging ' + publicOrigin + ' synthetic ' + stage.release);
   console.log(`סל מפוצל → http://localhost:${server.address().port}`);
   console.log(`  storage: ${store.kind} · shared API keys: ${sharedKeys.length} · registration: ${INVITE ? 'invite code' : 'OPEN (set INVITE_CODE before sharing the link)'}`);
 });

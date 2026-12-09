@@ -24,7 +24,7 @@ export function assessTravelOptions(
       row?.complete && (plan.inputs?.required_store_ids ?? []).every((id) => row.store_ids.includes(id))
   );
   const results = [];
-  let basis, kind;
+  let basis, kind, provider, revision;
   for (const option of options) {
     const quote = option,
       ids = quote?.store_ids;
@@ -45,11 +45,14 @@ export function assessTravelOptions(
       !quote.origin_zone ||
       (basis && quote.origin_zone !== basis) ||
       (kind && kind !== quote.kind) ||
+      (provider && (provider !== quote.source.provider || revision !== quote.source.revision)) ||
       (plan.source_context?.kind === 'retailer_snapshot' && quote.kind === 'synthetic_fixture')
     )
       return unknown('different_basis');
     basis = quote.origin_zone;
     kind = quote.kind;
+    provider = quote.source.provider;
+    revision = quote.source.revision;
     // Accept only alternatives that belong to this exact comparison.
     const route = routes.find(
       (r) => ids.length === r.store_ids.length && ids.every((id) => r.store_ids.includes(id))

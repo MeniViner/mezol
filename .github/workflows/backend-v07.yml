@@ -64,6 +64,8 @@ jobs:
           MEZOL_SERVING_ROOT: ${{ github.workspace }}/.paired-feed
         run: |
           npm run test:backend-v07
+          node --test test/stage-acceptance.mjs
+          python test/capacity.py
           python test/backend-schema-wire.py --openapi
   authorization:
     runs-on: ubuntu-latest
