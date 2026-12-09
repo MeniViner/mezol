@@ -45,6 +45,25 @@ async function fetchWithRetryAfter(input: RequestInfo | URL, init?: RequestInit)
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
+function regionalPrivateRequests() {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  // The regional API admits three concurrent private requests per account.
+  // Leave room for another tab or an account operation already in flight.
+  return async <T>(request: () => Promise<T>, signal?: AbortSignal): Promise<T> => {
+    if (active < 2) active += 1;
+    else await new Promise<void>(resolve => waiting.push(resolve));
+    try {
+      signal?.throwIfAborted();
+      return await request();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else active -= 1;
+    }
+  };
+}
+
 export function makeApi(
   dataMode: DataMode, token: () => Promise<string | null>, integration?: IntegrationSession, publicApiOrigin?: string,
 ): Api {
@@ -57,8 +76,14 @@ export function makeApi(
     fetcher: fetchWithRetryAfter,
   };
   const client = createMeZolClient(options);
+  const privateRequest = regionalPrivateRequests();
   return {
     ...client,
+    ...(guestOrigin && {
+      read: (...args: Parameters<Api['read']>) => privateRequest(() => client.read(...args), args[3]?.signal),
+      mutate: (...args: Parameters<Api['mutate']>) => privateRequest(() => client.mutate(...args), args[3]?.signal),
+      erasePrivateData: (input: Parameters<Api['erasePrivateData']>[0]) => privateRequest(() => client.erasePrivateData(input)),
+    }),
     async catalog<T = ServingReply>(request: ServingRequest, options?: Options & { fallbackRelease?: string }) {
       const reply = await client.catalog(request, options);
       const expectedKind = dataMode === 'fixture' ? 'synthetic_fixture' : 'retailer_snapshot';

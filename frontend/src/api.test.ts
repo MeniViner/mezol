@@ -63,4 +63,25 @@ describe('public guest API', () => {
     expect(new Headers(catalogRequest?.headers).has('x-mezol-integration-key')).toBe(false);
     expect(new Headers(accountRequest?.headers).get('authorization')).toBe('Bearer test-firebase-bearer');
   });
+
+  it('keeps parallel private reads below the regional hosted admission limit', async () => {
+    vi.stubGlobal('location', { origin: 'https://me-zol.web.app' });
+    let pending = 0;
+    let peak = 0;
+    vi.stubGlobal('fetch', async () => {
+      pending += 1;
+      peak = Math.max(peak, pending);
+      await new Promise(resolve => setTimeout(resolve, 10));
+      pending -= 1;
+      return new Response(JSON.stringify({ success:true, data:[] }));
+    });
+    const api = makeApi('online', async () => 'test-firebase-bearer', undefined, apiOrigin);
+    await Promise.all([
+      api.read('account','profile'),
+      api.read('lists','list',{id:'first'}),
+      api.read('lists','list',{id:'second'}),
+      api.read('lists','draft',{id:'third'}),
+    ]);
+    expect(peak).toBe(2);
+  });
 });
