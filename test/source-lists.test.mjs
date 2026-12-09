@@ -165,3 +165,29 @@ test('HTTP checkout, receipt, concurrent retries and account erasure keep indepe
   assert.equal((await call(base+'index',a)).status,401);
   assert.deepEqual((await call(base+'index',await account('list-alice'))).data.lists,[]);
 });
+
+test('named account drafts are created without activation and updated idempotently at the correct revision', async t => {
+  const {service, user, dir} = await fixture(t);
+  await service.write(user, 'compose-draft', {revision: 0, operationId: 'legacy', draftId: 'current', selections: []});
+  const create = {revision: 1, operationId: 'secondary', draftId: 'secondary', name: 'קנייה נוספת',
+    items: [needs[0]], create: true, activate: false};
+  const created = await service.write(user, 'save-draft', create);
+  assert.equal(created.activeDraftId, 'current');
+  assert.equal(created.drafts.find(row => row.id === 'secondary').name, create.name);
+  assert.equal((await service.write(user, 'save-draft', create)).replayed, true);
+  await assert.rejects(service.write(user, 'save-draft', {...create, revision: 2, operationId: 'duplicate'}), conflict);
+  await assert.rejects(service.write(user, 'save-draft', {...create, operationId: 'stale-write', create: false}), conflict);
+
+  const rename = {revision: 2, operationId: 'rename', draftId: 'secondary', items: create.items, name: 'קנייה למחר'};
+  await service.write(user, 'save-draft', rename);
+  await service.write(user, 'compose-draft', {revision: 3, operationId: 'unselected-compose', draftId: 'composed',
+    selections: [], name: 'בחירה מוכנה', activate: false});
+  const reloaded = sourceListService(createStore({}, dir));
+  assert.equal((await reloaded.read(user, 'index')).activeDraftId, 'current');
+  assert.equal((await reloaded.read(user, 'draft', 'secondary')).name, rename.name);
+  assert.equal((await reloaded.read(user, 'draft', 'composed')).name, 'בחירה מוכנה');
+  await reloaded.write(user, 'save-draft', {revision: 4, operationId: 'activate', draftId: 'secondary',
+    items: create.items, activate: true});
+  assert.equal((await reloaded.read(user, 'index')).activeDraftId, 'secondary');
+  assert.equal((await reloaded.read(user, 'draft', 'secondary')).name, rename.name);
+});

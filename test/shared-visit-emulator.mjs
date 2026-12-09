@@ -7,7 +7,7 @@ import {householdClient} from '../sdk/household.mjs';
 const project=process.env.GCLOUD_PROJECT, firestore=process.env.FIRESTORE_EMULATOR_HOST, auth=process.env.FIREBASE_AUTH_EMULATOR_HOST;
 assert.match(project??'',/^demo-[a-z0-9-]+$/);
 for (const host of [firestore,auth]) assert.match(host??'',/^127\.0\.0\.1:\d+$/);
-async function actor(abortOnce) {
+async function actor(abortOnce, transport=fetch) {
   const res=await fetch('http://'+auth+'/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key',{
     method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({returnSecureToken:true})});
   assert.equal(res.status,200);
@@ -19,7 +19,7 @@ async function actor(abortOnce) {
       aborted=true;
       return Response.json({error:{status:'ABORTED'}},{status:409});
     }
-    return fetch(url,options);
+    return transport(url,options);
   };
   return {uid,idToken,didAbort:()=>aborted,
     bind:householdClient({project,emulatorHost:firestore,getIdentity:async()=>({uid,idToken}),fetcher})};
@@ -179,4 +179,42 @@ test('the isolated policy permits only the approved pair, including direct Fires
     assert.equal((await request(c)).status,403);
   } finally { await install(source); }
   await freshHome(c);
+});
+
+test('a still-authorized offline pick distinguishes a concurrent commit from a permission denial',async()=>{
+  const home='home-'+randomUUID(), list='shared', session='weekly', visitId='store-a';
+  const pick=(operationId)=>({kind:'pick',operationId,revision:0,quantity:1,needId:'milk',needRevision:1});
+  const owner=await actor();
+  const o=owner.bind(owner.uid,home);
+  const ov=o.visit(list,session,visitId);
+  let denied=false, sentStaleRead=false;
+  const member=await actor(null,async (url,options)=>{
+    if (url.endsWith(':commit') && JSON.parse(options.body).writes.some(write=>
+        write.update?.name.endsWith('/operations/queued-member'))) {
+      denied=true;
+      return Response.json({error:{status:'PERMISSION_DENIED'}},{status:403});
+    }
+    if (denied && !sentStaleRead && url.endsWith('/visits/'+visitId)) {
+      sentStaleRead=true;
+      const stale=await fetch(url,options);
+      await ov.mutate(pick('owner-winner'));
+      return stale;
+    }
+    return fetch(url,options);
+  });
+  const m=member.bind(member.uid,home);
+  await o.createHome('סופר לבדיקה');
+  await o.createList(list,'קניות','restricted');
+  const invitation=await o.invite(member.uid,'member',new Date(Date.now()+600_000).toISOString());
+  await m.accept(invitation.data.issuedAt);
+  await o.grantList(list,member.uid,'edit');
+  await o.putItem(list,'milk',{name:'חלב',quantity:2,unit:'package',revision:0,operationId:'need'});
+  await o.createSession(list,session);
+  await ov.create('store-a');
+  await ov.assign(member.uid);
+  await assert.rejects(m.visit(list,session,visitId).mutate(pick('queued-member')),
+    error=>error.status===409 && error.code==='visit_changed');
+  assert.ok(denied && sentStaleRead);
+  assert.equal((await ov.read()).data.revision,1);
+  assert.equal((await ov.pick('milk')).data.quantity,1);
 });

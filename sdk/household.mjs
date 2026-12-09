@@ -217,14 +217,27 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
             excessConfirmed:op.excessConfirmed,name:need.data.name,unit:need.data.unit,requestedQuantity:need.data.quantity},previous?{updateTime:previous.version}:{exists:false}));
         }
         writes.push(write(path,next,{updateTime:current.version}));
-        try { await commit(writes); }
-        catch(error) {
-          if (replay(await optional(opPath))) return ack();
+        async function reconcile() {
+          const currentGrant = await grantAt();
+          if (currentGrant?.timestampValue !== actorGrantAt?.timestampValue) throw makeError(403,'membership_changed');
+          if (replay(await optional(opPath))) return true;
           const latest=await get(path);
-          if (latest.data.revision!==revision) throw makeError(409,'visit_changed');
+          if (latest.data.revision!==revision || latest.data.state==='closed') throw makeError(409,'visit_changed');
           if (!close) {
             const item=await optional(listPath(listId)+'/items/'+op.needId);
             if (!item || item.data.removed || item.data.revision!==op.needRevision) throw makeError(409,'need_changed');
+          }
+          return false;
+        }
+        try { await commit(writes); }
+        catch(error) {
+          if (await reconcile()) return ack();
+          if (error.status===403 && error.code==='PERMISSION_DENIED') {
+            // A rule can reject the stale batch before the winning revision is
+            // visible to the first read. Recheck evidence once without repeating
+            // the write or overriding a denial from a changed membership.
+            await new Promise(resolve=>setTimeout(resolve,150));
+            if (await reconcile()) return ack();
           }
           throw error;
         }
