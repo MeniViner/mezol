@@ -468,6 +468,7 @@ if (stage || cloud) {
 await initSecret();
 geo = cloud?.privateEnabled ? {} : (await store.get('geo').catch(() => null)) || {};
 server.listen(PORT, HOST, () => {
+  if (cloud?.retailer) return console.log('Authenticated retailer integration listening');
   if (cloud) return console.log('Restricted cloud integration listening with synthetic fixture ' + cloud.release);
   if (stage) return console.log('Isolated mTLS staging ' + publicOrigin + ' synthetic ' + stage.release);
   console.log(`סל מפוצל → http://localhost:${server.address().port}`);

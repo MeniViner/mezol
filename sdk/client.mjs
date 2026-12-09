@@ -102,8 +102,8 @@ export function createMeZolClient({
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (useBearer && token) {
       const current = await token();
-      if (!current) throw apiError(401);
-      headers.authorization = 'Bearer ' + current;
+      if (!current && privateData) throw apiError(401);
+      if (current) headers.authorization = 'Bearer ' + current;
     }
     let response;
     try {
