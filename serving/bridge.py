@@ -27,8 +27,8 @@ class MeteredReader:
     def read(self, path):
         return self._tally(self.reader.read(path))
 
-    def read_catalog(self, region, path):
-        return self._tally(self.reader.read_catalog(region, path))
+    def read_partition(self, key, path):
+        return self._tally(self.reader.read_partition(key, path))
 
     def _tally(self, body):
         if body is not None:
@@ -40,7 +40,7 @@ class MeteredReader:
 def directory(engine):
     result = {}
     unresolved = 0
-    regions = engine.reader.reader.sources if isinstance(engine, RegionalEngine) else engine.manifest["regions"]
+    regions = engine.reader.reader.markets if isinstance(engine, RegionalEngine) else engine.manifest["regions"]
     for region in sorted(regions):
         region_data = engine._read(store_path(region), required=True)
         unresolved += len(region_data["unresolved_stores"])
