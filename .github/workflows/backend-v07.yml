@@ -1,0 +1,78 @@
+name: Backend contract checks
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/backend-v07.yml'
+      - 'lib/**'
+      - 'sdk/**'
+      - 'serving/**'
+      - 'scripts/**'
+      - 'test/**'
+      - 'server.mjs'
+      - 'firestore.rules'
+      - 'firebase*.json'
+      - 'docs/backend-v0.7/**'
+      - 'package.json'
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Read paired engine revision
+        id: engine
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re
+          pin = json.loads(pathlib.Path('docs/backend-v0.7/integration-lock.json').read_text())['national_revision']
+          assert re.fullmatch('[a-f0-9]{40}', pin)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('sha=' + pin, file=output)
+          PY
+      - uses: actions/checkout@v4
+        with:
+          repository: MeniViner/mezol-retailer-prices
+          ref: ${{ steps.engine.outputs.sha }}
+          path: .paired-feed
+          persist-credentials: false
+      - name: Install test dependencies
+        run: |
+          python -m pip install -r .paired-feed/requirements-audit.txt
+          if ! command -v redis-server >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes redis-server
+          fi
+      - run: npm test
+      - name: Exercise the three local releases
+        env:
+          MEZOL_SERVING_ROOT: ${{ github.workspace }}/.paired-feed
+        run: npm run test:backend-v07
+  authorization:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify local Auth and Firestore security rules
+        run: |
+          npm install --global firebase-tools@15.29.0
+          firebase emulators:exec --only auth --project demo-mezol-purchases --config test/firebase-purchase-emulator.json 'node --test test/firebase-purchase-emulator.mjs'
+          firebase emulators:exec --only auth,firestore --project demo-mezol-household --config firebase.shared-emulator.json 'node --test test/shared-household-emulator.mjs'

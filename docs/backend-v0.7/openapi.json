@@ -1,0 +1,3982 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MeZol 2.0 frontend backend",
+    "version": "0.7.0",
+    "description": "Public regional snapshots, private shopping and owner-scoped accounts. See the integration guide for the local fixture server and Firestore rules."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/serving/v1": {
+      "post": {
+        "summary": "Read a pinned regional release or compare a selected basket",
+        "operationId": "post_api_serving_v1",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServingReply"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-operation-response-schemas": {
+          "directory": {
+            "type": "object",
+            "properties": {
+              "stores": {
+                "type": "object"
+              },
+              "unresolved_count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "stores",
+              "unresolved_count"
+            ],
+            "additionalProperties": true
+          },
+          "regions": {
+            "type": "object",
+            "properties": {
+              "regions": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "has_more": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "regions",
+              "has_more"
+            ],
+            "additionalProperties": true
+          },
+          "stores": {
+            "$ref": "#/components/schemas/RegionalStores"
+          },
+          "product": {
+            "type": "object",
+            "properties": {
+              "product": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Product"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "listed_regions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "state": {
+                "enum": [
+                  "found",
+                  "not_listed_in_regions"
+                ]
+              }
+            },
+            "required": [
+              "product",
+              "listed_regions",
+              "state"
+            ],
+            "additionalProperties": true
+          },
+          "search": {
+            "$ref": "#/components/schemas/CatalogPage"
+          },
+          "barcode": {
+            "$ref": "#/components/schemas/CatalogPage"
+          },
+          "discover": {
+            "$ref": "#/components/schemas/RankedDiscovery"
+          },
+          "basket": {
+            "$ref": "#/components/schemas/BasketReply"
+          },
+          "plan_basket": {
+            "$ref": "#/components/schemas/PlanReply"
+          },
+          "resolve_intent": {
+            "$ref": "#/components/schemas/IntentReply"
+          },
+          "history": {
+            "$ref": "#/components/schemas/HistoryReply"
+          }
+        }
+      }
+    },
+    "/api/catalog/v1/images": {
+      "get": {
+        "summary": "Read licensed product art or its category fallback",
+        "operationId": "get_api_catalog_v1_images",
+        "security": [],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gtin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageReply"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/save-list": {
+      "post": {
+        "summary": "save-list",
+        "operationId": "post_api_lists_v1_save_list",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "listId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ListItem"
+                    },
+                    "minItems": 0,
+                    "maxItems": 1000
+                  }
+                },
+                "required": [
+                  "revision",
+                  "operationId",
+                  "listId",
+                  "name",
+                  "items"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/copy-list": {
+      "post": {
+        "summary": "copy-list",
+        "operationId": "post_api_lists_v1_copy_list",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "listId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "newId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "operationId",
+                  "listId",
+                  "newId",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/archive-list": {
+      "post": {
+        "summary": "archive-list",
+        "operationId": "post_api_lists_v1_archive_list",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "listId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "operationId",
+                  "listId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/restore-list": {
+      "post": {
+        "summary": "restore-list",
+        "operationId": "post_api_lists_v1_restore_list",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "listId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "operationId",
+                  "listId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/delete-list": {
+      "post": {
+        "summary": "delete-list",
+        "operationId": "post_api_lists_v1_delete_list",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "listId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "operationId",
+                  "listId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/order-lists": {
+      "post": {
+        "summary": "order-lists",
+        "operationId": "post_api_lists_v1_order_lists",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "listIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                    },
+                    "minItems": 0,
+                    "maxItems": 1000
+                  }
+                },
+                "required": [
+                  "revision",
+                  "operationId",
+                  "listIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/merge-items": {
+      "post": {
+        "summary": "merge-items",
+        "operationId": "post_api_lists_v1_merge_items",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "listId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "itemIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                    },
+                    "minItems": 0,
+                    "maxItems": 1000
+                  }
+                },
+                "required": [
+                  "revision",
+                  "operationId",
+                  "listId",
+                  "itemIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/compose-draft": {
+      "post": {
+        "summary": "compose-draft",
+        "operationId": "post_api_lists_v1_compose_draft",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "draftId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "selections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "listId": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                        },
+                        "listRevision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "itemIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                          },
+                          "minItems": 0,
+                          "maxItems": 1000
+                        }
+                      },
+                      "required": [
+                        "listId",
+                        "listRevision",
+                        "itemIds"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 0,
+                    "maxItems": 1000
+                  }
+                },
+                "required": [
+                  "revision",
+                  "operationId",
+                  "draftId",
+                  "selections"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/save-draft": {
+      "post": {
+        "summary": "save-draft",
+        "operationId": "post_api_lists_v1_save_draft",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "draftId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ListItem"
+                    },
+                    "minItems": 0,
+                    "maxItems": 1000
+                  }
+                },
+                "required": [
+                  "revision",
+                  "operationId",
+                  "draftId",
+                  "items"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/activate-draft": {
+      "post": {
+        "summary": "activate-draft",
+        "operationId": "post_api_lists_v1_activate_draft",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "draftId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "operationId",
+                  "draftId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/delete-draft": {
+      "post": {
+        "summary": "delete-draft",
+        "operationId": "post_api_lists_v1_delete_draft",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "draftId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "operationId",
+                  "draftId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/import-legacy": {
+      "post": {
+        "summary": "import-legacy",
+        "operationId": "post_api_lists_v1_import_legacy",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "selected": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ListItem"
+                          }
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "name",
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "revision",
+                  "operationId",
+                  "source",
+                  "selected"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/undo-legacy": {
+      "post": {
+        "summary": "undo-legacy",
+        "operationId": "post_api_lists_v1_undo_legacy",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "selected": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "revision",
+                  "operationId",
+                  "source",
+                  "selected"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/index": {
+      "get": {
+        "summary": "Read index",
+        "operationId": "get_api_lists_v1_index",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListIndex"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/list": {
+      "get": {
+        "summary": "Read list",
+        "operationId": "get_api_lists_v1_list",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ListDetail"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/v1/draft": {
+      "get": {
+        "summary": "Read draft",
+        "operationId": "get_api_lists_v1_draft",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DraftDetail"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/purchases/v1/preview": {
+      "post": {
+        "summary": "preview",
+        "operationId": "post_api_purchases_v1_preview",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "basket": {
+                    "$ref": "#/components/schemas/PurchaseBasket"
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "revision",
+                  "basket"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PurchasePreview"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/purchases/v1/confirm": {
+      "post": {
+        "summary": "confirm",
+        "operationId": "post_api_purchases_v1_confirm",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "basket": {
+                    "$ref": "#/components/schemas/PurchaseBasket"
+                  },
+                  "token": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "revision",
+                  "operationId",
+                  "basket",
+                  "token"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PurchaseMutation"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/purchases/v1/close-stop": {
+      "post": {
+        "summary": "close-stop",
+        "operationId": "post_api_purchases_v1_close_stop",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "stop": {
+                    "type": "object",
+                    "properties": {
+                      "storeId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                      },
+                      "picked": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 100000000
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "quantity"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 0,
+                        "maxItems": 50
+                      },
+                      "paidCents": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "storeId",
+                      "picked"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "revision",
+                  "operationId",
+                  "stop"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PurchaseMutation"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/purchases/v1/finish": {
+      "post": {
+        "summary": "finish",
+        "operationId": "post_api_purchases_v1_finish",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "revision",
+                  "operationId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PurchaseMutation"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/purchases/v1/session": {
+      "get": {
+        "summary": "Read one shopping session",
+        "operationId": "get_api_purchases_v1_session",
+        "security": [
+          {
+            "firebaseIdToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PurchaseSession"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/account/v1/private-data": {
+      "delete": {
+        "summary": "Erase the verified Firebase owner’s private shopping documents",
+        "operationId": "delete_api_account_v1_private_data",
+        "security": [
+          {
+            "firebaseIdToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirm": {
+                    "const": "erase-private-shopping-data"
+                  }
+                },
+                "required": [
+                  "confirm"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateReply"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/route/v1/estimate": {
+      "post": {
+        "operationId": "estimateVerifiedTravel",
+        "summary": "Read an evidenced ordered round-trip estimate for an origin zone",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "origin_zone": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                  },
+                  "store_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^mezol:store:v1:[0-9]{13}:[0-9]{1,6}:[0-9]{1,6}$"
+                    }
+                  }
+                },
+                "required": [
+                  "origin_zone",
+                  "store_ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Observation or typed missing/expired source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "const": 1
+                    },
+                    "state": {
+                      "enum": [
+                        "observed",
+                        "unavailable"
+                      ]
+                    },
+                    "journey": {
+                      "const": "return_to_origin"
+                    },
+                    "distance_m": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "duration_s": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "schema_version",
+                    "state",
+                    "journey",
+                    "distance_m",
+                    "duration_s"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Validation, authorization, conflict, rate or availability error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "firebaseIdToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Firebase ID token"
+      },
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "split_session"
+      }
+    },
+    "schemas": {
+      "OwnerId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+      },
+      "ProductId": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{32}$"
+      },
+      "ReleaseId": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "SourceContext": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "retailer_snapshot",
+              "synthetic_fixture",
+              "unclassified"
+            ]
+          },
+          "access": {
+            "const": "published_release"
+          },
+          "evaluation_clock": {
+            "enum": [
+              "current",
+              "replay"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "access",
+          "evaluation_clock"
+        ],
+        "additionalProperties": false
+      },
+      "MoneyCents": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 0
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "Mutation": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "operationId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+          }
+        },
+        "required": [
+          "revision",
+          "operationId"
+        ],
+        "additionalProperties": true
+      },
+      "Quantity": {
+        "oneOf": [
+          {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000000
+          },
+          {
+            "type": "string",
+            "pattern": "^[0-9]+(?:\\.[0-9]+)?$"
+          }
+        ]
+      },
+      "Requirement": {
+        "type": "object",
+        "properties": {
+          "manufacturer": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "family_id": {
+            "type": "string"
+          },
+          "package_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000000
+          },
+          "requires_dietary_proof": {
+            "type": "boolean"
+          },
+          "fat_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "pack_content": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "enum": [
+                  "g",
+                  "ml",
+                  "piece"
+                ]
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000000
+              }
+            },
+            "required": [
+              "unit",
+              "quantity"
+            ],
+            "additionalProperties": false
+          },
+          "tuna_medium": {
+            "enum": [
+              "water",
+              "oil"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "StoredIntent": {
+        "type": "object",
+        "properties": {
+          "raw": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "status": {
+            "enum": [
+              "open",
+              "flexible",
+              "conditional",
+              "requires_review",
+              "deferred",
+              "confirmed"
+            ]
+          },
+          "action": {
+            "enum": [
+              "add",
+              "remove",
+              "suggest"
+            ]
+          },
+          "condition": {
+            "enum": [
+              "promotion",
+              "preference",
+              "other",
+              null
+            ]
+          },
+          "reference": {
+            "enum": [
+              "usual",
+              null
+            ]
+          },
+          "approximate": {
+            "type": "boolean"
+          },
+          "packCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantityExplicit": {
+            "type": "boolean"
+          },
+          "approvedReleaseId": {
+            "$ref": "#/components/schemas/ReleaseId"
+          }
+        },
+        "required": [
+          "raw",
+          "status",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "ListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180
+          },
+          "quantity": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "unit": {
+            "enum": [
+              "package",
+              "piece",
+              "g",
+              "kg",
+              "ml",
+              "l"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "productId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intent": {
+            "$ref": "#/components/schemas/StoredIntent"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "PrivateNeed": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unit": {
+            "enum": [
+              "package",
+              "g",
+              "piece",
+              "ml"
+            ]
+          },
+          "productId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lockedStoreId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "stores": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                },
+                "region": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                }
+              },
+              "required": [
+                "id",
+                "region"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 12
+          },
+          "maxStops": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "extraStopCents": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "stores"
+        ],
+        "additionalProperties": false
+      },
+      "Selection": {
+        "type": "object",
+        "properties": {
+          "approvalId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "inputs": {
+            "type": "object"
+          },
+          "route": {
+            "oneOf": [
+              {
+                "enum": [
+                  "recommended",
+                  "best_complete_single",
+                  "best_complete_split"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "storeId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:|\\-]{0,127}$"
+                  }
+                },
+                "required": [
+                  "storeId"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "approvalId",
+          "inputs",
+          "route"
+        ],
+        "additionalProperties": false
+      },
+      "PurchaseBasket": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrivateNeed"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Settings"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/Selection"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "Product": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "gtin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "weighted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "identity_confidence": {
+            "enum": [
+              "gtin_package_reported",
+              "legacy_retailer_gtin",
+              "retailer_scoped",
+              "store_scoped"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "identity_confidence"
+        ],
+        "additionalProperties": true
+      },
+      "ServingReply": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "const": 1
+          },
+          "release_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_context": {
+            "$ref": "#/components/schemas/SourceContext"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "schema_version",
+          "release_id",
+          "source_context"
+        ],
+        "additionalProperties": true
+      },
+      "Freshness": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "fresh",
+              "aging",
+              "stale",
+              "future",
+              "unknown"
+            ]
+          },
+          "source_timestamp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "age_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": true
+      },
+      "Offer": {
+        "type": "object",
+        "properties": {
+          "price_status": {
+            "enum": [
+              "missing",
+              "listed"
+            ]
+          },
+          "price_cents": {
+            "$ref": "#/components/schemas/MoneyCents"
+          },
+          "line_total_cents": {
+            "$ref": "#/components/schemas/MoneyCents"
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness"
+          },
+          "provenance": {},
+          "quantity_status": {
+            "type": "string"
+          },
+          "promotions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "minItems": 0
+          }
+        },
+        "required": [
+          "price_status",
+          "price_cents",
+          "line_total_cents",
+          "freshness"
+        ],
+        "additionalProperties": true
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "success": {
+            "const": false
+          }
+        },
+        "required": [],
+        "additionalProperties": true
+      },
+      "PrivateReply": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {}
+        },
+        "required": [
+          "success",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ImageReply": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "const": 1
+          },
+          "image": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "product",
+                  "category",
+                  "placeholder"
+                ]
+              }
+            }
+          },
+          "fallback": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "schema_version",
+          "image",
+          "fallback"
+        ],
+        "additionalProperties": true
+      },
+      "ServingRequest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Request_directory"
+          },
+          {
+            "$ref": "#/components/schemas/Request_regions"
+          },
+          {
+            "$ref": "#/components/schemas/Request_stores"
+          },
+          {
+            "$ref": "#/components/schemas/Request_product"
+          },
+          {
+            "$ref": "#/components/schemas/Request_search"
+          },
+          {
+            "$ref": "#/components/schemas/Request_discover"
+          },
+          {
+            "$ref": "#/components/schemas/Request_barcode"
+          },
+          {
+            "$ref": "#/components/schemas/Request_history"
+          },
+          {
+            "$ref": "#/components/schemas/Request_basket"
+          },
+          {
+            "$ref": "#/components/schemas/Request_plan_basket"
+          },
+          {
+            "$ref": "#/components/schemas/Request_resolve_intent"
+          }
+        ]
+      },
+      "Request_directory": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "directory"
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "additionalProperties": false
+      },
+      "Request_regions": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "regions"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "additionalProperties": false
+      },
+      "Request_stores": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "stores"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "text": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "regions"
+        ],
+        "additionalProperties": false
+      },
+      "Request_product": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "product"
+          },
+          "ident": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "operation",
+          "ident",
+          "regions"
+        ],
+        "additionalProperties": false
+      },
+      "Request_search": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "search"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "Request_discover": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "discover"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "requirements": {
+            "$ref": "#/components/schemas/Requirement"
+          },
+          "query_version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "operation",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "Request_barcode": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "barcode"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "store_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 64
+          }
+        },
+        "required": [
+          "operation",
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "Request_history": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "history"
+          },
+          "ident": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "store_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 64
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "ident",
+          "regions"
+        ],
+        "additionalProperties": false
+      },
+      "Request_basket": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "basket"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "store_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 64
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "product_id": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{32}$"
+                },
+                "unit": {
+                  "enum": [
+                    "kg",
+                    "package"
+                  ]
+                },
+                "quantity": {
+                  "$ref": "#/components/schemas/Quantity"
+                }
+              },
+              "required": [
+                "product_id"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 50
+          }
+        },
+        "required": [
+          "operation",
+          "lines",
+          "regions"
+        ],
+        "additionalProperties": false
+      },
+      "Request_plan_basket": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "plan_basket"
+          },
+          "release_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "product_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{32}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "quantity": {
+                  "$ref": "#/components/schemas/Quantity"
+                },
+                "unit": {
+                  "enum": [
+                    "package",
+                    "kg",
+                    "piece",
+                    "ml"
+                  ]
+                },
+                "locked_store_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "product_id",
+                "quantity",
+                "unit"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 50
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "store_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 12
+          },
+          "max_stops": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "extra_stop_cost_cents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000
+          }
+        },
+        "required": [
+          "operation",
+          "release_id",
+          "lines",
+          "regions",
+          "store_ids",
+          "max_stops",
+          "extra_stop_cost_cents"
+        ],
+        "additionalProperties": false
+      },
+      "Request_resolve_intent": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "resolve_intent"
+          },
+          "lookup": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "requirements": {
+            "$ref": "#/components/schemas/Requirement"
+          },
+          "approval": {
+            "type": "object",
+            "properties": {
+              "product_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "release_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "product_id",
+              "release_id"
+            ],
+            "additionalProperties": false
+          },
+          "quote": {
+            "type": "object",
+            "properties": {
+              "regions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 8
+              },
+              "store_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 64
+              },
+              "unit": {
+                "enum": [
+                  "package",
+                  "kg"
+                ]
+              },
+              "quantity": {
+                "$ref": "#/components/schemas/Quantity"
+              }
+            },
+            "required": [
+              "regions",
+              "store_ids",
+              "unit",
+              "quantity"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "operation",
+          "lookup"
+        ],
+        "additionalProperties": false
+      },
+      "CatalogCandidate": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/Product"
+          },
+          "catalog_profile": {
+            "type": "object",
+            "properties": {
+              "manufacturer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "brand": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "suggested_family": {
+                "anyOf": [
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dietary_certification": {}
+            },
+            "required": [
+              "brand",
+              "manufacturer"
+            ],
+            "additionalProperties": true
+          },
+          "eligible_for_selection": {
+            "type": "boolean"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "product",
+          "catalog_profile",
+          "eligible_for_selection",
+          "missing",
+          "conflicts"
+        ],
+        "additionalProperties": true
+      },
+      "CatalogPage": {
+        "type": "object",
+        "properties": {
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Product"
+            }
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "products",
+          "has_more"
+        ],
+        "additionalProperties": true
+      },
+      "RegionalStores": {
+        "type": "object",
+        "properties": {
+          "stores": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "total_matches": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stores",
+          "total_matches",
+          "next_cursor",
+          "has_more"
+        ],
+        "additionalProperties": true
+      },
+      "RankedDiscovery": {
+        "type": "object",
+        "properties": {
+          "open_need": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "product_id": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "name",
+              "product_id"
+            ],
+            "additionalProperties": true
+          },
+          "families": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "query_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogCandidate"
+            }
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "open_need",
+          "families",
+          "query_version",
+          "candidates",
+          "next_cursor",
+          "has_more"
+        ],
+        "additionalProperties": true
+      },
+      "BasketReply": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "const": "ILS"
+          },
+          "at": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "product_id": {
+                  "$ref": "#/components/schemas/ProductId"
+                },
+                "quantity": {},
+                "unit": {
+                  "type": "string"
+                },
+                "stores": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/Offer"
+                  }
+                }
+              },
+              "required": [
+                "product_id",
+                "quantity",
+                "unit",
+                "stores"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "currency",
+          "at",
+          "lines"
+        ],
+        "additionalProperties": true
+      },
+      "PlanOption": {
+        "type": "object",
+        "properties": {
+          "store_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stop_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "covered_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "shelf_total_cents": {
+            "$ref": "#/components/schemas/MoneyCents"
+          },
+          "known_subtotal_cents": {
+            "$ref": "#/components/schemas/MoneyCents"
+          },
+          "additional_stop_cost_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "effective_total_cents": {
+            "$ref": "#/components/schemas/MoneyCents"
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "store_ids",
+          "stop_count",
+          "covered_count",
+          "complete",
+          "shelf_total_cents",
+          "known_subtotal_cents",
+          "additional_stop_cost_cents",
+          "effective_total_cents",
+          "assignments",
+          "missing"
+        ],
+        "additionalProperties": true
+      },
+      "PlanReply": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "enum": [
+              "complete",
+              "partial",
+              "unpriced",
+              "review_release"
+            ]
+          },
+          "recommended": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "best_complete_single": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "single_store_options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanOption"
+            }
+          },
+          "savings": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "recommended",
+          "savings"
+        ],
+        "additionalProperties": true
+      },
+      "HistoryReply": {
+        "type": "object",
+        "properties": {
+          "product_id": {
+            "$ref": "#/components/schemas/ProductId"
+          },
+          "history_input_loaded": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "store_id": {
+                  "type": "string"
+                },
+                "observed_at": {
+                  "type": "string"
+                },
+                "before_cents": {
+                  "$ref": "#/components/schemas/MoneyCents"
+                },
+                "after_cents": {
+                  "$ref": "#/components/schemas/MoneyCents"
+                },
+                "same_basis": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "store_id",
+                "observed_at",
+                "before_cents",
+                "after_cents",
+                "same_basis"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "product_id",
+          "history_input_loaded",
+          "events",
+          "has_more",
+          "next_cursor"
+        ],
+        "additionalProperties": true
+      },
+      "IntentReply": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "enum": [
+              "awaiting_choice",
+              "needs_clarification",
+              "review_release",
+              "confirmed"
+            ]
+          },
+          "selected_product_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogCandidate"
+            }
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BasketReply"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "selected_product_id",
+          "candidates",
+          "quote"
+        ],
+        "additionalProperties": true
+      },
+      "ListIndex": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "activeDraftId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "drafts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "activeDraftId",
+          "lists",
+          "drafts"
+        ],
+        "additionalProperties": true
+      },
+      "ListDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListItem"
+            }
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "items",
+          "revision",
+          "archived"
+        ],
+        "additionalProperties": true
+      },
+      "DraftDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListItem"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "checkout": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "items",
+          "sources",
+          "checkout"
+        ],
+        "additionalProperties": true
+      },
+      "PurchaseSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "original": {
+            "type": "object"
+          },
+          "remaining": {
+            "type": "object"
+          },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "storeId": {
+                  "type": "string"
+                },
+                "closedAt": {
+                  "type": "string"
+                },
+                "paidCents": {
+                  "$ref": "#/components/schemas/MoneyCents"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              },
+              "required": [
+                "storeId",
+                "closedAt",
+                "paidCents",
+                "items"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "original": {
+                "type": "object"
+              },
+              "remaining": {
+                "type": "object"
+              },
+              "knownPaidCents": {
+                "$ref": "#/components/schemas/MoneyCents"
+              },
+              "actualPaidCents": {
+                "$ref": "#/components/schemas/MoneyCents"
+              },
+              "revisedEstimateCents": {
+                "$ref": "#/components/schemas/MoneyCents"
+              }
+            },
+            "required": [
+              "original",
+              "remaining",
+              "actualPaidCents"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "revision",
+          "original",
+          "remaining",
+          "receipts",
+          "finished",
+          "totals"
+        ],
+        "additionalProperties": true
+      },
+      "PurchasePreview": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "$ref": "#/components/schemas/ReleaseId"
+          },
+          "plan": {
+            "type": "object"
+          },
+          "estimate": {
+            "type": "object"
+          },
+          "lostPromotions": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "token",
+          "plan",
+          "estimate",
+          "lostPromotions"
+        ],
+        "additionalProperties": true
+      },
+      "PurchaseMutation": {
+        "type": "object",
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "appliedRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "session": {
+            "$ref": "#/components/schemas/PurchaseSession"
+          }
+        },
+        "required": [
+          "replayed",
+          "appliedRevision",
+          "session"
+        ],
+        "additionalProperties": true
+      }
+    }
+  }
+}

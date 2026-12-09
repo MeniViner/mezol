@@ -92,6 +92,15 @@ def shopper_basket(response, *, shelf_only=False):
         for key, cell in line["stores"].items():
             stores[key] = {name: cell[name] for name in fields if name in cell}
             if not shelf_only:
+                source_store = response["stores"][key]
+                audit = source_store.get("audit") or {}
+                stores[key]["source"] = {
+                    "store_id": key, "source_key": source_store.get("source_key"),
+                    "kind": source_store.get("data_kind"), "retained": audit.get("retained"),
+                    "provenance": audit.get("provenance"),
+                    "observed_at": cell.get("observed_at") or audit.get("observed_at"),
+                    "published_at": (cell.get("freshness") or {}).get("source_timestamp"),
+                }
                 stores[key]["promotions"] = [
                     candidate(promo, cell, line["product"], line, response["at"])
                     for promo in cell["promotions"]
@@ -118,12 +127,15 @@ def shopper_history(response):
 def run(engine, request, at=None):
     fields = {
         "directory": set(),
-        "search": {"text", "limit"},
-        "barcode": {"code", "limit"},
+        "regions": {"limit", "cursor"},
+        "stores": {"regions", "text", "limit", "cursor"},
+        "product": {"ident", "regions"},
+        "search": {"text", "limit", "regions", "cursor"},
+        "barcode": {"code", "limit", "regions", "store_ids"},
         "basket": {"lines", "regions", "store_ids"},
         "basket_for_plan": {"release_id", "lines", "regions", "store_ids"},
         "basket_for_checkout": {"release_id", "lines", "regions", "store_ids"},
-        "history": {"ident", "regions", "store_ids", "limit"},
+        "history": {"ident", "regions", "store_ids", "limit", "since", "until", "cursor"},
     }
     operation = request.get("operation")
     if not isinstance(operation, str) or operation not in fields or request.keys() - (fields[operation] | {"operation"}):
@@ -153,7 +165,9 @@ def run(engine, request, at=None):
             request = {**request, "at": at}
         return shopper_basket(engine.execute(request), shelf_only=shelf_only)
     if operation == "history":
-        return shopper_history(engine.execute(request))
+        history = engine.execute(request)
+        return {**shopper_history(history), "next_cursor": history.get("next_cursor"),
+                "product_id": history.get("product_id")}
     return engine.execute(request)
 
 
@@ -173,11 +187,16 @@ def main():
             request = json.loads(row)
             # Pin one verified immutable release per request. The manifest and
             # cached price shards always belong to that same publication.
-            release = repo.open_release() if repo else None
-            if engine is None or release is not None and release.id != reader.release_id:
-                new_reader = MeteredReader(ReleaseReader(repo, release) if repo else DirectoryReader(args.directory))
-                engine = Engine(new_reader)
-                reader = new_reader
+            try:
+                release = repo.open_release() if repo else None
+                if engine is None or release is not None and release.id != reader.release_id:
+                    new_reader = MeteredReader(ReleaseReader(repo, release) if repo else DirectoryReader(args.directory))
+                    engine = Engine(new_reader)
+                    reader = new_reader
+            except Exception as error:
+                # A missing/broken publication is a service failure regardless
+                # of the validation exception raised by its reader or manifest.
+                raise RuntimeError("Release unavailable") from error
             start = reader.bytes, reader.objects
             response = {"status": 200, "data": run(engine, request, args.at)}
         except (ValueError, KeyError, TypeError, AttributeError):

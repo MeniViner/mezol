@@ -10,11 +10,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './lib/store.mjs';
 import { createPool, mask } from './lib/keys.mjs';
+import { requestBudget } from './lib/request-budget.mjs';
+import { travelEstimates } from './lib/travel-estimates.mjs';
 import { userId, validName, hashPassword, checkPassword, sign, verify, safeEqual } from './lib/auth.mjs';
 import { runtimeTelemetry } from './admin/servers.mjs';
 import { servingExecutor, servingRoute } from './lib/serving.mjs';
 import { sourceListsKey, sourceListRoutes } from './lib/source-lists.mjs';
-import { purchaseKey, purchaseRoutes } from './lib/purchases.mjs';
+import { eraseFirebasePurchaseAccount, purchaseKey, purchaseRoutes } from './lib/purchases.mjs';
 import { catalogImagesPath, catalogImagesRoute } from './lib/catalog-images.mjs';
 import { firebasePurchaseAuth } from './lib/firebase-purchase-auth.mjs';
 
@@ -32,6 +34,8 @@ const SESSION_DAYS = 60;
 mkdirSync(DATA_DIR, { recursive: true });
 const store = createStore(env, DATA_DIR);
 const executeServing = servingExecutor(env);
+const admitApi = requestBudget(Number(env.MEZOL_API_REQUESTS_PER_MINUTE ?? 240));
+const readTravelEstimate = travelEstimates(env.MEZOL_ROUTE_EVIDENCE_ROOT);
 const firebaseOwner = firebasePurchaseAuth(env, HOST);
 const sharedKeys = [...new Set((env.PRICEIL_API_KEYS || env.PRICEIL_API_KEY || '').split(/[,\s]+/).filter(Boolean))];
 const pool = createPool({ api: API, sharedKeys, userAgent: UA });
@@ -193,7 +197,7 @@ function sessionCookie(req, user) {
 }
 const attempts = new Map(); // ip -> { n, reset }
 function throttleAuth(req) {
-  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?';
+  const ip = req.socket.remoteAddress || '?';
   const now = Date.now(), a = attempts.get(ip);
   if (!a || a.reset < now) { attempts.set(ip, { n: 1, reset: now + 10 * 60_000 }); return; }
   if (++a.n > 15) throw fail(429, 'יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.');
@@ -264,6 +268,13 @@ const open = {   // no session needed
 const privateShopping = {
   ...purchaseRoutes(store, executeServing, readJson),
   ...sourceListRoutes(store, readJson),
+  'DELETE /api/account/v1/private-data': async (u, req, res, me) => {
+    const body = await readJson(req, 512);
+    if (body?.confirm !== 'erase-private-shopping-data') throw fail(400, 'Explicit deletion confirmation required');
+    if (me.provider !== 'firebase') throw fail(400, 'Use the account deletion route for a cookie account');
+    await eraseFirebasePurchaseAccount(store, me);
+    return {erased:true, scope:'private-shopping'};
+  },
 };
 const authed = {
   ...privateShopping,
@@ -295,6 +306,7 @@ const authed = {
 const MIME = { '.json': 'application/json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
 const PUBLIC = path.join(__dir, 'dist');
 const serving = servingRoute(env, executeServing);
+const sdkModules = new Set(['client.mjs','shopping-intent.mjs','shopping-signals.mjs','journey-metrics.mjs','route-costs.mjs','shopping-choices.mjs']);
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -306,6 +318,35 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify(allowed ? telemetry.snapshot() : {error:'forbidden'}));
   }
   try {
+    if (u.pathname.startsWith('/api/') && !admitApi(req.socket.remoteAddress)) {
+      res.setHeader('retry-after','60');
+      throw fail(429, 'API request budget reached');
+    }
+    if (u.pathname.startsWith('/api/') && req.method !== 'GET' && req.headers.origin) {
+      let origin;
+      try { origin = new URL(req.headers.origin); } catch {}
+      if (!origin || !['http:', 'https:'].includes(origin.protocol) || origin.host !== req.headers.host) {
+        throw fail(403, 'cross-site request');
+      }
+    }
+    if (req.method === 'GET' && u.pathname.startsWith('/api/sdk/v1/')) {
+      const name = u.pathname.slice('/api/sdk/v1/'.length);
+      if (!sdkModules.has(name)) throw fail(404, 'Unknown SDK module');
+      const source = await readFile(path.join(__dir, 'sdk', name));
+      res.writeHead(200, {'content-type':'text/javascript; charset=utf-8','cache-control':'no-cache','x-content-type-options':'nosniff'});
+      return res.end(source);
+    }
+    if (route === 'GET /api/contract/v1/openapi.json') {
+      const schema = await readFile(path.join(__dir, 'docs/backend-v0.7/openapi.json'));
+      res.writeHead(200, {'content-type':'application/json; charset=utf-8','cache-control':'no-cache','x-content-type-options':'nosniff'});
+      return res.end(schema);
+    }
+    if (route === 'POST /api/route/v1/estimate') {
+      if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw fail(415,'Expected JSON');
+      const estimate = await readTravelEstimate(await readJson(req, 2048));
+      res.writeHead(200, {'content-type':'application/json; charset=utf-8','cache-control':'no-store'});
+      return res.end(JSON.stringify(estimate));
+    }
     if (u.pathname === catalogImagesPath || u.pathname.startsWith(catalogImagesPath + '/')) return await catalogImages(req, res, u);
     if (serving && route === 'POST /api/serving/v1') return await serving(req, res);
     let handler = open[route], me = null;
@@ -333,7 +374,7 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     const status = e.code === 'ENOENT' || e.code === 'EISDIR' ? 404 : e.status || 502;
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ success: false, message: e.message }));
+    res.end(JSON.stringify({ success: false, message: status >= 500 ? 'Service unavailable' : e.message }));
   }
 });
 

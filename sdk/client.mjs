@@ -1,0 +1,155 @@
+export { parseShoppingText, referenceSuggestions } from './shopping-intent.mjs';
+export { promotionCondition, promotionNotices, suggestDepartmentOrder } from './shopping-signals.mjs';
+export { localJourneyMetrics } from './journey-metrics.mjs';
+export { assessTravelOptions } from './route-costs.mjs';
+export { discoveryChoices, comparisonScope, clarificationQueue, chooseNeed } from './shopping-choices.mjs';
+
+export class MeZolError extends Error {
+  constructor(status, code, detail) {
+    super(detail || code);
+    this.name = 'MeZolError';
+    this.status = status;
+    this.code = code;
+  }
+}
+const publicCatalogReads = new Set(['search', 'discover', 'barcode', 'regions', 'stores']);
+const readActions = {
+  lists: new Set(['index', 'list', 'draft']),
+  purchases: new Set(['session', 'history']),
+  account: new Set(['profile', 'suggestions', 'export'])
+};
+function stable(value) {
+  return JSON.stringify(value, (_key, v) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.keys(v)
+            .sort()
+            .map((k) => [k, v[k]])
+        )
+      : v
+  );
+}
+function apiError(status, data) {
+  const fallback = {
+    400: 'invalid_request',
+    401: 'authentication_required',
+    403: 'forbidden',
+    404: 'not_found',
+    409: 'conflict',
+    410: 'erased',
+    413: 'request_too_large',
+    415: 'unsupported_media_type',
+    429: 'rate_limited'
+  };
+  return new MeZolError(status, data?.error || fallback[status] || 'unavailable', data?.message);
+}
+
+// Instantiate once for the current account. cacheEntries keeps only bounded public
+// discovery responses in memory. Prices, purchases and authorizations are never replayed locally.
+export function createMeZolClient({
+  origin = globalThis.location?.origin,
+  token,
+  fetcher = globalThis.fetch,
+  cacheEntries = 24,
+  clock = Date.now
+} = {}) {
+  const base = new URL(origin);
+  if (
+    base.username ||
+    base.password ||
+    !['http:', 'https:'].includes(base.protocol) ||
+    (globalThis.location?.origin && globalThis.location.origin !== base.origin)
+  )
+    throw new TypeError('Expected the same API origin');
+  if (!Number.isSafeInteger(cacheEntries) || cacheEntries < 0 || cacheEntries > 100)
+    throw new TypeError('Invalid cache bound');
+  const cache = new Map();
+  async function call(path, { body, privateData = false, signal, method } = {}) {
+    const headers = { accept: 'application/json' };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    if (privateData && token) {
+      const current = await token();
+      if (!current) throw apiError(401);
+      headers.authorization = 'Bearer ' + current;
+    }
+    let response;
+    try {
+      response = await fetcher(new URL(path, base.origin), {
+        headers,
+        credentials: privateData ? 'same-origin' : 'omit',
+        redirect: 'error',
+        method: method || (body === undefined ? 'GET' : 'POST'),
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: signal ?? AbortSignal.timeout(12000)
+      });
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      throw new MeZolError(0, 'network_unavailable');
+    }
+    let value;
+    try {
+      value = await response.json();
+    } catch {
+      throw apiError(response.ok ? 502 : response.status);
+    }
+    if (!response.ok) throw apiError(response.status, value);
+    return privateData ? value.data : value;
+  }
+  async function catalog(request, { fallbackRelease, signal } = {}) {
+    const cacheable = cacheEntries > 0 && publicCatalogReads.has(request.operation);
+    const key = cacheable ? stable(request) : null;
+    let value;
+    try {
+      value = await call('/api/serving/v1', { body: request, signal });
+    } catch (error) {
+      if (
+        !fallbackRelease ||
+        !cacheable ||
+        !(error instanceof MeZolError) ||
+        (error.status !== 0 && error.status < 500)
+      )
+        throw error;
+      const stored = cache.get(stable([fallbackRelease, key]));
+      if (!stored) throw error;
+      return {
+        ...structuredClone(stored.data),
+        delivery: { mode: 'cached', saved_at: stored.at, reason: error.code }
+      };
+    }
+    if (value.schema_version !== 1 || typeof value.release_id !== 'string')
+      throw new MeZolError(502, 'incompatible_contract');
+    if (cacheable) {
+      const cacheKey = stable([value.release_id, key]);
+      cache.delete(cacheKey);
+      const at = new Date(clock()).toISOString();
+      cache.set(cacheKey, { at, data: structuredClone(value) });
+      if (cache.size > cacheEntries) cache.delete(cache.keys().next().value);
+    }
+    return { ...value, delivery: { mode: 'server' } };
+  }
+  const pathFor = (domain, action) => {
+    if (!Object.hasOwn(readActions, domain) || !/^[a-z]+(?:-[a-z]+)*$/.test(action))
+      throw new TypeError('Invalid private resource');
+    return '/api/' + domain + '/v1/' + action;
+  };
+  return {
+    catalog,
+    travel: (scope, options = {}) => call('/api/route/v1/estimate', { body: scope, signal: options.signal }),
+    image: ({ product_id, gtin, category } = {}, options = {}) => {
+      const q = new URLSearchParams();
+      for (const [key, value] of Object.entries({ product_id, gtin, category }))
+        if (value != null) q.set(key, value);
+      return call('/api/catalog/v1/images?' + q, { signal: options.signal });
+    },
+    read: (domain, action, query = {}, options = {}) => {
+      const path = pathFor(domain, action);
+      if (!readActions[domain].has(action)) throw new TypeError('Unknown read operation');
+      return call(path + '?' + new URLSearchParams(query), { privateData: true, signal: options.signal });
+    },
+    mutate: (domain, action, body, options = {}) =>
+      call(pathFor(domain, action), { privateData: true, body, signal: options.signal }),
+    erasePrivateData: ({ confirm } = {}) =>
+      call('/api/account/v1/private-data', { privateData: true, method: 'DELETE', body: { confirm } }),
+    clearCache: () => cache.clear()
+  };
+}

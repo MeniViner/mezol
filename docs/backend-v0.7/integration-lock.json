@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "spec_version": "0.7",
+  "spec_sha256": "3f1255ca14e7ac19538d0980bf500551108ee8c5e2c5c358c9048a53e4be7492",
+  "application_repository": "MeniViner/mezol",
+  "application_base": "9b6751d93c0ae0c118e30c670ec2113022422779",
+  "national_repository": "MeniViner/mezol-retailer-prices",
+  "national_revision": "2a22d9b91ab94f580ecb622777b7d85aa1112b75",
+  "ashkelon_repository": "MeniViner/mezol-ashkelon-feed",
+  "ashkelon_read_only_revision": "f90104759dfceef0ed4565aea010d95867ffe5d0"
+}
