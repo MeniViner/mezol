@@ -1,3 +1,6 @@
+import {comparisonScope} from './shopping-choices.mjs';
+
+const actions=new Set(['consents','notifications','preference','remove-preference','stores','loyalty','reset-learning']);
 // request(path, body?) returns unwrapped account API data and throws {status} on HTTP errors.
 // Use the signed-in identity's transport. scope comes from GET /api/account/v1/profile.
 export function offlineAccount(device,request) {
@@ -5,11 +8,23 @@ export function offlineAccount(device,request) {
   const base='/api/account/v1/';
   const read=()=>device.read(context);
   const fail=(code,status=409)=>Object.assign(new Error(code),{code,status});
+  async function review() {
+    const before=await read();
+    if (before.blocked) throw fail('permission_denied',403);
+    let fresh;
+    try { fresh=await request(base+'profile'); }
+    catch (error) {
+      if (error.status===403 || error.status===410) await device.revoke(context);
+      throw error;
+    }
+    if (fresh.scope!==device.scope) throw fail('identity_changed',401);
+    if ((await read()).localRevision!==before.localRevision) throw fail('review_profile');
+    return fresh;
+  }
   async function refresh() {
     const cached=await read();
     if (cached.queue.length || cached.blocked) return cached;
-    const fresh=await request(base+'profile');
-    if (fresh.scope!==device.scope) throw fail('identity_changed',401);
+    const fresh=await review();
     await device.commit(context,{localRevision:cached.localRevision,operationId:crypto.randomUUID(),action:'refresh',
       payload:{revision:fresh.revision},state:fresh,localOnly:true});
     return read();
@@ -17,10 +32,13 @@ export function offlineAccount(device,request) {
   async function enqueue(action,input,{localRevision,operationId}) {
     const record=await read();
     if (!record.state || record.blocked || record.queue.some(op=>op.status!=='pending')) throw fail('review_profile');
-    if (!['consents','notifications','preference','remove-preference','stores','loyalty','reset-learning'].includes(action)) {
-      throw fail('unsupported_offline_command',400);
-    }
-    const state=structuredClone(record.state), profile=state.profile;
+    const {state,payload}=project(record.state,action,input,operationId);
+    await device.commit(context,{localRevision,operationId,action,payload,state});
+    return read();
+  }
+  function project(current,action,input,operationId) {
+    if (!actions.has(action)) throw fail('unsupported_offline_command',400);
+    const state=structuredClone(current), profile=state.profile;
     // Suppress learning, suggestions and notifications immediately when consent is withdrawn offline.
     // An expansion of consent is shown only after a verified server acknowledgement.
     if (action==='consents') {
@@ -33,11 +51,35 @@ export function offlineAccount(device,request) {
     if (!profile.consents.learning || !profile.consents.personalization) state.departmentSuggestions=[];
     const payload={...input,operationId,scope:device.scope,revision:state.revision};
     state.revision++;
-    await device.commit(context,{localRevision,operationId,action,payload,state});
-    return read();
+    return {state,payload};
+  }
+  // Resolve only the displayed conflict. Never auto-merge independent consent
+  // changes. Dependent pending operations require their own review.
+  async function resolve({localRevision,operationId,remoteRevision,replacement=null}) {
+    const fresh=await review();
+    if (fresh.revision!==remoteRevision) throw fail('refresh_conflict');
+    if (!replacement) return device.resolve(context,{localRevision,operationId,state:fresh});
+    const {action,input,operationId:nextId}=replacement;
+    const {state,payload}=project(fresh,action,input,nextId);
+    return device.resolve(context,{localRevision,operationId,state,replacement:{action,payload,operationId:nextId}});
+  }
+  // Use only explicit commercial store IDs. Never attach a profile or location
+  // to the public query, and never apply an exception to future comparisons.
+  async function planStores(basket,{contextRef=null,allowForThisTrip=[]}={}) {
+    const local=await read();
+    if (!local.state || local.blocked || local.queue.length) throw fail('review_profile');
+    const suffix=contextRef===null?'':'?contextRef='+encodeURIComponent(contextRef);
+    const fresh=await request(base+'planning-context'+suffix);
+    if (fresh.scope!==device.scope || fresh.contextRef!==contextRef || fresh.revision!==local.state.revision ||
+      (await read()).localRevision!==local.localRevision) throw fail('review_profile');
+    const excludedStoreIds=fresh.stores.filter(s=>s.role==='excluded').map(s=>s.storeId);
+    return comparisonScope(basket,{excludedStoreIds,allowForThisTrip});
   }
   async function synchronize() {
     const result=await device.flush(context,async op=>{
+      if (!actions.has(op.action) || op.payload.scope!==device.scope || op.payload.operationId!==op.operationId) {
+        throw fail('invalid_account_operation',400);
+      }
       const ack=await request(base+op.action,op.payload);
       if (ack.scope!==device.scope || ack.operationId!==op.operationId || ack.appliedRevision!==op.payload.revision+1) {
         throw fail('unmatched_account_receipt',502);
@@ -81,5 +123,5 @@ export function offlineAccount(device,request) {
     if ((await read()).localRevision!==local.localRevision) return {notices:[],nextRevision:afterRevision,hasMore:false};
     return {notices,nextRevision,hasMore:events.hasMore};
   }
-  return {context,refresh,read,enqueue,synchronize,suggestions,householdNotices};
+  return {context,refresh,read,enqueue,synchronize,review,resolve,planStores,suggestions,householdNotices};
 }

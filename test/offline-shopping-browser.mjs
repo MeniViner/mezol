@@ -72,6 +72,12 @@ try {
     } catch(error) {return error.name;}
   });
   assert.equal(failure,'DataCloneError');
+  const capacity=await a.evaluate(async()=>{
+    try {
+      await session.commit('library',{localRevision:3,operationId:'oversize',action:'edit',payload:{},state:{text:'א'.repeat(1000001)}});
+    } catch(error) {return error.code;}
+  });
+  assert.equal(capacity,'offline_context_full');
   assert.deepEqual(await a.evaluate(()=>session.read('library')),after);
   await a.evaluate(async()=>{
     await session.commit('trip',{operationId:'pick-1',localRevision:0,action:'pick',payload:{revision:0,quantity:2},state:{quantity:2}});

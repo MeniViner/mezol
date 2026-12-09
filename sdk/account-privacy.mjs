@@ -26,6 +26,32 @@ export function personalAccountLifecycle({
     const { createMeZolClient } = await import('./client.mjs');
     return createMeZolClient({ origin, token, fetcher });
   }
+  // Read-only end-to-end probe, with the actual bearer and Firestore rules. No raw
+  // token, account identifier, list, or persistent device identifier in the result.
+  async function probe({origin = globalThis.location?.origin, device, challenge} = {}) {
+    if (!device || typeof challenge !== 'string' || !/^[a-f0-9]{64}$/.test(challenge)) {
+      throw error(400, 'invalid_probe');
+    }
+    const url = new URL(origin);
+    const demo = project.startsWith('demo-') && url.protocol === 'http:' && ['127.0.0.1','[::1]'].includes(url.hostname);
+    if (project === 'me-zol' || url.origin !== origin || (!demo && (url.protocol !== 'https:' || project.startsWith('demo-')))) {
+      throw error(400, 'invalid_probe_origin');
+    }
+    const client = await api(origin);
+    // A private read binds the bearer to the backend scope. The owner-only marker
+    // read independently checks the claimed UID against Firestore, including a missing marker.
+    const [privateData, closure] = await Promise.all([client.read('account','private-data'), optional(marker)]);
+    if (closure || privateData.state !== 'available' || privateData.scope !== device.scope) throw error(409,'probe_owner_mismatch');
+    const digest = async value => {
+      const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+      return Array.from(new Uint8Array(bytes), n=>n.toString(16).padStart(2,'0')).join('');
+    };
+    const proof = (kind,value) => digest(JSON.stringify([kind,challenge,value]));
+    const account = await proof('account',await digest(uid));
+    const owner = await proof('scope',privateData.scope);
+    const installation = await device.installationProbe(challenge);
+    return {version:1,project,origin,challenge,account,owner,installation,observedAt:new Date().toISOString()};
+  }
   async function review({ origin, device } = {}) {
     const [progress, homes] = await Promise.all([optional(marker), ownedHomes({ size: 20 })]);
     const privateData = await (await api(origin)).read('account', 'private-data');
@@ -137,5 +163,5 @@ export function personalAccountLifecycle({
       sharedData: 'retained'
     };
   }
-  return { ownedHomes, review, close };
+  return { ownedHomes, review, close, probe };
 }

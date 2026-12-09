@@ -28,6 +28,21 @@ export async function guestLibrary(offline,sourceId) {
     if (kind==='draft' && activate) state.activeDraftId=row.id;
     return device.commit('library',{localRevision,operationId,action:'save-'+kind,payload:{row,activate},state,localOnly:true});
   }
+  // Move between local lists in one transaction. Existing drafts keep their
+  // snapshots. Neither a duplicate item ID nor a stale tab can overwrite a row.
+  async function moveItem({sourceListId,targetListId,itemId,localRevision,operationId}) {
+    if (sourceListId===targetListId || ![sourceListId,targetListId,itemId].every(valid)) throw fail('invalid_transfer');
+    const {library}=await read();
+    const from=library.lists.find(row=>row.id===sourceListId);
+    const to=library.lists.find(row=>row.id===targetListId);
+    const item=from?.items.find(row=>row.id===itemId);
+    if (!to || !item || to.items.length>=1000 || to.items.some(row=>row.id===itemId)) throw fail('review_transfer');
+    const state={...library,undo:undoTarget(library),lists:library.lists.map(row=>
+      row===from ? {...row,items:row.items.filter(entry=>entry.id!==itemId)} :
+      row===to ? {...row,items:[...row.items,item]} : row)};
+    return device.commit('library',{localRevision,operationId,action:'move-item',
+      payload:{sourceListId,targetListId,itemId},state,localOnly:true});
+  }
   async function undo({localRevision,operationId}) {
     const {library}=await read();
     if (!library.undo) throw fail('nothing_to_undo');
@@ -86,12 +101,23 @@ export async function guestLibrary(offline,sourceId) {
       throw error;
     }
     if (ack?.scope!==preview.targetScope || ack.operationId!==preview.request.operationId ||
-      !ack.mapping || !Number.isSafeInteger(ack.appliedRevision)) throw fail('unmatched_migration_receipt');
+      !ack.mapping || ack.appliedRevision!==preview.request.revision+1) throw fail('unmatched_migration_receipt');
+    // Never mark a partial or cross-source mapping as a durable transfer.
+    for (const kind of ['lists','drafts','purchases','preferences']) {
+      const rows=preview.request[kind], mapping=ack.mapping[kind];
+      if (!Array.isArray(mapping) || mapping.length!==rows.length) throw fail('unmatched_migration_receipt');
+      for (const [i,row] of rows.entries()) {
+        const bytes=new TextEncoder().encode(JSON.stringify([sourceId,kind,row.id]));
+        const hash=await crypto.subtle.digest('SHA-256',bytes);
+        const expected='guest-'+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+        if (mapping[i]?.sourceId!==row.id || mapping[i]?.targetId!==expected) throw fail('unmatched_migration_receipt');
+      }
+    }
     saved=await device.read('migration');
     if (saved.state?.preview.request.migrationId!==preview.request.migrationId) throw fail('guest_review_changed');
     await device.commit('migration',{localRevision:saved.localRevision,operationId:preview.request.operationId+'-ack',
       action:'ack',payload:ack,state:{...saved.state,ack},localOnly:true});
     return ack;
   }
-  return {read,save,savePrivateRecord,undo,review,pending,confirm};
+  return {read,save,savePrivateRecord,moveItem,undo,review,pending,confirm};
 }

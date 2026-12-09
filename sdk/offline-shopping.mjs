@@ -107,7 +107,7 @@ export async function openOfflineShopping({database='mezol-shopping-v1',indexedD
         let ack;
         try { ack=await send(copy(head)); }
         catch (error) {
-          if (error.status===403) {
+          if (error.status===403 || error.status===410) {
             await revoke(context);
             return {status:'permission_denied'};
           }
@@ -161,6 +161,7 @@ export async function openOfflineShopping({database='mezol-shopping-v1',indexedD
     function revoke(context) {
       return access(context,'readwrite',record=>{
         // Keep only the IDs needed to explain rejected pending work. Remove the cached shared data.
+        if (record.blocked) return;
         const blockedIds=record.queue.map(op=>op.operationId);
         Object.assign(record,blank(),{localRevision:record.localRevision+1,blocked:true,blockedIds});
         delete record.lastAck;
@@ -171,8 +172,28 @@ export async function openOfflineShopping({database='mezol-shopping-v1',indexedD
       return access(context,'readwrite',record=>{
         check(record.blocked && record.localRevision===localRevision,'review_current_permission');
         record.blocked=false; record.state=copy(verifiedState);
+        delete record.blockedIds;
+        check(new TextEncoder().encode(stable(record)).length<=2_000_000,'offline_context_full');
         return ++record.localRevision;
       });
+    }
+    // One local random installation key, shared by tabs and account switches. Only its
+    // challenge-bound digest leaves IndexedDB. Clearing site data creates a new installation.
+    async function installationProbe(challenge) {
+      check(typeof challenge==='string' && /^[a-f0-9]{64}$/.test(challenge),'invalid_challenge');
+      const tx=transaction('readwrite'), done=complete(tx), identity=tx.objectStore('identity');
+      try {
+        const [active,prior]=await Promise.all([requestResult(identity.get('active')),requestResult(identity.get('probe-key'))]);
+        check(active?.scope===scope && active.epoch===epoch,'identity_changed');
+        const key=prior??crypto.randomUUID();
+        if (!prior) identity.put(key,'probe-key');
+        await done;
+        return fingerprint(['installation',challenge,key]);
+      } catch(error) {
+        try { tx.abort(); } catch {}
+        await done.catch(()=>{});
+        throw error;
+      }
     }
     async function pendingCount() {
       const tx=transaction('readonly'),done=complete(tx);
@@ -220,7 +241,7 @@ export async function openOfflineShopping({database='mezol-shopping-v1',indexedD
         throw error;
       }
     }
-    return {scope,epoch,read,commit,flush,resolve,revoke,reauthorize,pendingCount,eraseLocal};
+    return {scope,epoch,read,commit,flush,resolve,revoke,reauthorize,installationProbe,pendingCount,eraseLocal};
   }
   async function signOut() {
     const tx=transaction('readwrite'), done=complete(tx), identity=tx.objectStore('identity');

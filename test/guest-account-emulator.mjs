@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import http from 'node:http';
-import {randomUUID} from 'node:crypto';
+import {createHash, randomBytes, randomUUID} from 'node:crypto';
+import {checkAccountPair} from '../scripts/check-account-pair.mjs';
 import {householdClient} from '../sdk/household.mjs';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -61,12 +62,22 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
     return page;
   }
   let page=await open();
-  const preview=await page.evaluate(async target=>{
+  await page.evaluate(async()=>{
     const items=Array.from({length:30},(_,i)=>({id:'need-'+i,name:'פריט '+i,quantity:1,unit:'piece'}));
     await guest.save('list',{id:'local',name:'שבועי',items},{localRevision:0,operationId:'save'});
     await guest.save('draft',{id:'trip',items:items.slice(0,6)},{localRevision:1,operationId:'draft',activate:true});
-    return guest.review(target,{listIds:['local'],draftIds:['trip'],activateDraft:true});
-  },target);
+    await guest.save('list',{id:'other',name:'לשבת',items:[]},{localRevision:2,operationId:'other-list'});
+    await guest.moveItem({sourceListId:'local',targetListId:'other',itemId:'need-0',operationId:'move',localRevision:3});
+  });
+  await page.close();
+  page=await open();
+  const moved=await page.evaluate(async()=>{
+    const {library,localRevision}=await guest.read();
+    await guest.undo({localRevision,operationId:'undo-move'});
+    return {sizes:library.lists.map(row=>row.items.length),draft:library.drafts[0].items.length};
+  });
+  assert.deepEqual(moved,{sizes:[29,1],draft:6});
+  const preview=await page.evaluate(target=>guest.review(target,{listIds:['local'],draftIds:['trip'],activateDraft:true}),target);
   assert.equal((await api('account/v1/import-guest',bob,preview.request)).status,409);
   const lost=await page.evaluate(async({preview,token})=>{
     try {
@@ -81,6 +92,14 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   assert.equal(lost,'simulated lost response after commit');
   await page.close();
   page=await open();
+  const partial=await page.evaluate(async()=>{
+    const {preview}=await guest.pending();
+    try {
+      await guest.confirm(preview,async body=>({scope:body.scope,operationId:body.operationId,appliedRevision:body.revision+1,
+        mapping:{lists:[],drafts:[],purchases:[],preferences:[]}}));
+    } catch(e) {return {error:e.code,recorded:(await guest.pending()).ack};}
+  });
+  assert.deepEqual(partial,{error:'unmatched_migration_receipt',recorded:null});
   const recovered=await page.evaluate(async token=>{
     const pending=await guest.pending();
     const ack=await guest.confirm(pending.preview,async body=>{
@@ -127,6 +146,34 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   assert.equal((await page.evaluate(()=>privateAccount.synchronize())).status,'synced');
   assert.equal((await api('account/v1/profile',alice)).data.profile.consents.learning,false);
 
+  // A second device edits branch preferences while the first is offline.
+  const live=(await api('account/v1/profile',alice)).data;
+  await context.setOffline(true);
+  await page.evaluate(async()=>{
+    const {localRevision}=await privateAccount.read();
+    await privateAccount.enqueue('consents',{settings:{personalization:false}},{localRevision,operationId:'offline-personalization'});
+  });
+  assert.equal((await api('account/v1/stores',alice,{revision:live.revision,operationId:'remote-exclusion',
+    scope:live.scope,stores:[{storeId:'a',role:'excluded'},{storeId:'a',role:'primary',contextRef:'home'}]})).status,200);
+  await context.setOffline(false);
+  assert.equal((await page.evaluate(()=>privateAccount.synchronize())).status,'conflict');
+  const resolved=await page.evaluate(async()=>{
+    const record=await privateAccount.read(), fresh=await privateAccount.review();
+    const choice={localRevision:record.localRevision,operationId:'offline-personalization',
+      replacement:{action:'consents',input:{settings:{personalization:false}},operationId:'reviewed-personalization'}};
+    let stale;
+    try {await privateAccount.resolve({...choice,remoteRevision:fresh.revision-1});} catch(e) {stale=e.code;}
+    await privateAccount.resolve({...choice,remoteRevision:fresh.revision});
+    const sync=await privateAccount.synchronize();
+    const basket={store_ids:['a','b'],lines:[{locked_store_id:'a'}]};
+    const blocked=await privateAccount.planStores(basket,{contextRef:'home'});
+    const allowed=await privateAccount.planStores(basket,{contextRef:'home',allowForThisTrip:['a']});
+    const later=await privateAccount.planStores({...basket,lines:[]},{contextRef:'home'});
+    return {stale,status:sync.status,blocked:blocked.reason,allowed:allowed.request.store_ids,later:later.request.store_ids};
+  });
+  assert.deepEqual(resolved,{stale:'refresh_conflict',status:'synced',blocked:'excluded_locked_store',allowed:['a','b'],later:['b']});
+  assert.equal((await api('account/v1/profile',alice)).data.profile.consents.personalization,false);
+
   const firestore=process.env.FIRESTORE_EMULATOR_HOST;
   assert.match(firestore??'',/^127\.0\.0\.1:\d+$/);
   const homeId='home-'+randomUUID(),listId='shared',sessionId='s',visitId='a';
@@ -150,8 +197,11 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
       const {openOfflineShopping}=await import('/api/sdk/v1/offline-shopping.mjs');
       const {householdClient}=await import('/api/sdk/v1/household.mjs');
       const {offlineVisit}=await import('/api/sdk/v1/visit-sync.mjs');
-      const home=householdClient({project,emulatorHost:firestore,getIdentity:async()=>identity})(identity.uid,homeId);
-      window.visit=await offlineVisit(await (await openOfflineShopping()).activate(scope),home,
+      const auth=householdClient({project,emulatorHost:firestore,getIdentity:async()=>identity});
+      const home=auth(identity.uid,homeId);
+      const local=await (await openOfflineShopping()).activate(scope);
+      window.probe=challenge=>auth(identity.uid).probe({challenge,device:local});
+      window.visit=await offlineVisit(local,home,
         {actorUid:identity.uid,homeId,listId,sessionId,visitId});
       await visit.refresh();
     },{scope,project,firestore,identity:{uid:user.localId,idToken:user.idToken},homeId,listId,sessionId,visitId});
@@ -159,6 +209,20 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   }
   const first=await shopper(context,alice);
   let second=await shopper(secondBrowser,bob);
+  const challenge=randomBytes(32).toString('hex');
+  const env={MEZOL_FIREBASE_AUTH_PROJECT:project,MEZOL_PUBLIC_ORIGIN:origin,MEZOL_PAIR_CHALLENGE:challenge,
+    MEZOL_FIREBASE_TEST_UID_SHA256:users.map(u=>createHash('sha256').update(u.localId).digest('hex')).join(',')};
+  const probes=await Promise.all([first,second].map(tab=>tab.evaluate(ch=>probe(ch),challenge)));
+  for (const user of users) {
+    assert.ok(!JSON.stringify(probes).includes(user.idToken));
+    assert.ok(!JSON.stringify(probes).includes(user.localId));
+  }
+  assert.deepEqual(checkAccountPair(probes,env),{status:'pair_preflight_passed',environment:'emulator',
+    accounts:2,installations:2,physicalDevicesVerified:false,fieldJourneyVerified:false});
+  assert.throws(()=>checkAccountPair([probes[0],probes[0]],env),/duplicate_identity/);
+  assert.throws(()=>checkAccountPair([probes[0],{...probes[1],installation:probes[0].installation}],env),/same_scope/);
+  assert.throws(()=>checkAccountPair(probes,env,Date.now()+16*60_000),/stale_or_future/);
+  assert.throws(()=>checkAccountPair(probes,{...env,MEZOL_PAIR_CHALLENGE:'1'.repeat(64)}),/target_changed/);
   async function pick(tab,opId) {
     return tab.evaluate(async op=>{
       const saved=await visit.read();
@@ -180,6 +244,42 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   });
   assert.equal((await second.evaluate(()=>visit.synchronize())).status,'synced');
   assert.equal((await remote.pick('milk')).data.quantity,4);
+  // Acknowledged partial edits can be undone after a reload. An excess still
+  // needs its own confirmation, and the compensating event retains the same base.
+  await pick(second,'reduce-count');
+  assert.equal((await second.evaluate(()=>visit.synchronize())).status,'synced');
+  await second.close();
+  second=await shopper(secondBrowser,bob);
+  const reopened=await second.evaluate(ch=>probe(ch),challenge);
+  assert.equal(reopened.installation,probes[1].installation);
+  await secondBrowser.setOffline(true);
+  const rejected=await second.evaluate(async()=>{
+    const {localRevision}=await visit.read();
+    try {await visit.undo({localRevision,undoOf:'reduce-count',operationId:'undo-count'});} catch(e){return e.code;}
+  });
+  assert.equal(rejected,'confirm_prior_overage');
+  await second.evaluate(async()=>{
+    const {localRevision}=await visit.read();
+    await visit.undo({localRevision,undoOf:'reduce-count',operationId:'undo-count',excessConfirmed:true});
+  });
+  await secondBrowser.setOffline(false);
+  assert.equal((await second.evaluate(()=>visit.synchronize())).status,'synced');
+  assert.equal((await remote.pick('milk')).data.quantity,4);
+  // A removed then reinvited collector cannot silently replay a previous
+  // generation's offline command even if checkout and list versions still match.
+  await secondBrowser.setOffline(true);
+  await pick(second,'old-grant');
+  await owner.revoke(bob.localId);
+  const next=await owner.invite(bob.localId,'member',new Date(Date.now()+600_000).toISOString());
+  await member.accept(next.data.issuedAt);
+  await remote.assign(bob.localId);
+  await secondBrowser.setOffline(false);
+  assert.equal((await second.evaluate(()=>visit.synchronize())).status,'permission_denied');
+  const revoked=await second.evaluate(()=>visit.read());
+  assert.deepEqual(revoked.blockedIds,['old-grant']);
+  assert.equal(revoked.state,null);
+  assert.equal((await remote.pick('milk')).data.quantity,4);
+  await second.evaluate(()=>visit.reauthorize());
   await pick(second,'counted-two');
   await second.evaluate(async()=>{
     const local=await visit.read();
@@ -188,6 +288,10 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   assert.equal((await second.evaluate(()=>visit.synchronize())).status,'synced');
   assert.equal((await remote.pick('milk')).data.quantity,2);
   assert.equal((await remote.read()).data.paidCents,1500);
+  assert.equal(await second.evaluate(async()=>{
+    const {localRevision}=await visit.read();
+    try {await visit.undo({localRevision,operationId:'too-late',undoOf:'counted-two'});} catch(e){return e.code;}
+  }),'review_current_pick');
   await owner.revoke(bob.localId);
   const blocked=await second.evaluate(async()=>{
     try {await visit.refresh();} catch(e) {if(e.status!==403) throw e;}

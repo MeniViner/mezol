@@ -5,10 +5,10 @@ import { previewLegacyLists } from '../lib/legacy-lists.mjs';
 
 async function main() {
   const {values: options, positionals} = parseArgs({allowPositionals:true, options:{
-    source:{type:'string'}, select:{type:'string',multiple:true,default:[]}, apply:{type:'boolean'}, undo:{type:'boolean'},
+    format:{type:'string',default:'household'}, source:{type:'string'}, select:{type:'string',multiple:true,default:[]}, apply:{type:'boolean'}, undo:{type:'boolean'},
   }});
-  if (positionals.length !== 1 || (options.apply && options.undo)) {
-    throw Error('Usage: node scripts/migrate-legacy-lists.mjs FILE [--source LABEL --select saved|today|import:N ...] [--apply | --undo]');
+  if (positionals.length !== 1 || (options.apply && options.undo) || !['household','sally-copy','sally-record'].includes(options.format)) {
+    throw Error('Usage: node scripts/migrate-legacy-lists.mjs FILE [--format household|sally-copy|sally-record] [--source LABEL --select saved|today|import:N|sally ...] [--apply | --undo]');
   }
   const file = await open(positionals[0],'r');
   let raw;
@@ -17,7 +17,12 @@ async function main() {
     if (!stat.isFile() || stat.size > 4_000_000) throw Error('Expected a local snapshot of up to 4 MB.');
     raw = await file.readFile({encoding:'utf8'});
   } finally { await file.close(); }
-  const preview = previewLegacyLists(JSON.parse(raw),options.select);
+  let input=raw;
+  if (options.format!=='sally-copy') {
+    try { input=JSON.parse(raw); } catch { throw Error('Invalid local snapshot JSON.'); }
+  }
+  const preview=options.format==='household' ? previewLegacyLists(input,options.select)
+    : (await import('./preview-sally.mjs')).previewSally(input,options.select,options.format);
   if (!options.apply && !options.undo) {
     console.log(JSON.stringify({mode:'preview',...preview},null,2));
     if (preview.problems.length) process.exitCode = 2;

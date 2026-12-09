@@ -172,14 +172,24 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
         const opPath=path+'/operations/'+identifier(operationId);
         const close=command.kind==='close';
         check(close || command.kind==='pick');
-        const common={kind:command.kind,actorUid:uid,visitRevision:revision+1};
+        // A revoked and reissued membership is a different authorization, even if
+        // the same person is assigned to this visit again before reconnecting.
+        const actorGrantAt=await grantAt();
+        if (Object.hasOwn(command,'actorGrantAt') &&
+          command.actorGrantAt?.timestampValue!==actorGrantAt?.timestampValue) throw makeError(403,'membership_changed');
+        const common={kind:command.kind,actorUid:uid,actorGrantAt,visitRevision:revision+1};
         const op=close?{...common,paidCents:command.paidCents}:
           {...common,needId:identifier(command.needId),quantity:command.quantity,needRevision:command.needRevision,
             excessConfirmed:command.excessConfirmed??false};
         const ack=()=>({operationId,revision:revision+1,actorUid:uid,homeId,listId,sessionId,visitId});
         function replay(stored) {
           if (!stored) return false;
-          if (!equalFields(stored.data,op)) throw makeError(409,'operation_id_reused');
+          // Historical committed operations have no generation. A matching retry
+          // may recover their receipt, but a new write always carries the stamp.
+          const {actorGrantAt:stamp,...legacy}=op;
+          if (!equalFields(stored.data,Object.hasOwn(stored.data,'actorGrantAt')?op:legacy)) {
+            throw makeError(409,'operation_id_reused');
+          }
           return true;
         }
         if (replay(await optional(opPath))) return ack();
@@ -218,7 +228,7 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
           recordedAt:document.createTime,...decodeFields(document)}));
         return {homeId,listId,sessionId,visitId,operations:operations.slice(0,size),hasMore:operations.length>size};
       }
-      return {read:()=>get(path),activity,picks:options=>page(path,'picks',options),pick:needId=>optional(pickPath(needId)),mutate,
+      return {actorUid:uid,homeId,grantAt,read:()=>get(path),activity,picks:options=>page(path,'picks',options),pick:needId=>optional(pickPath(needId)),mutate,
         create:async storeId=>create(path,{createdBy:uid,grantAt:await grantAt(),storeId,state:'open',paidCents:null,
           revision:0,lastOperationId:null,collectedLines:0}),
         assign:async target=>{
@@ -226,7 +236,61 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
           return commit([write(path+'/collectors/'+uidSegment(target),{grantAt:grant.data.issuedAt})]);
         }};
     }
-    return {createHome:name=>create(home,{ownerUid:uid,name}), readHome:()=>get(home),invite,accept,leave,offerOwnership,acceptOwnership,
+    // Read sealed snapshots, not the current template (which may have changed).
+    // Only needs with an explicit pick, including a recorded zero, have a known
+    // baseline. Never infer a shortage from missing prices or unobserved rows.
+    async function reviewRemainder(listId,sessionId) {
+      const path=sessionPath(listId,sessionId);
+      const membership=await grantAt();
+      const before=await page(path,'visits',{size:12});
+      if (before.nextCursor || !before.rows.length || before.rows.some(row=>row.state!=='closed')) {
+        throw makeError(409,'review_closed_visits');
+      }
+      const lines=new Map(), payments=[];
+      let total=0;
+      for(const row of before.rows) {
+        const selected=visit(listId,sessionId,row.id);
+        payments.push({visitId:row.id,storeId:row.storeId,revision:row.revision,paidCents:row.paidCents});
+        let cursor;
+        do {
+          const batch=await selected.picks({size:100,cursor});
+          total+=batch.rows.length;
+          if (total>1000) throw makeError(422,'session_too_large');
+          for (const item of batch.rows) {
+            const line=lines.get(item.id)??{needId:item.id,needRevision:item.needRevision,name:item.name,
+              requested:item.requestedQuantity,unit:item.unit,collected:0};
+            if (line.needRevision!==item.needRevision || line.requested!==item.requestedQuantity ||
+                line.unit!==item.unit || line.name!==item.name) throw makeError(409,'review_changed_need');
+            line.collected+=item.quantity;
+            lines.set(item.id,line);
+          }
+          cursor=batch.nextCursor;
+        } while(cursor);
+      }
+      const after=await page(path,'visits',{size:12});
+      if (after.nextCursor || after.rows.length!==before.rows.length ||
+          after.rows.some((row,i)=>row.id!==before.rows[i].id || row.revision!==before.rows[i].revision)) {
+        throw makeError(409,'visits_changed');
+      }
+      if ((await grantAt())?.timestampValue!==membership?.timestampValue) throw makeError(403,'membership_changed');
+      return {homeId,listId,sessionId,basis:'recorded_picks_only',payments,
+        paidCents:payments.every(p=>p.paidCents!==null)?payments.reduce((n,p)=>n+p.paidCents,0):null,
+        lines:[...lines.values()].map(line=>({...line,remaining:Math.max(0,line.requested-line.collected)}))};
+    }
+    // Copy one reviewed remainder into a separate list in this household. A
+    // stable target key makes repeated confirmation safe across tabs and users.
+    async function carryRemainder(reviewed,needId,targetListId,operationId) {
+      if (reviewed?.homeId!==homeId || targetListId===reviewed.listId) throw makeError(409,'review_target_list');
+      const fresh=await reviewRemainder(reviewed.listId,reviewed.sessionId);
+      if (JSON.stringify(fresh)!==JSON.stringify(reviewed)) throw makeError(409,'review_changed_remainder');
+      const line=fresh.lines.find(row=>row.needId===needId);
+      if (!line?.remaining) throw makeError(409,'no_remainder');
+      const basis=[homeId,fresh.listId,fresh.sessionId,needId];
+      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(basis)));
+      const key='carry-'+Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+      return putItem(targetListId,key,{revision:0,operationId,name:line.name,quantity:line.remaining,unit:line.unit});
+    }
+    return {reviewRemainder,carryRemainder,createHome:name=>create(home,{ownerUid:uid,name}), readHome:()=>get(home),invite,accept,leave,offerOwnership,acceptOwnership,
       ownershipOffer:()=>get(transferPath),cancelOwnershipOffer:()=>request(transferPath,'DELETE'),
       invitation:()=>get(member(uid)), setPreference, preferences:options=>page(home,'preferences',options),
       householdLists:options=>page(home,'lists',{...options,where:{key:'visibility',value:'household'}}),

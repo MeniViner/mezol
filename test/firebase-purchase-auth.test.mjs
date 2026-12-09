@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -25,9 +25,9 @@ function token(payload = claims, {kid = 'test-key', alg = 'RS256', key = keys.pr
 }
 const request = jwt => ({headers:{authorization:'Bearer ' + jwt}, socket:{remoteAddress:'127.0.0.1'}});
 const json = (body, status = 200, headers) => new Response(JSON.stringify(body), {status, headers});
-function fixture(lookup = () => json({users:[account]})) {
+function fixture(lookup = () => json({users:[account]}), settings = {}) {
   const requests = [];
-  const auth = firebasePurchaseAuth({...env,NODE_ENV:'production'}, '0.0.0.0', {
+  const auth = firebasePurchaseAuth({...env,...settings,NODE_ENV:'production'}, '0.0.0.0', {
     clock:() => now * 1000,
     fetcher:async (url, init) => {
       requests.push(String(url));
@@ -137,4 +137,19 @@ test('Firebase account deletion erases purchases and prevents stale confirms fro
   await assert.rejects(service.get(replacement,'weekly'),err => err.status === 404);
   await eraseFirebasePurchaseAccount(store,replacement);
   assert.equal(await store.setIfCurrent(purchaseKey(replacement),null,before,replacement),false);
+});
+
+
+test('isolated Firebase cohort rejects wrong IDs after signature verification and before private lookup', async () => {
+  const hash = id => createHash('sha256').update(id).digest('hex');
+  const selected = {MEZOL_FIREBASE_TEST_UID_SHA256:[uid,'second'].map(hash).join(',')};
+  for (const malformed of ['', hash(uid), hash(uid)+','+hash(uid), selected.MEZOL_FIREBASE_TEST_UID_SHA256+',extra']) {
+    assert.throws(()=>fixture(undefined,{MEZOL_FIREBASE_TEST_UID_SHA256:malformed}), /Expected two/);
+  }
+  assert.throws(()=>firebasePurchaseAuth(selected,'127.0.0.1'),/explicit Firebase project/);
+  const {auth,requests}=fixture(undefined,selected);
+  await assert.rejects(auth(request(token({...claims,sub:'unapproved'}))),denied);
+  assert.equal(requests.length,1);
+  assert.deepEqual(await auth(request(token())),firebasePurchaseOwner(project,uid,Number(account.createdAt)));
+  assert.equal(requests.length,2);
 });

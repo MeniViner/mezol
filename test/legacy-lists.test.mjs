@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { previewSally } from '../scripts/preview-sally.mjs';
 import { previewLegacyLists } from '../lib/legacy-lists.mjs';
 
 const exec = promisify(execFile);
@@ -109,4 +110,33 @@ test('normal CLI → owner HTTP API supports preview, safe replay and atomic und
   await assert.rejects(run([...selections,'--apply']),/409/);
   assert.equal((await list(imported.id)).name,'changed after migration');
   assert.equal(await readFile(file,'utf8'),JSON.stringify(envelope));
+  await writeFile(file,'2 חלב\n~נרכש~\n2 חלב\n0.5 קילו עגבניות\nלחם רק אם יש מבצע');
+  const args=['--format','sally-copy','--select','sally','--source','pasted'];
+  const sally=await run(args);
+  assert.ok(sally.warnings.includes('duplicate_rows_retained'));
+  assert.ok(sally.warnings.includes('checked_text_rows_stay_in_source'));
+  assert.deepEqual(sally.selected[0].items.map(i=>i.quantity),[2,2,500,1]);
+  assert.equal(sally.selected[0].items.at(-1).intent.condition,'promotion');
+  assert.equal((await run([...args,'--apply'])).listCount,2);
+  assert.equal((await run([...args,'--apply'])).replayed,true);
+  assert.equal((await run([...args,'--undo'])).listCount,1);
+});
+
+
+test('legacy Sally record validates positional categories, strips the private link and retains held decisions',()=>{
+  const input={listId:'98765432-1234-abcd-bbbb-1234567890ab',items:'חלב\n~לחם~\nלהסיר תפוחים\n2 מארזים ביצים',departments:[3,2,1,3]};
+  const preview=data=>previewSally(data,['sally'],'sally-record');
+  const result=preview(input);
+  assert.equal(JSON.stringify(result).includes(input.listId),false);
+  const [milk,held,eggs]=result.selected[0].items;
+  assert.equal(milk.category,'חלב וביצים');
+  assert.equal(held.intent.action,'remove');
+  assert.equal(held.category,'פירות וירקות');
+  assert.equal(eggs.unit,'package');
+  assert.equal(eggs.quantity,2);
+  assert.throws(()=>preview({...input,departments:[0]}),/mapping/);
+  assert.throws(()=>preview({...input,uid:'private'}),/record/);
+  assert.throws(()=>preview({...input,items:'https://app.heysally.co.il/list/'+input.listId}),/without links/);
+  assert.throws(()=>preview({...input,departments:[0,0,0,13]}),/mapping/);
+  assert.equal(previewSally('~הכול נרכש~',['sally'],'sally-copy').problems[0].issue,'no_active_items');
 });

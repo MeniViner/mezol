@@ -104,10 +104,32 @@ test('scoped list access, concurrent offline picks, explicit overage and immutab
   await assert.rejects(winner[0].mutate({...winner[1],quantity:1}),conflict);
   const secondVisit=o.visit(list,session,'b');
   await secondVisit.create('store-b');
+  await assert.rejects(o.reviewRemainder(list,session),conflict);
   await assert.rejects(secondVisit.mutate({kind:'close',operationId:'empty-paid',revision:0,paidCents:100}),denied);
   await secondVisit.mutate({kind:'close',operationId:'unknown',revision:0,paidCents:null});
   assert.equal((await secondVisit.read()).data.paidCents,null);
+  const complete=await o.reviewRemainder(list,session);
+  assert.equal(complete.paidCents,null);
+  assert.equal(complete.lines[0].requested,2);
+  assert.equal(complete.lines[0].remaining,0);
+  await assert.rejects(o.carryRemainder(complete,'milk','other','carry-bought'),conflict);
+  await o.createSession(list,'partial');
+  const partial=o.visit(list,'partial','c');
+  await partial.create('store-c');
+  await partial.mutate({...pick('first-half',0,2),needRevision:2});
+  await partial.mutate({kind:'close',operationId:'paid-part',revision:1,paidCents:1500});
+  const review=await o.reviewRemainder(list,'partial');
+  assert.deepEqual(review.lines.map(row=>[row.requested,row.collected,row.remaining]),[[5,2,3]]);
+  await assert.rejects(o.carryRemainder({...review,lines:[]},'milk','other','wrong'),conflict);
+  await assert.rejects(o.carryRemainder(review,'milk',list,'overwrite'),conflict);
+  await o.carryRemainder(review,'milk','other','rest');
+  assert.equal((await o.carryRemainder(review,'milk','other','rest')).replayed,true);
+  await assert.rejects(o.carryRemainder(review,'milk','other','rest-again'),conflict);
+  assert.equal((await o.items('other')).rows[0].quantity,3);
+  assert.equal((await o.item(list,'milk')).data.quantity,5);
+  assert.equal((await partial.read()).data.paidCents,1500);
   await o.revoke(member.uid);
+  await assert.rejects(m.reviewRemainder(list,'partial'),denied);
   await assert.rejects(mv.read(),denied);
   await assert.rejects(mv.mutate(pick('after-revoke',4,1)),denied);
   const fresh=await o.invite(member.uid,'member',new Date(Date.now()+600_000).toISOString());
@@ -115,4 +137,33 @@ test('scoped list access, concurrent offline picks, explicit overage and immutab
   await assert.rejects(m.readList(list),denied);
   await o.grantList(list,member.uid,'edit');
   assert.equal((await mv.read()).data.paidCents,1500);
+});
+
+// This suite is serialized in the Auth/Firestore job. The policy is replaced only
+// on the numeric loopback demo emulator and restored even on a failed assertion.
+test('the isolated policy permits only the approved pair, including direct Firestore requests',async()=>{
+  const {cohortConfiguration}=await import('../scripts/stage-accounts.mjs');
+  const {readFile}=await import('node:fs/promises');
+  const [a,b,c]=await Promise.all([actor(),actor(),actor()]);
+  const policy=cohortConfiguration({project:'mezol-review',webApiKey:'local-policy-fixture-only',uids:[a.uid,b.uid]});
+  const source=await readFile(new URL('../firestore.rules',import.meta.url),'utf8');
+  async function install(content) {
+    const response=await fetch('http://'+firestore+'/emulator/v1/projects/'+project+':securityRules',{
+      method:'PUT',redirect:'error',signal:AbortSignal.timeout(10000),headers:{'content-type':'application/json'},
+      body:JSON.stringify({ignore_errors:false,rules:{files:[{name:'firestore.rules',content}]}})});
+    assert.equal(response.status,200);
+    const result=await response.json();
+    assert.equal((result.issues??[]).filter(issue=>issue.severity==='ERROR').length,0);
+  }
+  const freshHome=actor=>actor.bind(actor.uid,'guard-'+randomUUID()).createHome('בדיקת הרשאה');
+  try {
+    await install(policy.rules);
+    await Promise.all([freshHome(a),freshHome(b)]);
+    await assert.rejects(freshHome(c),denied);
+    const request=user=>fetch('http://'+firestore+'/v1/projects/'+project+
+      '/databases/(default)/documents/accountClosures/'+user.uid,{headers:{authorization:'Bearer '+user.idToken}});
+    assert.equal((await request(a)).status,404);
+    assert.equal((await request(c)).status,403);
+  } finally { await install(source); }
+  await freshHome(c);
 });
