@@ -11,9 +11,31 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { createMeZolClient } from '../sdk/client.mjs';
+import { prepareCloudIntegration } from '../lib/cloud-integration.mjs';
+import { firestorePrivateStore } from '../lib/firestore-private-store.mjs';
 
 const origin = 'https://integration.example.com';
 const browser = 'https://design-preview.example.com';
+
+test('named production accounts can opt into a bounded budget without expanding the QA profile', () => {
+  const env = {
+    NODE_ENV: 'production', MEZOL_CLOUD_INTEGRATION: '1', MEZOL_PUBLIC_ORIGIN: origin,
+    SESSION_SECRET: 's'.repeat(64), MEZOL_INTEGRATION_KEY: 'i'.repeat(64),
+    MEZOL_CLOUD_DATA: 'retailer', MEZOL_GUEST_CATALOG: '1',
+    MEZOL_RELEASE_URL: origin + '/v2/manifest', MEZOL_RELEASE_READER_KEY: 'a'.repeat(64),
+    MEZOL_SERVING_ROOT: resolve(process.env.MEZOL_SERVING_ROOT),
+    MEZOL_PRIVATE_STORE: 'firestore-private', MEZOL_FIREBASE_AUTH_PROJECT: 'me-zol',
+    MEZOL_FIREBASE_WEB_API_KEY: 'test-web-key', MEZOL_FIRESTORE_FIXTURE_UID: 'mezol-cloud-test-account-0001',
+    MEZOL_FIRESTORE_FIXTURE_REFRESH_TOKEN: 'test-only', MEZOL_FIRESTORE_PRIVATE_DAILY_OPERATIONS: '4000',
+  };
+  const production = prepareCloudIntegration(env).env;
+  assert.equal(production.MEZOL_FIRESTORE_PRIVATE_DAILY_OPERATIONS, '4000');
+  assert.equal(production.MEZOL_FIREBASE_REQUIRE_NAMED_ACCOUNT, '1');
+  assert.equal(firestorePrivateStore(production).kind, 'firestore-private');
+  assert.throws(() => firestorePrivateStore({...production, MEZOL_FIRESTORE_PRIVATE_DAILY_OPERATIONS: '4001'}), /operation budget/);
+  const qa = prepareCloudIntegration({...env, MEZOL_FIREBASE_TEST_UID_SHA256: 'a'.repeat(64) + ',' + 'b'.repeat(64)}).env;
+  assert.equal(qa.MEZOL_FIRESTORE_PRIVATE_DAILY_OPERATIONS, '800');
+});
 
 test('cloud routing gates serving and SDK, allows exact browser origin, and pins the fixture', { timeout: 45_000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'mezol-cloud-'));
