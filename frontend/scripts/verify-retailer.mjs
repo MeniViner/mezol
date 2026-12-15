@@ -59,7 +59,7 @@ function verifyLabel(product, expected) {
   }
   assert(!/בטעם|למאור|פורצלן|להדלקת/u.test(product.name));
 }
-async function run(n, varieties = null) {
+async function run(n, varieties = null, unresolved = []) {
   let plan, input;
   const approved = new Map();
   const page = await browser.newPage();
@@ -98,22 +98,22 @@ async function run(n, varieties = null) {
     await btn('סקירת רשימת המוצרים').click();
     await btn('הוספת ' + n + ' פריטים לרשימה').waitFor();
     await page.getByRole('button', { name: 'המשך בלי התאמות' }).waitFor({state: 'hidden'});
-    assert.equal(await page.getByRole('checkbox', { checked: true }).count(), varieties ? n - 2 : n);
+    assert.equal(await page.getByRole('checkbox', { checked: true }).count(), n - unresolved.length);
     await btn('הוספת ' + n + ' פריטים לרשימה').click();
     await page.waitForURL(/\/(?:list|home|$)/, { timeout: 40000 });
     if (varieties) {
-      assert.equal(approved.size, n - 2);
+      assert.equal(approved.size, n - unresolved.length);
       const products = [...approved.values()].map(p => p.name.replace(/[׳״"']/gu, ''));
       for (const text of varieties) {
         const terms = text.replace('2 חלב 1 אחוז', 'חלב 1%').split(' ');
         const matching = products.filter(name => terms.every(term => name.includes(term)));
-        if (['שוקולד חלב', 'קינואה לבנה'].includes(text)) assert.equal(matching.length, 0);
+        if (unresolved.includes(text)) assert.equal(matching.length, 0);
         else assert(matching.length, text);
       }
       assert(!products.some(title => /גזר|ואדומה|אגוז|פיסטוק/u.test(title)));
       await page.goto(base + '/list');
       await page.reload();
-      for (const pending of ['שוקולד חלב', 'קינואה לבנה'])
+      for (const pending of unresolved)
         await page.getByRole('button', { name: 'עריכת כמות ' + pending }).waitFor();
       console.log('VARIETIES', n, approved.size, 'open', n - approved.size);
       return;
@@ -256,7 +256,15 @@ try {
   base = 'http://127.0.0.1:' + web.httpServer.address().port;
   browser = await chromium.launch({ channel: process.env.MEZOL_E2E_BUNDLED_CHROMIUM ? undefined : 'chrome' });
   const varieties = JSON.parse(await readFile(new URL('../test/household-varieties.json', import.meta.url)));
-  await run(varieties.length, varieties);
+  await run(varieties.length, varieties, ['שוקולד חלב', 'קינואה לבנה']);
+  const pantry = [
+    'חלב ללא לקטוז', 'חומוס גרגרים', 'טחינה מלאה', 'פסטה פנה', 'קמח תופח',
+    'אטריות אורז', 'רסק עגבניות', 'בצל סגול', 'מלפפון', 'גבינה לבנה 3%',
+    'שיבולת שועל', 'חמאת בוטנים טבעית', 'שמן קנולה', 'קפה שחור', 'משחת שיניים',
+  ];
+  await run(pantry.length, pantry, [
+    'חלב ללא לקטוז', 'חומוס גרגרים', 'בצל סגול', 'מלפפון', 'שיבולת שועל', 'חמאת בוטנים טבעית', 'משחת שיניים',
+  ]);
   for (const n of [6, 15, 30]) await run(n);
 } finally {
   await browser?.close();

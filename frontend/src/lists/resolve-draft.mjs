@@ -84,8 +84,13 @@ function matches(request, product) {
   if (request.tokens.some((t) => t.endsWith('%')) && words.filter((t) => t.endsWith('%')).length !== 1)
     return false;
   if (!request.tokens.includes('מיקס') && words.includes('מיקס')) return false;
+  // Retailers use the same words for whole chickpeas and prepared hummus.
+  // A short title or a misspelled dip label cannot establish which one it is.
+  if (first === 'חומוס' && request.tokens.some(t => /^גרגי?רים$/u.test(t)) &&
+      !request.tokens.some(t => /^(?:בטבילה|לטבילה|מטבל|ממרח|סלט)$/u.test(t)) &&
+      !words.some(t => /^(?:יבש|יבשים|מבושלים|קפואים|בשימורים)$/u.test(t))) return false;
   // Added ingredients and mixed varieties need explicit shopper intent.
-  const extras = /^ו?(?:אדומה|שחורה|גזר|תפוח|אננס|מנגו|אגו(?:ז.*)?|שקד(?:ים)?|בוטנים|קרמל|עוגיות|פיס(?:ט.*)?|צימוקים|תערובת|מעורב|משולב|נטול)$/u;
+  const extras = /^ו?(?:אדומה|שחורה|גזר|תפוח|אננס|מנגו|אגו(?:ז.*)?|שקד(?:ים)?|בוטנים|קרמל|עוגיות|פיס(?:ט.*)?|צימוקים|תערובת|מעורב|משולב|נטול|(?:בת?|ל)טבילה.*|מטבל|ממרח|סלט)$/u;
   if (words.some(word => extras.test(word) && !request.tokens.includes(word) && !request.tokens.includes(word.replace(/^ו/u, "")))) return false;
   return packages(request, product) > 0;
 }

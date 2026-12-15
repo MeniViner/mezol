@@ -138,3 +138,13 @@ test('mixed quinoa and carrot juice are not the requested single varieties', asy
   const products = [item('קינואה לבנה ואדומה', 1), item('מיץ תפוזים וגזר', 2)];
   assert.deepEqual(await proposeDraft(rows('קינואה לבנה, מיץ תפוזים'), catalog(products), ['region'], []), [null, null]);
 });
+
+test('chickpeas do not imply prepared hummus dip', async () => {
+  const products = [item('חומוס גרגרים בטבילה', 1), item('סלט חומוס גרגרים', 2), item('חומוס גרגרים בתטבילה400ג', 3)];
+  assert.deepEqual(await proposeDraft(rows('חומוס גרגרים'), catalog(products), ['region'], []), [null]);
+  const dry = item('חומוס גרגרים יבשים', 4);
+  const plain = await proposeDraft(rows('חומוס גרגרים'), catalog([...products, dry]), ['region'], []);
+  assert.equal(plain[0]?.product.id, dry.id);
+  const explicit = await proposeDraft(rows('חומוס גרגרים בטבילה'), catalog(products), ['region'], []);
+  assert.equal(explicit[0]?.product.id, products[0].id);
+});
