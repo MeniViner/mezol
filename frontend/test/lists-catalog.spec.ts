@@ -70,7 +70,7 @@ test('J02 saving a fixed list and composing a new purchase leaves its source unc
   await page.getByRole('button', { name: 'הוספת מוצר' }).click();
   await expect(page.getByRole('button', { name: 'עריכת כמות חלות' })).toHaveText('2 יח׳');
   await page.getByRole('checkbox', { name: 'בחירת חלות' }).check();
-  await page.getByRole('button', { name: 'הכנת קנייה מ־1 פריטים' }).click();
+  await page.getByRole('button', { name: 'הכנת קנייה מפריט אחד' }).click();
   await expect(page.getByRole('button', { name: 'השוואת הקנייה' })).toBeVisible();
   await page.getByRole('button', { name: 'עריכת כמות חלות' }).click();
   await page.getByRole('dialog').getByRole('textbox', { name: 'כמות' }).fill('3');
