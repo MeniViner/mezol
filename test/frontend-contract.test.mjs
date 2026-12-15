@@ -279,3 +279,11 @@ test('a reviewed product attribute evicts earlier cache entries and requires onl
     (e) => e.code === 'network_unavailable'
   );
 });
+
+test('Hebrew discovery ranks the product ahead of flavored foods and accessories without collapsing packages', async () => {
+  const products = ['פריכיות אורז שוקולד','אורז אדום 500 גרם','אורז','אורז אדום 1 קג']
+    .map((name, i) => ({ id: String(i).repeat(32), name }));
+  const result = await discover({operation:'discover', text:'אורז'}, async () => ({status:200,data:{products}}));
+  assert.deepEqual(result.data.candidates.map(row => row.product.id[0]), ['2','1','3','0']);
+  assert.equal(result.data.open_need.product_id, null);
+});
