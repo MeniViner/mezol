@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Estimate, Line, Plan, Session, Visit } from './model';
-import { promotionChanges } from './promotion-review';
+import { nextPromotionBoundary, promotionChanges } from './promotion-review';
 
 function total(totalCents: number): Estimate {
   return { totalCents, knownSubtotalCents: totalCents, priced: 1, lines: 1 };
@@ -50,4 +50,18 @@ describe('verified visit promotion review', () => {
     expect(promotionChanges(session, visit, 0)).toEqual({ reasons: [], transfers: [] });
     expect(promotionChanges({ ...session, finished: true }, { ...visit, storeId: 'open' }, 0)).toEqual({ reasons: [], transfers: [] });
   });
+});
+
+it('rechecks source freshness independently of campaign end and keeps eligibility conditional', () => {
+  const now = Date.parse('2026-12-08T10:00:00Z');
+  const promotion = { id: 'member', membershipRequired: true, endsAt: new Date(now + 9000).toISOString(), validThrough: now + 2000 };
+  const milk = { ...line('milk', 'current', 1), promotion };
+  const session = { ...trip([milk]), cart: [{id: 'milk', storeId: 'current', quantity: 1}] };
+  const visit: Visit = { storeId: 'current', allocatedNeeds: 1, fullyCollectedNeeds: 1, cart: total(500) };
+  expect(nextPromotionBoundary(session, 'current', now)).toBe(now + 2001);
+  expect(promotionChanges(session, visit, now + 2000).reasons[0].text).toContain('במועדון');
+  expect(promotionChanges(session, visit, now + 2001).reasons[0].text).toContain('האימות');
+  expect(nextPromotionBoundary(session, 'current', now + 2001)).toBe(now + 9000);
+  expect(promotionChanges(session, visit, now + 9000).reasons[0].text).toContain('הסתיים');
+  expect(nextPromotionBoundary(session, 'previous', now)).toBe(Infinity);
 });
