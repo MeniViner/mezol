@@ -315,7 +315,7 @@ type SuggestionResult = { scope: string; revision: number; listRevision: number 
 export function Suggestions({ services, session }: { services: AccountServices; session: AccountSession }) {
   const [lists, setLists] = useState<SourceList[]>([]);
   const [listId, setListId] = useState('');
-  const [suggestions, setSuggestions] = useState<SuggestionResult | null>(null);
+  const [suggestions, setSuggestions] = useState<(SuggestionResult & { target: string }) | null>(null);
   const [selected, setSelected] = useState<Record<string, number>>({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -338,7 +338,7 @@ export function Suggestions({ services, session }: { services: AccountServices; 
       setListId(current => available.some(row => row.id === current) ? current : available[0]?.id ?? '');
     }).catch(failure => { if (valid) setError(accountError(failure)); });
     return () => { valid = false; };
-  }, [allowed, services.api, session.profile?.scope]);
+  }, [allowed, services.api, session.profile?.scope, refresh]);
 
   useEffect(() => {
     setSuggestions(null);
@@ -349,23 +349,36 @@ export function Suggestions({ services, session }: { services: AccountServices; 
     setError('');
     void services.api.read('account', 'suggestions', listId ? { listId } : {}).then(value => {
       const result = value as SuggestionResult;
-      if (valid && result.scope === session.profile?.scope) setSuggestions(result);
+      if (valid && result.scope === session.profile?.scope && result.consentRevision === session.profile.profile.consentRevision)
+        setSuggestions({ ...result, target: listId });
     }).catch(failure => { if (valid) setError(accountError(failure)); }).finally(() => { if (valid) setLoading(false); });
     return () => { valid = false; };
   }, [allowed, listId, refresh, services.api, session.profile?.scope, session.profile?.profile.consentRevision]);
 
-  const rows = allowed && suggestions && suggestions.scope === session.profile?.scope &&
+  const rows = allowed && suggestions && suggestions.target === listId && suggestions.scope === session.profile?.scope &&
     suggestions.consentRevision === session.profile.profile.consentRevision ? suggestions.suggestions : [];
   const qty = (row: SuggestedItem) => row.quantity ?? (row.unit === 'g' ? 100 : 1);
-  const count = Object.values(selected).filter(quantity => Number.isInteger(quantity) && quantity > 0).length;
+  const count = Object.keys(selected).length;
+  const validSelection = count > 0 && count <= 50 && Object.entries(selected).every(([id, quantity]) =>
+    Number.isSafeInteger(quantity) && quantity > 0 && quantity <= 999999 &&
+    rows.some(row => row.suggestionId === id && !row.alreadyPresent));
   const name = lists.find(row => row.id === listId)?.name;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!listId || !suggestions || suggestions.listRevision == null || !session.profile || !count || !rows.length) return;
+    if (!listId || !suggestions || suggestions.listRevision == null || !session.profile || !validSelection || !rows.length) return;
     void session.run(async () => {
       const expected = { ...session.profile, revision: suggestions.revision } as Profile;
-      await session.write('apply-recurring', { listId, listRevision: suggestions.listRevision, consentRevision: suggestions.consentRevision,
-        selected: Object.entries(selected).filter(([, quantity]) => Number.isInteger(quantity) && quantity > 0).map(([suggestionId, quantity]) => ({ suggestionId, quantity })) }, expected);
+      try {
+        await session.write('apply-recurring', { listId, listRevision: suggestions.listRevision, consentRevision: suggestions.consentRevision,
+          selected: Object.entries(selected).map(([suggestionId, quantity]) => ({ suggestionId, quantity })) }, expected);
+      } catch (failure) {
+        if ((failure as { status?: number })?.status !== 409) throw failure;
+        setSelected({});
+        setSuggestions(null);
+        await session.load();
+        setRefresh(current => current + 1);
+        throw new Error('הרשימה או ההעדפות השתנו. בדקו את ההצעות המעודכנות ובחרו מחדש.');
+      }
       await services.refreshLibrary?.();
       setRefresh(current => current + 1);
     });
@@ -402,7 +415,7 @@ export function Suggestions({ services, session }: { services: AccountServices; 
                 {row.suggestionId in selected && <div className="ac-stepper">
                   <button type="button" aria-label={`הפחתת כמות ${row.name}`} disabled={selected[row.suggestionId] <= 1}
                     onClick={() => setSelected({ ...selected, [row.suggestionId]: Math.max(1, selected[row.suggestionId] - (row.unit === 'g' ? 100 : 1)) })}>−</button>
-                  <input className="ac-quantity" type="number" min={1} max={999999}
+                  <input className="ac-quantity" type="number" required min={1} max={999999}
                     aria-label={`כמות ${row.name} ב${row.unit === 'g' ? 'גרמים' : 'אריזות'}`}
                     value={selected[row.suggestionId] || ''} onChange={e => setSelected({ ...selected, [row.suggestionId]: Number(e.target.value) })} />
                   <button type="button" aria-label={`הגדלת כמות ${row.name}`} disabled={selected[row.suggestionId] >= 999999}
@@ -428,7 +441,8 @@ export function Suggestions({ services, session }: { services: AccountServices; 
           </div>
         </Section>
         {rows.length > 0 && <button type="button" className="ac-text-button" aria-expanded={manage} onClick={() => setManage(!manage)}>ניהול הצעות</button>}
-        <div className="ac-sticky-actions"><Button type="submit" disabled={session.busy || !listId || !count || !allowed}>{count ? `הוספה לרשימה (${count})` : 'בחרו פריטים להוספה'}</Button></div>
+        {count > 50 && <Notice tone="warning">אפשר לבחור עד 50 הצעות בכל הוספה.</Notice>}
+        <div className="ac-sticky-actions"><Button type="submit" disabled={session.busy || !listId || !validSelection || !allowed}>{count ? `הוספה לרשימה (${count})` : 'בחרו פריטים להוספה'}</Button></div>
       </form>
     </>}
   </AccountFrame>;

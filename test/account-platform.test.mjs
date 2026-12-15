@@ -236,3 +236,33 @@ test('weekly aggregates use the server clock, deduplicate retries, expire and er
   await write('consents',16,{settings:{measurement:false}});
   assert.equal((await account.read(user,'profile')).profile.measurementWeeks,undefined);
 });
+
+test('AC-413/414 recurring selection preserves milk, omits bread and requires fresh review after concurrent edits',async t=>{
+  const {store,account,write,lists}=await fixture(t);
+  await lists.write(user,'save-list',{listId:'week',name:'שבועי',items:[item],revision:0,operationId:'create'});
+  await write('consents',1,{settings:{learning:true,personalization:true}});
+  const bread={...egg,id:'bread',name:'לחם',productId:'d'.repeat(32)};
+  const trip=i=>({sessionId:'s'+i,receipts:[{closedAt:iso(appTime+i),items:[item,egg,bread]}]});
+  const ledger={'trip:s1':trip(1),'trip:alias':trip(1)};
+  await store.set(purchaseKey(user),ledger);
+  const read=()=>account.read(user,'suggestions','week');
+  assert.equal((await read()).suggestions.length,0);
+  ledger['trip:s2']=trip(2);
+  await store.set(purchaseKey(user),ledger);
+  const initial=await read();
+  assert.equal(initial.suggestions.find(x=>x.productId===product).alreadyPresent,true);
+  const selected=[{suggestionId:initial.suggestions.find(x=>x.productId===egg.productId).suggestionId,quantity:1}];
+  const apply=snapshot=>write('apply-recurring',snapshot.revision,{listId:'week',listRevision:snapshot.listRevision,
+    consentRevision:snapshot.consentRevision,selected});
+  await lists.write(user,'save-list',{listId:'week',name:'עדכני',items:[item],revision:2,operationId:'edit'});
+  await assert.rejects(apply(initial),status(409));
+  const current=await read();
+  await apply(current);
+  await apply(current);
+  const saved=await lists.read(user,'list','week');
+  assert.equal(saved.name,'עדכני');
+  assert.deepEqual(saved.items.map(x=>[x.productId,x.quantity]),[[product,2],[egg.productId,1]]);
+  ledger['trip:s3']={sessionId:'s3',receipts:[{closedAt:iso(appTime+3),items:[{...bread,unit:'g'}]}]};
+  await store.set(purchaseKey(user),ledger);
+  assert.equal((await read()).suggestions.some(x=>x.productId===bread.productId),false);
+});
