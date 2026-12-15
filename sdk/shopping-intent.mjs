@@ -1,4 +1,4 @@
-import { normalizeSelectionLookup, validateRequirements } from './catalog-requirements.mjs';
+import { normalizePercentText, normalizeSelectionLookup, validateRequirements } from './catalog-requirements.mjs';
 
 // Runs in a browser or Node. A preview never mutates a list or selects a SKU.
 const numbers = new Map(
@@ -151,10 +151,7 @@ export function normalizeStoredIntent(value) {
 
 function parseLine(raw) {
   if (raw.length > 400) bad('Shopping line exceeds 400 characters');
-  let name = raw
-    .replace(/^\s*[-•]\s*/u, '')
-    .replace(/(\d+(?:[.,]\d+)?)\s+אחוז(?:ים)?(?=\s|$)/gu, '$1%')
-    .trim();
+  let name = normalizePercentText(raw.replace(/^\s*[-•]\s*/u, '')).trim();
   let action = 'add',
     status = 'open',
     condition = null,

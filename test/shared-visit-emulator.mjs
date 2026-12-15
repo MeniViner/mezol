@@ -81,7 +81,7 @@ test('scoped list access, concurrent offline picks, explicit overage and immutab
     {status:result.reason?.status,code:result.reason?.code,message:result.reason?.message});
   assert.equal(both.filter(r=>r.status==='fulfilled').length,1,JSON.stringify(outcomes));
   assert.ok(owner.didAbort() || member.didAbort(), 'At least one contender retried an aborted commit');
-  assert.equal(both.find(r=>r.status==='rejected').reason.status,409);
+  assert.equal(both.find(r=>r.status==='rejected').reason.status,409,JSON.stringify(outcomes));
   const winner=both[0].status==='fulfilled'?[ov,first]:[mv,second];
   assert.equal((await winner[0].mutate(winner[1])).revision,1);
   assert.equal((await ov.pick('milk')).data.quantity,2);
@@ -190,17 +190,17 @@ test('a still-authorized offline pick distinguishes a concurrent commit from a p
   const owner=await actor();
   const o=owner.bind(owner.uid,home);
   const ov=o.visit(list,session,visitId);
-  let denied=false, sentStaleRead=false;
+  let denied=false, staleReads=0;
   const member=await actor(null,async (url,options)=>{
     if (url.endsWith(':commit') && JSON.parse(options.body).writes.some(write=>
         write.update?.name.endsWith('/operations/queued-member'))) {
       denied=true;
       return Response.json({error:{status:'PERMISSION_DENIED'}},{status:403});
     }
-    if (denied && !sentStaleRead && url.endsWith('/visits/'+visitId)) {
-      sentStaleRead=true;
+    if (denied && staleReads<2 && url.endsWith('/visits/'+visitId)) {
+      staleReads++;
       const stale=await fetch(url,options);
-      await ov.mutate(pick('owner-winner'));
+      if (staleReads===2) await ov.mutate(pick('owner-winner'));
       return stale;
     }
     return fetch(url,options);
@@ -217,7 +217,7 @@ test('a still-authorized offline pick distinguishes a concurrent commit from a p
   await ov.assign(member.uid);
   await assert.rejects(m.visit(list,session,visitId).mutate(pick('queued-member')),
     error=>error.status===409 && error.code==='visit_changed');
-  assert.ok(denied && sentStaleRead);
+  assert.ok(denied && staleReads===2);
   assert.equal((await ov.read()).data.revision,1);
   assert.equal((await ov.pick('milk')).data.quantity,1);
 });

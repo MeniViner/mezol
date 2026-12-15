@@ -235,10 +235,12 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
           if (await reconcile()) return ack();
           if (error.status===403 && error.code==='PERMISSION_DENIED') {
             // A rule can reject the stale batch before the winning revision is
-            // visible to the first read. Recheck evidence once without repeating
+            // visible to initial reads. Recheck evidence without repeating
             // the write or overriding a denial from a changed membership.
-            await new Promise(resolve=>setTimeout(resolve,150));
-            if (await reconcile()) return ack();
+            for (const delay of [75,150,300,600]) {
+              await new Promise(resolve=>setTimeout(resolve,delay));
+              if (await reconcile()) return ack();
+            }
           }
           throw error;
         }

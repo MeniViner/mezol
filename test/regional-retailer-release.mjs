@@ -15,6 +15,12 @@ const tag = sha => '"' + sha + '"';
 const key = 'a'.repeat(64);
 const timestamp = new Date().toISOString();
 
+test('shadow alias backfill and regional reader agree on scoped v1 products', () => {
+  execFileSync(python, ['-P', resolve('test/identity-shadow.py')], {
+    env: { ...process.env, PYTHONPATH: root, PYTHONDONTWRITEBYTECODE: '1' }
+  });
+});
+
 const buildArchive = (path, region, name, options = {}) => execFileSync(python, ['-c', `
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -88,6 +94,55 @@ function release(shards, baselines = {}) {
 
 const response = (body, etag) => new Response(body, {
   headers: { 'content-length': String(body.length), etag: tag(etag) },
+});
+
+test('inactive provenance cannot refresh shelf validity, leak into replies or override an archive baseline', async t => {
+  const scratch = await mkdtemp(join(tmpdir(), 'mezol-sidecar-'));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const file = join(scratch, 'partition.zip');
+  const baseline = new Date(Date.parse(timestamp) - 47 * 3600_000).toISOString();
+  buildArchive(file, 'ashkelon', 'Retained', { baseline });
+  const data = await readFile(file);
+  const previous = release({ ashkelon: data }, { ashkelon: baseline });
+  const pointer = JSON.parse(previous.manifest);
+  let now = Date.parse(timestamp);
+  let downloads = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (new URL(url).pathname === '/v2/manifest') {
+      const bytes = Buffer.from(JSON.stringify(pointer));
+      return response(bytes, id(bytes));
+    }
+    downloads++;
+    return response(data, id(data));
+  });
+  const open = () => {
+    const runtime = regionalRetailerRelease({
+      PATH: process.env.PATH, MEZOL_NATIONAL_SHOPPING: '1', MEZOL_SERVING_ROOT: root,
+      MEZOL_SERVING_PYTHON: python, MEZOL_SERVING_DATA_KIND: 'retailer_snapshot'
+    }, { url: 'https://gate.example/v2/manifest', key }, { clock: () => now });
+    t.after(() => runtime.close());
+    return runtime;
+  };
+  const request = { operation: 'stores', regions: ['ashkelon'] };
+  const legacy = await open().execute(request);
+  assert.equal(legacy.status, 200);
+  pointer.regions.ashkelon.partition_provenance_v1 = {
+    status: 'failed', retained: true, price_baseline_at: timestamp, failure_code: 'test_internal_only'
+  };
+  const current = open();
+  const result = await current.execute(request);
+  assert.equal(result.status, 200);
+  assert.notEqual(result.data.release_id, legacy.data.release_id);
+  assert.deepEqual(result.data.scope_availability, legacy.data.scope_availability);
+  assert.equal(result.data.scope_availability[0].price_baseline_at, baseline);
+  assert.doesNotMatch(JSON.stringify(result.data), /partition_provenance_v1|test_internal_only/);
+  for (const malformed of [null, [], 'failed']) {
+    pointer.regions.ashkelon.partition_provenance_v1 = malformed;
+    assert.equal((await open().execute(request)).status, 503);
+  }
+  now += 3600_000;
+  assert.equal((await current.execute(request)).status, 503);
+  assert.equal(downloads, 2);
 });
 
 test('regional baskets reuse price rows and quote a compact promotion without retaining raw terms', async t => {
