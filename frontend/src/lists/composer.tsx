@@ -1,8 +1,10 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { activeSallyItems } from '../../../hosting/sally-items.js';
 import { chooseNeed, clarificationQueue, parseShoppingText } from '../../../sdk/client.mjs';
-import type { Need } from '../app';
+import { useApp, type Need } from '../app';
+import { approveDraft, proposeDraft } from './resolve-draft.mjs';
+import { excludedStores, readPolicy } from '../shopping/preferences';
 import { Button, ButtonLink, Icon, Notice, Page, Sheet, TopBar } from '../ui';
 import { ItemEditor, makeNeed, Section, targetPath, useListTarget, useWrite, type Announce } from './lists';
 import { needStatuses, normalizeLabel, readQuantity, units } from './model';
@@ -16,7 +18,8 @@ type Intent = {
   reference?: 'usual' | null;
   approximate?: boolean;
 };
-type PreviewRow = { need: Need; action: 'add' | 'exclude' | 'merge' | 'remove'; targetId?: string };
+type Proposal = { product: { id: string }; release: string; regions: string[]; label: string };
+type PreviewRow = { proposal?: Proposal; declined?: boolean; need: Need; action: 'add' | 'exclude' | 'merge' | 'remove'; targetId?: string };
 const readIntent = (need: Need): Intent => need.intent as Intent;
 
 function parse(raw: string): PreviewRow[] {
@@ -99,7 +102,50 @@ export function Composer({ initial, target, announce }: { initial: string; targe
   const selected = rows.some(row => row.action !== 'exclude');
   const title = destination?.name ?? 'קנייה שבועית';
 
+  const { api, regions, online, preferredStores, identity, scope, actorKey } = useApp();
+  const [resolving, setResolving] = useState(false);
+  const lookup = useRef<AbortController | null>(null);
+  const context = JSON.stringify([actorKey, regions, preferredStores, target, online]);
+  useEffect(() => {
+    setRows(current => current.map(row => ({ ...row, proposal: undefined })));
+    setResolving(false);
+    return () => lookup.current?.abort();
+  }, [context]);
+
+  async function suggest(preview: PreviewRow[]) {
+    if (!online || !regions.length || sallySource || !preview.length || preview.length > 50) return;
+    const controller = new AbortController();
+    lookup.current?.abort();
+    lookup.current = controller;
+    const { signal } = controller;
+    setResolving(true);
+    const timer = setTimeout(() => {
+      if (signal.aborted) return;
+      controller.abort();
+      setResolving(false);
+      setError('בדיקת המחירים התעכבה. אפשר לשמור את הצרכים ללא התאמה.');
+    }, 30000);
+    try {
+      if (identity && !scope) return;
+      const policy = identity && scope ? await readPolicy(api, scope, destination?.id, signal) : null;
+      if (policy?.preferences.some(p => p.kind === 'required')) return;
+      const preferred = policy?.preferences.filter(p => p.kind === 'preferred' && p.targetKind === 'sku').map(p => p.targetId);
+      const selectedStores = regions.includes(preferredStores.region) ? preferredStores.ids : [];
+      const suggestions = await proposeDraft(preview.map(row => row.need), api.catalog, regions,
+        selectedStores, signal, preferred, excludedStores(policy));
+      if (!signal.aborted) setRows(prior => prior.map((row,i) => row.need === preview[i]?.need && suggestions[i]
+        ? { ...row, proposal: suggestions[i] } : row));
+    } catch {
+      if (!signal.aborted) setError('התאמת המוצרים אינה זמינה כרגע. אפשר לשמור את הצרכים כפי שנכתבו.');
+    } finally {
+      clearTimeout(timer);
+      if (controller === lookup.current) setResolving(false);
+    }
+  }
+
   function updateText(value: string) {
+    lookup.current?.abort();
+    setResolving(false);
     setText(value);
     setRows([]);
     setError('');
@@ -114,6 +160,7 @@ export function Composer({ initial, target, announce }: { initial: string; targe
       }
       const preview = parse(sallySource ? activeSallyItems(text) : text);
       setRows(preview);
+      void suggest(preview);
       setError(preview.length ? '' : 'לא נמצאו פריטים בטקסט. אפשר לערוך ולנסות שוב.');
     } catch {
       setError('לא הצלחנו להכין תצוגה מקדימה. נסו עד 100 שורות, או הוסיפו פריט ידנית.');
@@ -128,6 +175,19 @@ export function Composer({ initial, target, announce }: { initial: string; targe
       return;
     }
     const result = await write.run(async () => {
+      const proposed = new Map(rows.flatMap(row => row.proposal && !row.declined && row.action === 'add'
+        ? [[row.need.id, row.proposal] as const] : []));
+      if (proposed.size) {
+        const controller = new AbortController();
+        lookup.current = controller;
+        try {
+          next = await approveDraft(next, proposed, api.catalog, controller.signal) as Need[];
+          controller.signal.throwIfAborted();
+        } catch {
+          setRows(current => current.map(row => ({ ...row, proposal: undefined })));
+          throw new Error('לא ניתן לאמת את ההתאמות. אפשר לשמור ללא בחירת מוצרים או לבצע סקירה מחדש.');
+        }
+      }
       await save(next);
       navigate(returnTo);
     }, 'הרשימה עודכנה');
@@ -206,7 +266,7 @@ export function Composer({ initial, target, announce }: { initial: string; targe
       {(error || write.error) && <Notice tone="error">{error || write.error}</Notice>}
       {!!rows.length && <Section title="טיוטת פענוח" aside={<small className="subtle">{count} להוספה · {removals} להסרה{pending ? ' · ' + pending + ' לבירור' : ''}</small>}>
         <div className="mz-hairline">
-          {rows.map(({ need, action, targetId }) => {
+          {rows.map(({ need, action, targetId, proposal, declined }) => {
             const intent = readIntent(need);
             const duplicate = duplicateOf(need, existing);
             const removals = intent.action === 'remove' ? removalOptions(need, existing) : [];
@@ -225,6 +285,11 @@ export function Composer({ initial, target, announce }: { initial: string; targe
                   </button>
                 </div>
               </div>
+              {proposal && action === 'add' && <label className="row">
+                <input type="checkbox" checked={!declined} disabled={write.busy}
+                  onChange={event => patch(need.id, { declined: !event.target.checked })}/>
+                <span>בחירת {proposal.label}</span>
+              </label>}
               {duplicate && action !== 'exclude' && <div className="mz-choice-row">
                 <button type="button" aria-pressed={action === 'add'} onClick={() => patch(need.id, { action: 'add', targetId: undefined })}>פריט נפרד</button>
                 <button type="button" aria-pressed={action === 'merge'} onClick={() => patch(need.id, { action: 'merge', targetId: duplicate.id })}>הוספה לכמות הקיימת</button>
@@ -256,14 +321,15 @@ export function Composer({ initial, target, announce }: { initial: string; targe
         </div>)}</div>
       </Section>}
       {!!rows.length && <div className="action-bar mz-list-actions">
-        <Button disabled={!selected || missing || write.busy} onClick={commit}>
-          {removals && count ? 'אישור הוספות והסרות' : removals ? 'אישור הסרת פריטים' : 'הוספת ' + count + ' פריטים לרשימה'}
+        {resolving && <Button tone="quiet" onClick={() => { lookup.current?.abort(); setResolving(false); }}>המשך בלי התאמות</Button>}
+        <Button disabled={resolving || !selected || missing || write.busy} onClick={commit}>
+          {resolving ? 'בודקים התאמה בסניפים…' : removals && count ? 'אישור הוספות והסרות' : removals ? 'אישור הסרת פריטים' : 'הוספת ' + count + ' פריטים לרשימה'}
         </Button>
       </div>}
     </Page>
     {editing && <Sheet title="עריכת שורה בטיוטה" onClose={() => setEditing(undefined)}>
       <ItemEditor key={editing.id} row={editing} busy={false} onSave={row => {
-        patch(editing.id, { need: row, action: readIntent(row).action === 'add' ? 'add' : 'exclude', targetId: undefined });
+        patch(editing.id, { proposal: undefined, need: row, action: readIntent(row).action === 'add' ? 'add' : 'exclude', targetId: undefined });
         setEditing(undefined);
       }} />
     </Sheet>}

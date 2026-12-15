@@ -62,7 +62,7 @@ const units = new Map(
   })
 );
 const startsItem =
-  /^(?:חלב|קולה|ביצים|עגבניות|לחם|מלפפונים|פסטה|טונה|גבינה|יוגורט|נייר טואלט|שישיות מים|מים|אורז)(?:\s|$)/u;
+  /^(?:חלב|קולה|ביצים|עגבניות|לחם|תפוחים|תפוחי אדמה|בננות|מלפפונים|פסטה|טונה|גבינה|יוגורט|נייר טואלט|שישיות מים|מים|אורז|חמאה|קוטג[׳']?|שמן|קמח|שמנת|מלח|סוכר|טחינה|דבש|קפה|תה|שוקולד|גבינת|פתיתים|קוסקוס|במבה|ביסלי|רסק עגבניות|מיץ|קוקה|מיונז|קטשופ|קורנפלקס|עדשים)(?:\s|$)/u;
 const reference =
   /(?:^|\s)(?:הרגיל(?:ה|ים|ות)?|כרגיל|כמו בפעם שעברה|שקניתי (?:בפעם|בשבוע|שבוע) שעבר[ה]?)(?=\s|$)/u;
 function bad(message) {
@@ -87,7 +87,7 @@ function pieces(text) {
       const result = [];
       for (const clause of part.trim().split(/\s+(?=ו\S)/u)) {
         if (!result.length) result.push(clause);
-        else if (startsItem.test(clause.slice(1))) result.push(clause.slice(1));
+        else if (startsItem.test(clause.slice(1).replace(/^(?:[0-9]+|שני|שתי|שניים|שתיים|שלוש|שלושה|ארבע|ארבעה|חצי)\s+(?:(?:ליטר|קילו|ק״ג|גרם|חבילות|בקבוקי|בקבוקים)\s+)?/u, ''))) result.push(clause.slice(1));
         else result[result.length - 1] += ' ' + clause;
       }
       return result;
@@ -152,6 +152,9 @@ export function normalizeStoredIntent(value) {
 function parseLine(raw) {
   if (raw.length > 400) bad('Shopping line exceeds 400 characters');
   let name = normalizePercentText(raw.replace(/^\s*[-•]\s*/u, '')).trim();
+  name = name.replace(/^(?:(?:אני |אנחנו )?(?:צריך|צריכה|צריכים|רוצה|רוצים|תביאי?|תקנה|תקני|תוסיף|תוסיפי|להוסיף)(?: לקנות)?|לקנות)(?: בבקשה)?\s+/u, '')
+    .replace(/\s+בבקשה$/u, '')
+    .replace(/^(\d+(?:[.,]\d+)?)(ק["״]?ג|גרם|מ["״]?ל|ליטר)\s+/u, '$1 $2 ');
   let action = 'add',
     status = 'open',
     condition = null,

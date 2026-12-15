@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { parseShoppingText } from '../sdk/shopping-intent.mjs';
+import { proposeDraft, approveDraft } from '../frontend/src/lists/resolve-draft.mjs';
+
+const release_id = 'a'.repeat(64);
+const rows = (text) => parseShoppingText(text).rows.map((row, i) => ({ ...row, id: 'n' + i }));
+const item = (name, index, store_id = 'A') => ({
+  id: String(index).repeat(32),
+  name,
+  store_id,
+  weighted: false,
+  quantity_in_package: 1,
+  quantity: '1',
+  quantity_unit: 'ליטר',
+});
+const catalog =
+  (products, stale = []) =>
+  async (input) => {
+    if (input.operation === 'stores') return { release_id, stores: [{ id: 'A' }, { id: 'B' }] };
+    if (input.operation === 'discover')
+      return { release_id, candidates: products.map((product) => ({ product, eligible_for_selection: true })) };
+    if (input.operation === 'basket')
+      return {
+        release_id,
+        lines: input.lines.map((line) => ({
+          ...line,
+          stores: {
+            [products.find((p) => p.id === line.product_id).store_id]: {
+              price_status: 'listed',
+              line_total_cents: 800,
+              freshness: { status: stale.includes(line.product_id) ? 'stale' : 'fresh' },
+            },
+          },
+        })),
+      };
+    assert.equal(input.operation, 'resolve_intent');
+    const product = products.find((p) => p.id === input.approval.product_id);
+    return {
+      release_id,
+      state: 'confirmed',
+      candidates: [{ product, eligible_for_selection: true }],
+      selected_product_id: product.id,
+      approval_basis: { lookup: input.lookup, requirements: {} },
+    };
+  };
+
+test('a Hebrew sentence preserves source, counts, measured units, and distinct needs', () => {
+  const list = rows('אני צריכה לקנות שני חלב 3 אחוז ושתי חבילות פסטה, 500גרם עגבניות וחצי קילו תפוחים');
+  assert.deepEqual(
+    list.map((r) => [r.name, r.quantity, r.unit]),
+    [
+      ['חלב 3%', 2, 'piece'],
+      ['פסטה', 2, 'package'],
+      ['עגבניות', 500, 'g'],
+      ['תפוחים', 0.5, 'kg'],
+    ],
+  );
+  assert.equal(list[0].intent.raw, 'אני צריכה לקנות שני חלב 3 אחוז');
+});
+
+test('ambiguity, conditions and medical constraints stay local and unapproved', async () => {
+  const needs = rows('גבינה, חלב ללא לקטוז, קפה או תה, קולה אם יש מבצע, הרגיל שלנו');
+  await proposeDraft(needs, () => assert.fail('private context crossed catalog boundary'), ['region'], []);
+  assert.ok(needs.every((n) => !n.productId));
+});
+
+test('selected branch, fat percentage and freshness must all agree before batch confirmation', async () => {
+  const products = [item('חלב 1%', 1), item('חלב 3%', 2, 'B'), item('חלב 3%', 3), item('חלב 3%', 4)];
+  const needs = rows('2 חלב 3 אחוז, חלב 1%');
+  const api = catalog(products, [products[2].id]);
+  const suggestions = await proposeDraft(needs, api, ['region'], ['A']);
+  assert.equal(suggestions[0].product.id, products[3].id);
+  assert.equal(suggestions[1].product.id, products[0].id);
+  const approved = new Map([[needs[0].id, suggestions[0]]]);
+  const saved = await approveDraft(needs, approved, api);
+  assert.equal(saved[0].quantity, 2);
+  assert.equal(saved[0].intent.raw, '2 חלב 3 אחוז');
+  assert.equal(saved[0].approval.releaseId, release_id);
+  assert.equal(saved[1].productId, null);
+  await assert.rejects(
+    approveDraft(needs, approved, async (q) => ({ ...(await api(q)), release_id: 'b'.repeat(64) })),
+    /release_changed/,
+  );
+});
+
+test('an exact measured request needs a compatible single package, with no implicit excess', async () => {
+  const products = [
+    item('שמן זית למאור', 1),
+    item('שמן זית', 2),
+    { ...item('שמן זית', 3), quantity_in_package: null },
+  ];
+  const needs = rows('1 ליטר שמן זית, 2 ליטר שמן זית');
+  const api = catalog(products);
+  const suggestions = await proposeDraft(needs, api, ['region'], []);
+  assert.equal(suggestions[0].product.id, products[1].id);
+  assert.equal(suggestions[1], null);
+  const saved = await approveDraft(needs, new Map([['n0', suggestions[0]]]), api);
+  assert.equal(saved[0].unit, 'package');
+  assert.equal(saved[0].quantity, 1);
+  assert.equal(saved[1].unit, 'l');
+});
+
+test('stale, blocked and substituted packages cannot silently win', async () => {
+  const products = [item('שמן זית', 1), item('שמן זית', 2, 'B'), item('שמן קנולה', 3)];
+  const [proposal] = await proposeDraft(
+    rows('שמן זית'),
+    catalog(products, [products[0].id]),
+    ['region'],
+    [],
+    null,
+    [],
+    ['B'],
+  );
+  assert.equal(proposal, null);
+});

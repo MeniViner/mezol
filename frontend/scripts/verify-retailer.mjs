@@ -1,0 +1,231 @@
+// Run after building the frontend. Pass a verified regional release directory
+// with manifest.json and its partition ZIPs. All requests use loopback.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import { preview } from 'vite';
+import { chromium } from 'playwright';
+import { regionalRetailerRelease } from '../../lib/regional-retailer-release.mjs';
+import { servingRoute } from '../../lib/serving.mjs';
+import { comparableContent } from '../../sdk/catalog-requirements.mjs';
+const dataset = process.argv[2];
+assert(dataset && process.env.MEZOL_SERVING_ROOT, 'Supply a local publisher directory and pinned reader');
+const gate = createServer(async (req, res) => {
+  try {
+    const file = req.url.split('/').pop();
+    assert(/^[a-z0-9-]+$/.test(file));
+    const bytes = await readFile(dataset + '/' + file + (file === 'manifest' ? '.json' : '.zip'));
+    res.writeHead(200, {
+      'content-length': bytes.length,
+      etag: '"' + createHash('sha256').update(bytes).digest('hex') + '"',
+    });
+    res.end(bytes);
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+const listen = async (server) => {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return 'http://127.0.0.1:' + server.address().port;
+};
+const origin = await listen(gate);
+const rt = regionalRetailerRelease(
+  {
+    PATH: process.env.PATH,
+    MEZOL_SERVING_ROOT: process.env.MEZOL_SERVING_ROOT,
+    MEZOL_SERVING_PYTHON: process.env.MEZOL_SERVING_PYTHON,
+    MEZOL_NATIONAL_SHOPPING: '1',
+    MEZOL_SERVING_DATA_KIND: 'retailer_snapshot',
+  },
+  { url: origin + '/v2/manifest', key: 'a'.repeat(64) },
+);
+const reader = rt.execute;
+const bench = JSON.parse(await readFile(new URL('../test/hebrew-household.json', import.meta.url)));
+const srv = createServer(servingRoute({ MEZOL_SERVING_DATA_KIND: 'retailer_snapshot' }, reader));
+const api = await listen(srv);
+let browser, web, base, release;
+function verifyLabel(product, expected) {
+  const words = (product.name + ' ' + product.manufacturer).replace(/[׳״"']/gu, '').replace(/-/gu, ' ');
+  assert(words.includes(expected.family), expected.text + ' ' + words);
+  for (const term of expected.required) {
+    const amount = term.match(/^(\d+)(g|ml)$/);
+    if (amount) assert.deepEqual(comparableContent(product), { quantity: Number(amount[1]), unit: amount[2] });
+    else assert(words.includes(term), expected.text + ' ' + words);
+  }
+  assert(!/בטעם|למאור|פורצלן|להדלקת/u.test(product.name));
+}
+async function run(n) {
+  let plan, input;
+  const approved = new Map();
+  const page = await browser.newPage();
+  page.setDefaultTimeout(45000);
+  page.on('pageerror', (e) => console.log(e.message));
+  await page.route('**/api/serving/v1', async (route) => {
+    const q = route.request().postDataJSON();
+    const reply = await page.request.post(api, { data: q });
+    if (q.operation === 'resolve_intent' && reply.ok()) {
+      const resolved = await reply.json();
+      if (resolved.state === 'confirmed')
+        approved.set(
+          resolved.selected_product_id,
+          resolved.candidates.find((c) => c.product.id === resolved.selected_product_id).product,
+        );
+    }
+    if (!reply.ok()) console.log('error', q.operation, reply.status());
+    if (q.operation === 'plan_basket' && reply.ok()) {
+      input = q;
+      plan = (await reply.json()).recommended;
+      console.log('quote', plan?.covered_count, plan?.product_estimate_cents, plan?.stop_count);
+    }
+    await route.fulfill({ response: reply });
+  });
+  const btn = (name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first();
+  const link = (name) => page.getByRole('link', { name, exact: typeof name === 'string' }).first();
+  const body = () => page.locator('body').innerText();
+  try {
+    await page.goto(base + '/add');
+    await page.getByRole('textbox', { name: 'מה צריך לקנות?' }).fill(
+      bench
+        .slice(0, n)
+        .map((q) => q.text)
+        .join(', '),
+    );
+    await btn('סקירת רשימת המוצרים').click();
+    await btn('הוספת ' + n + ' פריטים לרשימה').waitFor();
+    assert.equal(await page.getByRole('checkbox', { checked: true }).count(), n);
+    await btn('הוספת ' + n + ' פריטים לרשימה').click();
+    await page.waitForURL(/\/(?:list|home|$)/, { timeout: 40000 });
+    await page.goto(base + '/compare');
+    await btn(/פיצול/).click();
+    await btn('בחירת סניפים').click();
+    const branches = page.getByRole('dialog').getByRole('checkbox');
+    await branches.nth(1).uncheck();
+    await branches.nth(1).check();
+    await page.getByLabel('מספר עצירות מרבי בפיצול').selectOption('3');
+    await btn('לבדיקת הסניפים').click();
+    await link('לעריכת התוכנית').click();
+    await btn('לסקירת התוכנית').click();
+    await btn('אישור ותחילת קנייה').waitFor();
+    const partial = page.getByRole('checkbox', { name: 'להמשיך עם הצרכים הפתוחים' });
+    if (await partial.count()) await partial.check();
+    console.log('PLAN', n, release, plan.covered_count, plan.known_subtotal_cents, plan.stop_count);
+    assert.equal(
+      plan.assignments.reduce((sum, a) => sum + (a.shelf_cents ?? 0), 0),
+      plan.known_subtotal_cents,
+    );
+    assert.equal(plan.covered_count, n);
+    assert.equal(input.release_id, release);
+    assert.equal(input.lines.length, n);
+    input.lines.forEach((line, i) => {
+      assert.equal(line.quantity, bench[i].quantity);
+      verifyLabel(approved.get(line.product_id), bench[i]);
+    });
+    const quote = (
+      await reader({
+        operation: 'basket',
+        regions: input.regions,
+        store_ids: input.store_ids,
+        lines: input.lines.map(({ product_id, quantity, unit }) => ({ product_id, quantity, unit })),
+      })
+    ).data;
+    let expected = Infinity;
+    for (let mask = 1; mask < 1 << input.store_ids.length; mask++) {
+      const selected = input.store_ids.filter((_, i) => mask & (1 << i));
+      if (selected.length > input.max_stops) continue;
+      const cost = quote.lines.reduce(
+        (sum, l) =>
+          sum +
+          Math.min(
+            ...selected
+              .map((id) => l.stores[id])
+              .filter((c) => c.price_status === 'listed' && c.freshness.status === 'fresh' && !c.source?.retained)
+              .map((c) => c.line_total_cents),
+          ),
+        0,
+      );
+      expected = Math.min(expected, cost + input.extra_stop_cost_cents * (selected.length - 1));
+    }
+    assert.equal(plan.effective_total_cents, expected);
+    const stopCount = plan.stop_count;
+    console.log('EXACT', n, expected);
+    await btn('אישור ותחילת קנייה').click();
+    const picks = page.getByRole('button', { name: /סימון איסוף:/ });
+    let collected = 0,
+      missing = false;
+    for (let stop = 0; stop < 3; stop++) {
+      await picks.first().waitFor();
+      const count = await picks.count();
+      const leave = !missing && count > 1 ? 1 : 0;
+      for (let i = count; i > leave; i--) {
+        await picks.first().click();
+        await picks.nth(i - 1).waitFor({ state: 'detached' });
+        collected++;
+      }
+      if (leave) {
+        const name = (await picks.first().getAttribute('aria-label')).replace('סימון איסוף: ', '');
+        await btn('פעולות עבור ' + name).click();
+        await link('המוצר חסר').click();
+        await page.getByRole('radio', { name: /להמשיך לסיום ולבחירת יתרה/ }).check();
+        await btn('המשך').click();
+        missing = true;
+      } else await link('סיום בסניף').click();
+      await link(/המשך לסיום ב/).click();
+      await page.getByPlaceholder(/הסכום הכולל/).fill(String(20 + stop));
+      await btn('אישור סיום בסניף').click();
+      await page.waitForURL(/transition|summary/);
+      await page
+        .getByRole('button', { name: /פתיחת |להעביר לקנייה הבאה/ })
+        .first()
+        .waitFor();
+      console.log('stop', stop, collected, page.url(), (await body()).slice(0, 160));
+      if (page.url().includes('/summary')) break;
+      await btn(/פתיחת /).click();
+    }
+
+    const total = await page.getByRole('button', { name: 'להעביר לקנייה הבאה', exact: true }).count();
+    for (let i = 0; i < total; i++)
+      await page.getByRole('button', { name: 'להעביר לקנייה הבאה', exact: true }).nth(i).click();
+    await btn('סיום קנייה ושמירה בהיסטוריה').click();
+    await link('להיסטוריית הקניות').click();
+    await page.waitForURL(/history/);
+    await page.context().setOffline(true);
+    await page.reload();
+    await link('פתיחת הקנייה הבאה').waitFor();
+    console.log('HISTORY', n, collected, total, (await body()).slice(0, 200));
+    assert(!(await body()).includes('סניף שנבחר'));
+    assert((await body()).includes('₪' + [0, 20, 41, 63][stopCount]));
+    await page.context().setOffline(false);
+    await link('פתיחת הקנייה הבאה').click();
+    await picks.first().waitFor();
+    console.log('CARRY', n, await picks.count());
+    assert.equal(total, 1);
+    assert.equal(total + collected, n);
+    assert.equal(await picks.count(), total);
+  } finally {
+    await page.close();
+  }
+}
+try {
+  const stores = await reader({ operation: 'stores', regions: ['ashkelon'], limit: 100 });
+  assert.equal(stores.status, 200);
+  release = rt.activeReleaseId();
+  process.env.MEZOL_FRONTEND_CONFIG = JSON.stringify({ regions: ['ashkelon'] });
+  process.env.MEZOL_FRONTEND_MODE = 'online';
+  delete process.env.MEZOL_API_UPSTREAM;
+  web = await preview({
+    root: fileURLToPath(new URL('../', import.meta.url)),
+    preview: { port: 0, host: '127.0.0.1' },
+  });
+  base = 'http://127.0.0.1:' + web.httpServer.address().port;
+  browser = await chromium.launch({ channel: process.env.MEZOL_E2E_BUNDLED_CHROMIUM ? undefined : 'chrome' });
+  for (const n of [6, 15, 30]) await run(n);
+} finally {
+  await browser?.close();
+  await web?.close();
+  srv.close();
+  gate.close();
+  await rt.close();
+}
