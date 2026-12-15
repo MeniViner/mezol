@@ -839,7 +839,7 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
     row.offer.source.retained !== true && Number.isSafeInteger(row.offer.line_total_cents));
   const lowest = currentOffers.length ? Math.min(...currentOffers.map(row => row.offer!.line_total_cents!)) : null;
   const winners = lowest === null ? [] : currentOffers.filter(row => row.offer?.line_total_cents === lowest);
-  async function readSupplement(kind: 'history' | 'alternatives') {
+  async function readSupplement(kind: 'history' | 'alternatives', cursor?: string) {
     if (!product || !productResult || !area.scope || !area.selected.length || pending) return;
     lookupSelect.current?.abort();
     const controller = new AbortController();
@@ -848,8 +848,17 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
     setPending(true);
     try {
       if (kind === 'history') {
-        const reply = await api.catalog({ operation: 'history', ident: product.id, regions: [area.scope], store_ids: area.selected, limit: 40 }, { signal: controller.signal });
-        if (!controller.signal.aborted) setHistory(reply as unknown as S['HistoryReply']);
+        const reply = await api.catalog<Result<S['HistoryReply']>>({ operation: 'history', ident: product.id,
+          regions: [area.scope], store_ids: area.selected, limit: 40, ...(cursor && { cursor }) }, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        if (reply.release_id !== productResult.release_id || reply.product_id !== product.id ||
+            reply.events.some(event => !area.selected.includes(event.store_id))) {
+          setHistory(undefined);
+          setInspection('המחירון או הסניפים השתנו. רעננו את פרטי המוצר.');
+          return;
+        }
+        setHistory(cursor && history ? { ...reply, stores: { ...history.stores, ...reply.stores },
+          events: [...history.events, ...reply.events] } : reply);
       } else {
         if (!alternativeTarget) return;
         const reply = await api.catalog({ operation: 'alternatives', release_id: productResult.release_id,
@@ -946,7 +955,8 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
               <div className="grow mz-list-stack-4"><strong>{history.stores[event.store_id]?.name || 'סניף'}</strong>
                 <small className="subtle">{toDate(event.observed_at)}</small></div><Money cents={event.after_cents} />
             </div>)}</div>}
-        {history.has_more && <small className="subtle">מוצגות עד 40 התצפיות בעמוד הראשון.</small>}
+        {history.has_more && history.next_cursor && <Button tone="quiet" disabled={pending}
+          onClick={() => readSupplement('history', history.next_cursor!)}>טעינת מחירים נוספים</Button>}
       </Section>}
       {alternatives && <Section title="חלופות מאותה משפחה">
         {!alternatives.candidates.length && <Notice tone="info">לא נמצאו חלופות עם בסיס מאומת להשוואה בהקשר הזה.</Notice>}
