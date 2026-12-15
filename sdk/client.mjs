@@ -25,6 +25,25 @@ export class MeZolError extends Error {
   }
 }
 const publicCatalogReads = new Set(['search', 'discover', 'barcode', 'regions', 'stores']);
+const releaseId = /^[a-f0-9]{64}$/;
+const buildSha = /^[a-f0-9]{40}$/;
+const imageDigest = /^sha256:[a-f0-9]{64}$/;
+
+function validateServingRelease(request, value) {
+  const review = value?.state === 'review_release';
+  const unknownPlanRelease = request.operation === 'plan_basket' && review && value.release_id === null;
+  const expected = request.operation === 'resolve_intent' ? request.approval?.release_id : request.release_id;
+  if (value?.schema_version !== 1 ||
+      (!unknownPlanRelease && (typeof value.release_id !== 'string' || !releaseId.test(value.release_id))) ||
+      (expected !== undefined && value.release_id !== expected && !review) ||
+      ('data_release' in value && (unknownPlanRelease || value.data_release !== value.release_id)) ||
+      ('build_sha' in value && (typeof value.build_sha !== 'string' || !buildSha.test(value.build_sha))) ||
+      ('image_digest' in value && (typeof value.image_digest !== 'string' || !imageDigest.test(value.image_digest))) ||
+      (request.operation === 'resolve_intent' && value.quote != null &&
+        (review || value.quote.schema_version !== 1 || value.quote.release_id !== value.release_id))) {
+    throw new MeZolError(502, 'incompatible_contract');
+  }
+}
 const writes = {
   account:
     'consents preference remove-preference stores loyalty notifications reset-learning dismiss-notice feedback apply-recurring record-order department-order measure-journey import-guest check-offers restore-guest-purchase adopt-guest-preference'.split(
@@ -160,8 +179,7 @@ export function createMeZolClient({
         delivery: { mode: 'cached', saved_at: stored.at, reason: error.code },
       };
     }
-    if (value?.schema_version !== 1 || !/^[a-f0-9]{64}$/.test(value.release_id))
-      throw new MeZolError(502, 'incompatible_contract');
+    validateServingRelease(request, value);
     if (cacheable) {
       const cacheKey = stable([value.release_id, key]);
       cache.delete(cacheKey);

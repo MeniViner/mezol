@@ -96,7 +96,7 @@ class ContractClient:
         )
         assert response_status == status, (method, path, status, response_status, str(data)[:180])
         responses = operation["responses"]
-        response_schema = dereference(responses.get(str(status), responses["default"]))["content"][
+        response_schema = dereference(responses.get(str(status)) or responses["default"])["content"][
             "application/json"
         ]["schema"]
         label = f"{method} {path} HTTP {status}"
@@ -135,7 +135,7 @@ class ContractClient:
 
 
 @contextmanager
-def server(folder, engine, fixture, *, halted=False, peer_limit=240):
+def server(folder, engine, fixture, *, halted=False, peer_limit=240, provenance=True):
     # Drop credentials and provider settings from the child. Every source is an isolated test publication.
     env = {
         "PATH": os.environ["PATH"],
@@ -155,6 +155,9 @@ def server(folder, engine, fixture, *, halted=False, peer_limit=240):
         "MEZOL_CATALOG_ATTRIBUTE_FIXTURES": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
     }
+    if provenance:
+        env["MEZOL_IMAGE_REVISION"] = "a" * 40
+        env["MEZOL_RUNNING_IMAGE_DIGEST"] = "sha256:" + "b" * 64
     with subprocess.Popen(
         ["node", str(APP / "server.mjs")], env=env, text=True, stdout=subprocess.PIPE
     ) as child:
@@ -236,6 +239,13 @@ def catalog(client, fixture):
         lines=[{"product_id": "0" * 32, "quantity": 1, "unit": "package"}],
     )
     missing_cell = missing["lines"][0]["stores"][stores[0]]
+    assert missing["data_release"] == missing["release_id"] == fixture["release_id"]
+    assert missing["build_sha"] == "a" * 40 and missing["image_digest"] == "sha256:" + "b" * 64
+    envelope = SCHEMA["components"]["schemas"]["ServingReply"]
+    check(envelope, {key: value for key, value in missing.items()
+                     if key not in ("build_sha", "image_digest", "data_release")}, "legacy quote")
+    for field, bad in [("build_sha", "a" * 39), ("image_digest", "latest"), ("data_release", None)]:
+        check(envelope, {**missing, field: bad}, f"malformed quote {field}", valid=False)
     assert missing_cell["price_status"] == "missing"
     check(
         SCHEMA["components"]["schemas"]["Offer"],
@@ -281,6 +291,9 @@ def catalog(client, fixture):
         valid=False,
     )
     assert partial["state"] == "partial" and changed["state"] == "review_release"
+    assert approved["data_release"] == changed["data_release"] == fixture["release_id"]
+    assert changed["approved_release_id"] == "f" * 64
+    assert changed["recommended"] is None and changed["savings"] is None
     plan_schema = SCHEMA["components"]["schemas"]["PlanReply"]
     check(
         plan_schema,
@@ -299,13 +312,20 @@ def catalog(client, fixture):
     check(plan_schema, fractional, "fractional agorot", valid=False)
     for lookup in [{"code": milk["gtin"]}, {"product_id": ident, "regions": region}]:
         client.serving("resolve_intent", lookup=lookup)
-        client.serving(
+        selected = client.serving(
             "resolve_intent",
             lookup=lookup,
             approval={"product_id": ident, "release_id": fixture["release_id"]},
             requirements={},
             quote={"regions": region, "store_ids": [stores[0]], "quantity": 1, "unit": "package"},
         )
+        assert selected["quote"]["release_id"] == selected["data_release"] == fixture["release_id"]
+        stale = client.serving(
+            "resolve_intent", lookup=lookup, approval={"product_id": ident, "release_id": "f" * 64},
+            quote={"regions": region, "store_ids": [stores[0]], "quantity": 1, "unit": "package"},
+        )
+        assert stale["state"] == "review_release" and stale["quote"] is None
+        assert stale["data_release"] == fixture["release_id"]
     client.request(
         "/api/serving/v1",
         "POST",
@@ -623,6 +643,8 @@ def main():
         )
         fixture = json.loads((target / "fixture.json").read_text())
         with server(target, engine, fixture) as client:
+            healthy = {"ok": True, "build_sha": "a" * 40, "image_digest": "sha256:" + "b" * 64}
+            assert client.request("/healthz") == healthy
             assert client.request("/api/contract/v1/openapi.json") == SCHEMA
             client.sdk_modules()
             approved = catalog(client, fixture)
@@ -636,8 +658,10 @@ def main():
             exchanges = client.exchanges
         with server(target, engine, fixture, halted=True) as stopped:
             stopped.request("/api/serving/v1", "POST", {"operation": "regions"}, status=503)
+            assert stopped.request("/healthz") == healthy
             exchanges += stopped.exchanges
-        with server(target, engine, fixture, peer_limit=1) as recovered:
+        with server(target, engine, fixture, peer_limit=1, provenance=False) as recovered:
+            assert recovered.request("/healthz") == {"ok": True}
             release = recovered.serving("regions")
             assert release["release_id"] == fixture["release_id"]
             recovered.request("/api/serving/v1", "POST", {"operation": "regions"}, status=429)

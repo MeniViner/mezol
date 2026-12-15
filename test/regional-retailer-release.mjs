@@ -164,6 +164,7 @@ test('regional releases download only needed shards, retain one request pin and 
   const query = { operation: 'stores', regions: ['ashkelon'] };
   const regions = await runtime.execute({ operation: 'regions' });
   assert.equal(regions.status, 200);
+  assert.equal(runtime.activeReleaseId(), previous.id);
   assert.deepEqual(regions.data.regions.map(row => row.id), ['ashkelon', 'north']);
   assert.equal(loads.length, 0);
   const stalePlan = await runtime.execute({
@@ -184,6 +185,7 @@ test('regional releases download only needed shards, retain one request pin and 
   await runtime.execute.withSnapshot(async read => {
     active = newest;
     await awaitPointer(newest);
+    assert.equal(runtime.activeReleaseId(), newest.id);
     const pinned = await read(query);
     assert.equal(pinned.data.release_id, previous.id);
     assert.equal(pinned.data.stores[0].name, 'Old Ashkelon');
@@ -313,5 +315,6 @@ test('market IDs merge verified retailers and retain unaffected sources through 
   assert.equal((await requestLeft()).status, 503);
   const allExpired = await runtime.execute({ operation: 'regions' });
   assert.ok(allExpired.data.scope_availability.every(item => item.status === 'expired'));
+  assert.equal(runtime.activeReleaseId(), null);
   assert.equal(runtime.readiness(), null);
 });

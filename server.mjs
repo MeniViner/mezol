@@ -7,6 +7,7 @@ import https from 'node:https';
 import { cloudAccess, cloudContract, prepareCloudIntegration } from './lib/cloud-integration.mjs';
 import { guestCatalogAdmission } from './lib/guest-catalog.mjs';
 import { retailerRelease } from './lib/retailer-release.mjs';
+import { dataRelease, runtimeBuild } from './lib/runtime-provenance.mjs';
 import { prepareStage, claimStage, stageRouteAllowed } from './lib/stage.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { finished } from 'node:stream/promises';
@@ -33,6 +34,7 @@ const __dir = path.dirname(fileURLToPath(import.meta.url));
 const cloud = prepareCloudIntegration(process.env);
 const stage = cloud ? null : prepareStage(process.env);
 const env = cloud?.env ?? stage?.env ?? process.env;
+const build = cloud?.build ?? runtimeBuild(process.env);
 if (stage || cloud) {
   // Some optional evidence adapters read process.env at query time.
   for (const name of Object.keys(process.env)) if (name.startsWith('MEZOL_')) delete process.env[name];
@@ -283,7 +285,7 @@ async function keyUsage(user) {
 // ---------- HTTP ----------
 const need = (u, k) => { const v = u.searchParams.get(k); if (!v || !v.trim()) throw fail(400, `missing ${k}`); return v.trim().slice(0, 200); };
 const open = {   // no session needed
-  'GET /healthz': async () => ({ ok: true }),
+  'GET /healthz': async () => ({ ok: true, ...build, ...dataRelease(releaseRefresh?.activeReleaseId()) }),
   'GET /api/session': async (u, req) => {
     const user = await currentUser(req);
     if (!user) return { user: null, data: null, inviteRequired: !!INVITE };
@@ -343,7 +345,7 @@ const authed = {
 const MIME = { '.json': 'application/json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
 const PUBLIC = path.join(__dir, 'dist');
 const serving = servingRoute(env, executeServing, {
-  allowValidatedOrigin: !!cloud, admit: cloud?.guestCatalog ? guestCatalogAdmission() : null,
+  build, allowValidatedOrigin: !!cloud, admit: cloud?.guestCatalog ? guestCatalogAdmission() : null,
 });
 const sdkModules = new Set([
   'client.mjs', 'catalog-requirements.mjs', 'offer-eligibility.mjs', 'shopping-intent.mjs', 'shopping-signals.mjs',
@@ -374,16 +376,17 @@ const handle = async (req, res) => {
     if (cloud && cloudAccess(cloud, req, res, route, u.pathname, privateShopping)) return;
     if (cloud && route === 'GET /readyz') {
       if (!admitApi(req.socket.remoteAddress)) throw fail(429, 'API request budget reached');
-      const activeRelease = releaseRefresh?.readiness();
-      if (releaseRefresh && !activeRelease) throw fail(503, 'Retailer release unavailable');
+      if (releaseRefresh && !releaseRefresh.activeReleaseId()) throw fail(503, 'Retailer release unavailable');
       const probe = await executeServing({ operation: 'regions' });
       if (probe.status !== 200) throw fail(503, 'Reader unavailable');
       if (cloud.privateEnabled) await (store.probe ? store.probe() : store.get('geo'));
-      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-      const evidence = activeRelease
-        ? { ...activeRelease, release_id: probe.data.release_id }
+      const evidence = releaseRefresh ? releaseRefresh.readiness()
         : { kind: 'synthetic_fixture', release_id: cloud.release, fixture: cloud.variant };
+      if (!evidence?.release_id || evidence.release_id !== probe.data?.release_id)
+        throw fail(503, 'Reader release changed during readiness probe');
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ...evidence, revision: cloud.revision,
+        build_sha: build.build_sha, image_digest: build.image_digest, ...dataRelease(evidence.release_id),
         durable: cloud.privateEnabled, uptime_seconds: Math.floor(process.uptime()),
         node_rss_bytes: process.memoryUsage.rss() }));
     }

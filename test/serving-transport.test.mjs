@@ -14,8 +14,10 @@ const run = promisify(execFile);
 
 test('serving negotiates both gzip paths and preserves no-store and CORS variance', async t => {
   const labels = { basket: 'קפה קלוי'.repeat(600), product: 'קפה קלוי'.repeat(30_000) };
+  const release_id = 'a'.repeat(64);
+  const reply = operation => ({ schema_version: 1, release_id, label: labels[operation] });
   const handler = servingRoute({ MEZOL_SERVING_DATA_KIND: 'retailer_snapshot' }, async ({ operation }) => ({
-    status: 200, data: { label: labels[operation] },
+    status: 200, data: reply(operation),
   }));
   const server = createServer((req, res) => {
     res.setHeader('vary', 'Origin');
@@ -45,10 +47,47 @@ test('serving negotiates both gzip paths and preserves no-store and CORS varianc
     assert.match(timing, /wire_encode;dur=\d/);
     assert.equal(/wire_gzip;dur=\d/.test(timing), compressed);
     assert.deepEqual(await response.json(), {
-      label: labels[operation],
+      ...reply(operation),
+      ...(operation === 'basket' && { data_release: release_id }),
       source_context: { kind: 'retailer_snapshot', access: 'published_release', evaluation_clock: 'current' },
     });
   }
+});
+
+test('serving reports malformed quote provenance and labels a release review without serving prices', async t => {
+  const release_id = 'b'.repeat(64);
+  const handler = servingRoute({ MEZOL_IMAGE_REVISION: 'not-a-sha' }, async request => ({
+    status: 200,
+    data: {
+      schema_version: 1,
+      release_id: request.operation === 'basket' ? 'malformed' : release_id,
+      image_digest: 'sha256:' + 'c'.repeat(64),
+    },
+  }));
+  const server = createServer(handler).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => new Promise(resolve => {
+    server.close(resolve);
+    server.closeAllConnections();
+  }));
+  const request = body => fetch('http://127.0.0.1:' + server.address().port, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const bad = await request({ operation: 'basket' });
+  assert.equal(bad.status, 503);
+  assert.match(bad.headers.get('server-timing'), /provenance_invalid/);
+  assert.deepEqual(await bad.json(), { error: 'serving_unavailable' });
+  const review = await request({
+    operation: 'plan_basket', release_id: 'a'.repeat(64), regions: ['demo'], store_ids: ['demo-store'],
+    lines: [{ product_id: 'd'.repeat(32), quantity: 1, unit: 'package' }], max_stops: 1, extra_stop_cost_cents: 0,
+  });
+  assert.equal(review.status, 200);
+  assert.match(review.headers.get('server-timing'), /release_review/);
+  const { source_context, ...quote } = await review.json();
+  assert.deepEqual(quote, {
+    schema_version: 1, state: 'review_release', release_id, approved_release_id: 'a'.repeat(64),
+    recommended: null, savings: null, data_release: release_id,
+  });
 });
 
 test('archive verifies SHA-256 and ZIP CRC and rejects unsafe members before extraction', async t => {
