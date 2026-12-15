@@ -108,6 +108,10 @@ def compatible(left, right, *, posting=False):
             name = record.get("name") or ""
             if MULTIPLE.search(name) or title_conflict(name, size):
                 return False
+    if pack_count(left) == 1:
+        a, b = map(description_evidence, (left, right))
+        if (a[0] and b[0] and a[0] != b[0]) or a[1] != b[1]:
+            return False
     return variants(left) == variants(right)
 
 
@@ -170,3 +174,15 @@ def witness_description(product, sku, facts):
         return None
     return digest([tokens, maker, size, facts["brand"], facts["family_id"],
                    facts["percentages"], facts["variant"], facts["attributes"]])
+
+
+def description_evidence(product):
+    """Veto contradictions only. No inference of absence, dietary safety or equivalence."""
+    name = text(product.get("name")) or ""
+    tokens = name.split()
+    families = {"חלב", "חמאה", "גבינה", "יוגורט", "לחם", "אורז", "מלח", "שמן",
+                "קפה", "סוכר", "תה", "שמנת", "שוקולד", "קמח", "פסטה", "מיץ"}
+    head = tokens[0] if tokens and tokens[0] in families else None
+    restrictions = sorted(set(re.findall(
+        r"(?:^|\s)((?:ללא|נטול|בלי) (?:לקטוז|גלוטן|סוכר)|פרווה|חלבי|טבעוני)(?=\s|$)", name)))
+    return head, restrictions

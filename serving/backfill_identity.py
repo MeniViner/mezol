@@ -16,7 +16,7 @@ from serving.model import PRODUCT
 from serving.query import DirectoryReader, IntegrityError
 
 sys.path.append(str(Path(__file__).resolve().parent))
-from product_identity import digest, identity_facts, witness_description
+from product_identity import description_evidence, digest, identity_facts, witness_description
 from retailer_reader import DecodedEngine
 
 
@@ -60,8 +60,14 @@ def resolve_group(db, release_id, gtin, rows):
     known = {}
     conflicts = set()
     count = 0
-    for _, encoded, decision in rows:
+    for _, encoded, decision, raw in rows:
         count += 1
+        if decision == "matched":
+            family, restrictions = description_evidence(json.loads(raw))
+            if family and known.setdefault("description_family", family) != family:
+                conflicts.add("description_family")
+            if known.setdefault("description_restrictions", restrictions) != restrictions:
+                conflicts.add("description_restrictions")
         if decision == "conflict":
             conflicts.add("printed_size")
         for field, value in json.loads(encoded).items():
@@ -115,7 +121,16 @@ def summary(db, release_id):
         SELECT canonical_id FROM aliases_v1 JOIN stores_v1 USING (release_id, store_id)
         WHERE release_id=? AND canonical_id IS NOT NULL GROUP BY canonical_id
         HAVING COUNT(DISTINCT retailer_gln)>1)""", (release_id,)).fetchone()[0]
-    return {"conflict_offers": conflicts, "exact_cross_retailer_groups": exact,
+    # Count inter-retailer offer pairs without materializing a quadratic self-join.
+    pairs, codes = db.execute("""WITH sizes AS (
+        SELECT gtin, retailer_gln, COUNT(*) AS n FROM aliases_v1
+        JOIN stores_v1 USING (release_id, store_id)
+        WHERE release_id=? AND decision='conflict' GROUP BY gtin, retailer_gln
+    ) SELECT COALESCE(SUM(pairs), 0), COUNT(*) FROM (
+        SELECT (SUM(n)*SUM(n)-SUM(n*n))/2 AS pairs FROM sizes GROUP BY gtin HAVING COUNT(*)>1
+    )""", (release_id,)).fetchone()
+    return {"conflicting_cross_retailer_pairs": pairs, "conflicting_cross_retailer_gtins": codes,
+            "conflict_offers": conflicts, "exact_cross_retailer_groups": exact,
             "review_groups": groups, "review_offers": offers}
 
 
@@ -151,7 +166,7 @@ def backfill(db, release_id, rows):
         if not stores:
             raise IntegrityError("No source offers")
         # Use the barcode index rather than assembling a national catalog in RAM.
-        groups = db.execute("""SELECT gtin, facts, decision FROM aliases_v1
+        groups = db.execute("""SELECT gtin, facts, decision, raw_product FROM aliases_v1
                                WHERE release_id=? AND gtin IS NOT NULL ORDER BY gtin""", (release_id,))
         for gtin, group in groupby(groups, key=lambda row: row[0]):
             resolve_group(db, release_id, gtin, group)
@@ -159,17 +174,49 @@ def backfill(db, release_id, rows):
                                   WHERE release_id=? GROUP BY decision""", (release_id,)))
 
 
+def evaluate_pairs(db, release_id, labels):
+    """Score independently labeled pairs bound to one immutable release and both source IDs."""
+    seen = set()
+    tp = fp = fn = tn = 0
+    for label in labels:
+        if label["release_id"] != release_id or type(label["equivalent"]) is not bool:
+            raise ValueError("Unbound comparison")
+        pair = tuple(sorted((tuple(label["left"]), tuple(label["right"]))))
+        if pair in seen or any(len(key) != 2 for key in pair):
+            raise ValueError("Invalid or duplicate comparison")
+        seen.add(pair)
+        matches = [db.execute("""SELECT retailer_gln, canonical_id FROM aliases_v1
+                   JOIN stores_v1 USING (release_id, store_id)
+                   WHERE release_id=? AND store_id=? AND source_id=?""",
+                   (release_id, *key)).fetchone() for key in pair]
+        left, right = matches
+        if not left or not right or left[0] == right[0]:
+            raise ValueError("Expected two known retailers")
+        predicted = left[1] is not None and left[1] == right[1]
+        if label["equivalent"]:
+            tp += predicted
+            fn += not predicted
+        else:
+            fp += predicted
+            tn += not predicted
+    return {"tp": tp, "fp": fp, "fn": fn, "tn": tn,
+            "precision": tp / (tp + fp) if tp + fp else None,
+            "recall": tp / (tp + fn) if tp + fn else None}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release-id", required=True)
     parser.add_argument("--database", required=True, type=Path)
     parser.add_argument("directory", type=Path, nargs="+")
+    parser.add_argument("--labels", type=Path, help="JSON array of independent cross-retailer pair labels")
     args = parser.parse_args()
     readers = (DecodedEngine(DirectoryReader(path)) for path in args.directory)
     with closing(sqlite3.connect(args.database)) as db:
         rows = chain.from_iterable(reader.identity_rows() for reader in readers)
         counts = backfill(db, args.release_id, rows)
-        print(encode({"release_id": args.release_id, "mode": "shadow", "counts": counts, **summary(db, args.release_id)}))
+        metrics = evaluate_pairs(db, args.release_id, json.loads(args.labels.read_text())) if args.labels else None
+        print(encode({"metrics": metrics, "release_id": args.release_id, "mode": "shadow", "counts": counts, **summary(db, args.release_id)}))
 
 
 if __name__ == "__main__":

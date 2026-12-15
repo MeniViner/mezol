@@ -10,7 +10,7 @@ from serving import model
 from serving.query import DirectoryReader, IntegrityError
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / "serving"))
-from backfill_identity import backfill, summary
+from backfill_identity import backfill, evaluate_pairs, summary
 from bridge import MeteredReader
 from product_identity import compatible, identity_facts
 from retailer_reader import DecodedEngine, RegionalEngine, RegionalReader
@@ -60,6 +60,26 @@ class IdentityTest(unittest.TestCase):
 
     def aliases(self, release=RELEASE):
         return self.db.execute("SELECT * FROM aliases_v1 WHERE release_id=? ORDER BY store_id", (release,)).fetchall()
+
+    def test_description_veto_and_release_bound_pair_metrics(self):
+        for i, name in enumerate(("חלב 3% ללא לקטוז", "חמאה 3%")):
+            records = [row(1), row(2, name=name)]
+            self.assertFalse(compatible(records[0][3], {**records[0][3], "name": name}))
+            self.assertEqual(backfill(self.db, str(i)*64, records), {"conflict": 2})
+            self.assertEqual(summary(self.db, str(i)*64)["conflicting_cross_retailer_pairs"], 1)
+        records = [row(1), row(2), row(3, quantity_in_package=None), row(4, gtin=None)]
+        backfill(self.db, RELEASE, records)
+        keys = [[record[1], record[3]["id"]] for record in records]
+        pairs = [dict(left=keys[0], right=keys[i], equivalent=i != 3, release_id=RELEASE)
+                 for i in range(1, 4)]
+        self.assertEqual(evaluate_pairs(self.db, RELEASE, pairs),
+                         dict(tp=1, fp=0, tn=1, fn=1, precision=1, recall=0.5))
+        self.assertIsNone(evaluate_pairs(self.db, RELEASE, pairs[2:])["recall"])
+        self.assertIsNone(evaluate_pairs(self.db, RELEASE, pairs[1:])["precision"])
+        with self.assertRaises(ValueError):
+            evaluate_pairs(self.db, "f"*64, pairs)
+        with self.assertRaises(ValueError):
+            evaluate_pairs(self.db, RELEASE, pairs + [dict(pairs[0], left=keys[1], right=keys[0])])
 
     def test_audited_barcode_shape_is_reviewable_without_filling_missing_fields(self):
         records = [row(1, quantity_unit="לא ידוע", quantity_in_package_raw="לא ידוע", quantity_in_package=None),
