@@ -377,7 +377,7 @@ export function Suggestions({ services, session }: { services: AccountServices; 
         setSuggestions(null);
         await session.load();
         setRefresh(current => current + 1);
-        throw new Error('הרשימה או ההעדפות השתנו. בדקו את ההצעות המעודכנות ובחרו מחדש.');
+        throw failure;
       }
       await services.refreshLibrary?.();
       setRefresh(current => current + 1);
