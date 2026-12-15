@@ -146,3 +146,27 @@ def identity_facts(product, offer):
         # Review candidates can span missing pack evidence, never price joins.
         "review_key": digest([gtin, size]) if gtin and size else None,
     }
+
+
+def witness_description(product, sku, facts):
+    """Candidate key only. A title never establishes a pack count."""
+    size = facts["package_size"]
+    maker = facts["manufacturer"]
+    title = text(product.get("name"))
+    if (not title or not maker or not any(c.isalpha() for c in maker)
+            or not size or size["unit"] not in ("g", "ml")
+            or not facts["gtin"] or model.barcode(sku) != facts["gtin"]
+            or MULTIPLE.search(title) or title_conflict(title, size)
+            or text(product.get("quantity_in_package_raw")) is not None
+            or product.get("quantity_in_package") not in (None, "") and facts["pack_count"] != 1):
+        return None
+    # Strip only a final quantity proven equal to the structured field.
+    for match in PRINTED_SIZE.finditer(title):
+        if match.end() == len(title) and package_size({
+                "quantity": match[1].replace(",", "."), "quantity_unit": match[2]}) == size:
+            title = title[:match.start()]
+    tokens = model.tokens(title)
+    if sum(any(c.isalpha() for c in token) for token in tokens) < 2:
+        return None
+    return digest([tokens, maker, size, facts["brand"], facts["family_id"],
+                   facts["percentages"], facts["variant"], facts["attributes"]])

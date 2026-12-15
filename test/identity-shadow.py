@@ -10,7 +10,7 @@ from serving import model
 from serving.query import DirectoryReader, IntegrityError
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / "serving"))
-from backfill_identity import backfill
+from backfill_identity import backfill, summary
 from bridge import MeteredReader
 from product_identity import compatible, identity_facts
 from retailer_reader import DecodedEngine, RegionalEngine, RegionalReader
@@ -112,6 +112,27 @@ class IdentityTest(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             backfill(self.db, RELEASE, [revised])
         self.assertEqual(self.aliases(), [left, right])
+
+    def test_witness_is_review_only_and_release_scoped(self):
+        first = row(1, name="חלב טרי 1 ליטר")
+        other = row(2, name="חלב טרי 1000 מל", quantity_in_package=None,
+                    quantity_in_package_raw="לא ידוע", identity_confidence="store_scoped")
+        for record in (first, other):
+            record[4]["retailer_item_code"] = CODE[1:]
+        backfill(self.db, RELEASE, [other, first])
+        self.assertEqual(summary(self.db, RELEASE)["review_groups"], 1)
+        self.assertEqual(summary(self.db, RELEASE)["exact_cross_retailer_groups"], 0)
+        self.assertIsNone(self.aliases()[1]["canonical_id"])
+        for index, changes in enumerate([{"name": "חלב אחר"}, {"manufacturer": "מתחרה"},
+                                         {"name": "מארז חלב טרי"}, {"quantity": "2"},
+                                         {"quantity_in_package_raw": "6 יחידות"}]):
+            later = str(index) * 64
+            revised = (*other[:3], {**other[3], **changes}, other[4])
+            backfill(self.db, later, [first, revised])
+            self.assertEqual(summary(self.db, later)["review_groups"], 0)
+            if "manufacturer" in changes:
+                self.assertEqual(summary(self.db, later)["conflict_offers"], {"manufacturer": 2})
+        self.assertEqual(summary(self.db, RELEASE)["review_groups"], 1)
 
     def test_conflicts_are_order_independent_and_unknowns_cannot_bridge_them(self):
         for i, conflict in enumerate([{"quantity_in_package": "6"}, {"quantity": "0.4"},

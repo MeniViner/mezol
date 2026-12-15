@@ -16,13 +16,21 @@ from serving.model import PRODUCT
 from serving.query import DirectoryReader, IntegrityError
 
 sys.path.append(str(Path(__file__).resolve().parent))
-from product_identity import digest, identity_facts
+from product_identity import digest, identity_facts, witness_description
 from retailer_reader import DecodedEngine
 
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS releases_v1 (
     release_id TEXT PRIMARY KEY, schema_version INTEGER NOT NULL CHECK(schema_version = 1)
+);
+CREATE TABLE IF NOT EXISTS conflicts_v1 (
+    release_id TEXT NOT NULL, gtin TEXT NOT NULL, reasons TEXT NOT NULL, offers INTEGER NOT NULL,
+    PRIMARY KEY (release_id, gtin)
+);
+CREATE TABLE IF NOT EXISTS witnesses_v1 (
+    release_id TEXT NOT NULL, gtin TEXT NOT NULL, witness_store TEXT NOT NULL, store_id TEXT NOT NULL,
+    source_id TEXT NOT NULL, PRIMARY KEY(release_id, gtin, store_id)
 );
 CREATE TABLE IF NOT EXISTS stores_v1 (
     release_id TEXT NOT NULL, store_id TEXT NOT NULL, region TEXT NOT NULL,
@@ -50,22 +58,65 @@ def resolve_group(db, release_id, gtin, rows):
     # Check *all* known evidence before assigning any alias. An unknown maker
     # must never connect two contradictory manufacturers by transitivity.
     known = {}
-    conflict = False
+    conflicts = set()
+    count = 0
     for _, encoded, decision in rows:
+        count += 1
         if decision == "conflict":
-            conflict = True
+            conflicts.add("printed_size")
         for field, value in json.loads(encoded).items():
             if value is not None and known.setdefault(field, value) != value:
-                conflict = True
-    if conflict:
+                conflicts.add(field)
+    if conflicts:
+        db.execute("INSERT INTO conflicts_v1 VALUES (?, ?, ?, ?)",
+                   (release_id, gtin, ",".join(sorted(conflicts)), count))
         db.execute("UPDATE aliases_v1 SET decision='conflict', review_key=NULL WHERE release_id=? AND gtin=?",
                    (release_id, gtin))
     elif known.get("net_content") is not None:
+        if count > 1:
+            link_witnesses(db, release_id, gtin)
         # The prefix deliberately cannot be used as a product ID by v1 clients.
         canonical_id = "shadow:v1:" + digest([gtin, known["net_content"], known["pack_count"]])
         db.execute("""UPDATE aliases_v1 SET canonical_id=?
                       WHERE release_id=? AND gtin=? AND decision='matched'""",
                    (canonical_id, release_id, gtin))
+
+
+def link_witnesses(db, release_id, gtin):
+    # This independent projection is reversible without touching the raw aliases.
+    # In particular, unknown counts stay unknown and cannot authorize price joins.
+    rows = db.execute("""SELECT store_id, source_id, retailer_sku, decision, raw_product, facts
+                         FROM aliases_v1 INDEXED BY by_barcode_v1 WHERE release_id=? AND gtin=? ORDER BY store_id""",
+                      (release_id, gtin))
+    by_description = {}
+    for store, source, sku, decision, raw, facts in rows:
+        if decision not in ("matched", "unknown_count"):
+            continue
+        signature = witness_description(json.loads(raw), sku, json.loads(facts))
+        if signature:
+            by_description.setdefault(signature, []).append((store, source, decision))
+    for group in by_description.values():
+        for store, source, decision in group:
+            if decision != "unknown_count":
+                continue
+            witness = next((other for other, _, status in group if status == "matched"
+                            and STORE.fullmatch(other)[1] != STORE.fullmatch(store)[1]), None)
+            if witness:
+                db.execute("INSERT INTO witnesses_v1 VALUES (?, ?, ?, ?, ?)",
+                           (release_id, gtin, witness, store, source))
+
+
+def summary(db, release_id):
+    conflicts = dict(db.execute("""SELECT reasons, SUM(offers) FROM conflicts_v1
+                                   WHERE release_id=? GROUP BY reasons""", (release_id,)))
+    groups, offers = db.execute("""SELECT COUNT(DISTINCT gtin),COUNT(*) FROM witnesses_v1
+                                   WHERE release_id=?""", (release_id,)).fetchone()
+    exact = db.execute("""SELECT COUNT(*) FROM (
+        SELECT canonical_id FROM aliases_v1 JOIN stores_v1 USING (release_id, store_id)
+        WHERE release_id=? AND canonical_id IS NOT NULL GROUP BY canonical_id
+        HAVING COUNT(DISTINCT retailer_gln)>1)""", (release_id,)).fetchone()[0]
+    return {"conflict_offers": conflicts, "exact_cross_retailer_groups": exact,
+            "review_groups": groups, "review_offers": offers}
 
 
 def backfill(db, release_id, rows):
@@ -118,7 +169,7 @@ def main():
     with closing(sqlite3.connect(args.database)) as db:
         rows = chain.from_iterable(reader.identity_rows() for reader in readers)
         counts = backfill(db, args.release_id, rows)
-        print(encode({"release_id": args.release_id, "mode": "shadow", "counts": counts}))
+        print(encode({"release_id": args.release_id, "mode": "shadow", "counts": counts, **summary(db, args.release_id)}))
 
 
 if __name__ == "__main__":
