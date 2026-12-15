@@ -76,3 +76,14 @@ test('declared units normalize exactly without changing the requested amount or 
   assert.equal(packageCoverage({ ...item, quantity_unit: 'ליטר' }, target), null);
   assert.equal(packageCoverage({ ...item, name: 'אורז 500 גרם' }, target), null);
 });
+
+test('Hebrew milk lookup preserves fat and pack constraints independently', async () => {
+  const item = { name:'חָלָב 3% בקרטון', quantity:'1', quantity_unit:'ליטר', weighted:false, quantity_in_package:'1' };
+  const requirements = {family_id:'milk', fat_percent:3, pack_content:{unit:'ml',quantity:1000}};
+  assert.equal(inspectProduct(item, requirements).eligible_for_selection, true);
+  for (const suffix of ['(500 מ״ל)', 'רביעייה', '4 איקס 250']) {
+    assert.deepEqual(inspectProduct({...item,name:item.name+' '+suffix}, requirements).missing, ['pack_content']);
+  }
+  assert.deepEqual(inspectProduct({...item,name:'חלב 1,5% בקרטון'},requirements).conflicts,['fat_percent']);
+  assert.deepEqual(inspectProduct({...item,name:'חלב 3% 1% שומן'},requirements).missing,['fat_percent']);
+});

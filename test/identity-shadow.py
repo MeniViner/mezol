@@ -140,6 +140,14 @@ class IdentityTest(unittest.TestCase):
         with self.assertRaises(IntegrityError):
             backfill(self.db, "e" * 64, [row(1, retailer_gln="9900000000099")])
 
+    def test_printed_pack_conflict_blocks_legacy_join(self):
+        product = row(1)[3]
+        for title in ("חלב 3% (500 מ״ל)", "חלב 3% רביעייה", "חלב 3% 4 איקס 250"):
+            other = {**product, "name": title}
+            self.assertFalse(compatible(product, other))
+            self.assertFalse(compatible(other, product))
+            self.assertIsNone(identity_facts(other, row(1)[4])["net_content"])
+
     def test_units_and_counts_do_not_invent_net_content(self):
         self.assertEqual(identity_facts(*row(1, quantity="0.4", quantity_unit='ק"ג')[3:])["net_content"],
                          {"quantity": "400", "unit": "g"})
