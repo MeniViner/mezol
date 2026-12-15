@@ -90,7 +90,7 @@ test('an exact measured request needs a compatible single package, with no impli
     item('שמן זית', 2),
     { ...item('שמן זית', 3), quantity_in_package: null },
   ];
-  const needs = rows('1 ליטר שמן זית, 2 ליטר שמן זית');
+  const needs = rows('1 ליטר שמן זית, שמן זית 2 ליטר, 2 ליטר שמן זית, 1.5 ליטר שמן זית');
   const api = catalog(products);
   const suggestions = await proposeDraft(needs, api, ['region'], []);
   assert.equal(suggestions[0].product.id, products[1].id);
@@ -98,7 +98,14 @@ test('an exact measured request needs a compatible single package, with no impli
   const saved = await approveDraft(needs, new Map([['n0', suggestions[0]]]), api);
   assert.equal(saved[0].unit, 'package');
   assert.equal(saved[0].quantity, 1);
-  assert.equal(saved[1].unit, 'l');
+  assert.equal(saved[1].productId, null);
+  assert.equal(suggestions[2].count, 2);
+  assert.match(suggestions[2].label, /^2 ×/);
+  assert.equal(suggestions[3], null);
+  const filled = await approveDraft(needs, new Map([['n2', suggestions[2]]]), api);
+  assert.equal(filled[2].quantity, 2);
+  assert.equal(filled[2].intent.raw, '2 ליטר שמן זית');
+  assert.equal(filled[3].unit, 'l');
 });
 
 test('stale, blocked and substituted packages cannot silently win', async () => {
@@ -113,4 +120,21 @@ test('stale, blocked and substituted packages cannot silently win', async () => 
     ['B'],
   );
   assert.equal(proposal, null);
+});
+
+test('mandatory checks apply before ranking and do not suppress unrelated needs', async () => {
+  const items = [item('חלב 3%', 1), item('חלב 3%', 2), item('סוכר לבן', 3)];
+  const needs = rows('חלב 3%, סוכר לבן');
+  const api = catalog(items);
+  const suggestions = await proposeDraft(needs, api, ['region'], [], null, [items[0].id], [],
+    async checks => checks.map(row => row.productId === items[0].id ? { ...row, productId: null }
+      : row.productId === items[1].id ? { ...row, requirements: { fat_percent: 3 } } : row));
+  assert.deepEqual(suggestions.map(s => s.product.id), [items[1].id, items[2].id]);
+  assert.deepEqual(suggestions[0].requirements, { fat_percent: 3 });
+  assert.deepEqual(suggestions[1].requirements, {});
+});
+
+test('mixed quinoa and carrot juice are not the requested single varieties', async () => {
+  const products = [item('קינואה לבנה ואדומה', 1), item('מיץ תפוזים וגזר', 2)];
+  assert.deepEqual(await proposeDraft(rows('קינואה לבנה, מיץ תפוזים'), catalog(products), ['region'], []), [null, null]);
 });

@@ -169,6 +169,8 @@ test('SH-03/04/06 partial picks survive reload and hiding collected rows never r
   };
   await change('חלב 3% ליטר', 1);
   await check(0, 7);
+  await change('חלב 3% ליטר', 1);
+  await check(0, 7);
   await page.reload();
   await check(0, 7);
   await button('סימון איסוף: חלב 3% ליטר').click();
@@ -188,4 +190,16 @@ test('SH-03/04/06 partial picks survive reload and hiding collected rows never r
   await button('סימון איסוף: 12 גלילים').click();
   await change('עוף', 1000);
   await check(3, 66);
+  await page.getByRole('link', { name: 'סיום בסניף', exact: true }).click();
+  await page.getByRole('link', { name: /המשך לסיום ב/ }).click();
+  await page.getByPlaceholder('הסכום הכולל בקופה ₪').fill('66');
+  await button('אישור סיום בסניף').click();
+  await button('פתיחת סניף ב׳').click();
+  await button('סימון איסוף: עגבניות').click();
+  await page.getByRole('spinbutton', { name: /כמה נאסף/ }).fill('1200');
+  await page.getByRole('checkbox', { name: /אישור עודף המשקל/ }).check();
+  await button('שמירת הכמות').click();
+  await expect(progress.locator('.shopping-green-text')).toHaveText(/₪9\.60?$/);
+  await expect(page.getByText(/עודף 200 גרם/)).toBeVisible();
+  await expect(page.getByText(/הפרש מול אומדן לסל שקול/)).toHaveCount(0);
 });

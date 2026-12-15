@@ -11,6 +11,7 @@ export const scopedComparison = (request: PlanningRequest, excludedStoreIds: str
 type Required = Policy['preferences'][number];
 type Profile = { suggested_family?: { family_id?: string } | null; family_conflict?: boolean };
 type Resolve = {
+  delivery?: {mode?: string};
   release_id: string;
   state: string;
   selected_product_id?: string;
@@ -33,6 +34,20 @@ function toRequirements(need: Need, preferences: Required[]) {
   for (const preference of preferences) {
     const value = preference.value.trim();
     if (!value || normalized(value) === 'לא ידוע' || normalized(value) === 'unknown') return null;
+    if (preference.attribute === 'variant') {
+      const fat = normalized(value).match(/^(\d{1,3}(?:[.,]\d+)?)\s*(?:%|אחוז(?:ים)?)(?: שומן)?$/u);
+      const medium = /^(?:טונה )?במים$/.test(normalized(value)) ? 'water'
+        : /^(?:טונה )?בשמן$/.test(normalized(value)) ? 'oil' : null;
+      if (fat) {
+        const percent = Number(fat[1].replace(',', '.'));
+        if (percent > 100 || (requirements.fat_percent !== undefined && requirements.fat_percent !== percent)) return null;
+        requirements.fat_percent = percent;
+      } else if (medium) {
+        if (requirements.tuna_medium !== undefined && requirements.tuna_medium !== medium) return null;
+        requirements.tuna_medium = medium;
+      } else return null;
+      continue;
+    }
     if (preference.attribute === 'brand') {
       const previous = requirements.brand;
       if (typeof previous === 'string' && normalized(previous) !== normalized(value)) return null;
@@ -72,7 +87,7 @@ export async function reviewRequiredPreferences(
         try {
           const reply = await api.catalog<Resolve>({ operation: 'resolve_intent', lookup }, { signal });
           const profile = reply.candidates?.find(row => row.product.id === productId)?.catalog_profile;
-          if (reply.release_id === release && !profile?.family_conflict) family = profile?.suggested_family?.family_id;
+          if (reply.delivery?.mode !== 'cached' && reply.release_id === release && !profile?.family_conflict) family = profile?.suggested_family?.family_id;
         } catch (error) {
           if (signal?.aborted) throw error;
         }
@@ -90,7 +105,7 @@ export async function reviewRequiredPreferences(
           operation: 'resolve_intent', lookup, requirements,
           approval: { product_id: productId, release_id: release },
         }, { signal });
-        if (reply.state === 'confirmed' && reply.release_id === release && reply.selected_product_id === productId)
+        if (reply.delivery?.mode !== 'cached' && reply.state === 'confirmed' && reply.release_id === release && reply.selected_product_id === productId)
           return { ...need, requirements, approval: { lookup, releaseId: release } };
       } catch (error) {
         if (signal?.aborted) throw error;

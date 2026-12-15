@@ -17,7 +17,7 @@ const sensitive =
 const incidental =
   /(?:^| )(?:בטעם|למאור|נרות|להדלקה|פורצלן|מרכך|מתקן|מקציף|בתוספת|תחליף|מילוי|במילוי|ללא|ספריי|תרסיס|כוסיות|תחליב|שמפו|סבון|צעצוע|כף)(?: |$)/u;
 const grocery =
-  /(?:^| )(?:חלב|קוטג|גבינה|יוגורט|שמנת|חמאה|שמן|אורז|סוכר|מלח|פסטה|טחינה|טונה|קפה|במבה|ביסלי|קמח|תה|שוקולד|ממרח|דבש|מיונז|קטשופ|עדשים|רסק|פתיתים|קוסקוס|קורנפלקס|קוקה|מים|לחם|ביצים|חומוס|חומץ|מיץ|מקרוני|ספגטי|קינואה|שעועית|אפונה|שיבולת|קוואקר|קרקרים|שקדים|שמרים|שוקו|קקאו|ריבה|קינמון|פלפל|תירס|סרדינים|פירורי|חטיף|קולה|מוצרלה|נייר|טיטולים|סבון|שמפו)(?: |$)/u;
+  /(?:^| )(?:חלב|קוטג|גבינה|יוגורט|שמנת|חמאה|שמן|אורז|סוכר|מלח|פסטה|טחינה|טונה|קפה|במבה|ביסלי|קמח|תה|שוקולד|ממרח|דבש|מיונז|קטשופ|עדשים|רסק|פתיתים|קוסקוס|קורנפלקס|קוקה|מים|לחם|ביצים|חומוס|חומץ|מיץ|מקרוני|ספגטי|קינואה|שעועית|אפונה|שיבולת|קוואקר|קרקרים|שקדים|שמרים|שוקו|קקאו|ריבה|ריבת|קינמון|פלפל|תירס|סרדינים|פירורי|חטיף|קולה|מוצרלה|נייר|טיטולים|סבון|שמפו)(?: |$)/u;
 const general = /^(גבינה|שמן|משהו|שתייה|קפה|תה|שוקולד|ממרח|מים|חטיף|נייר|חלב|לחם|ביצים)$/u;
 
 function requestFor(need) {
@@ -50,7 +50,15 @@ function requestFor(need) {
   if (!query || (measured && !size) || /(?:^| )\d+(?:\.\d+)?(?: |$)/u.test(query)) return null;
   const content = size && comparableContent({ quantity: size[1], quantity_unit: size[2] });
   if (size && !content) return null;
-  return { text: measured ? query : text, tokens: query.split(' '), size: content };
+  return { text: measured ? query : text, tokens: query.split(' '), size: content, measured };
+}
+
+function packages(request, product) {
+  if (!request.size) return 1;
+  const content = comparableContent(product);
+  if (!content || content.unit !== request.size.unit) return 0;
+  const count = request.size.quantity / content.quantity;
+  return Number.isSafeInteger(count) && count > 0 && count <= (request.measured ? 12 : 1) ? count : 0;
 }
 
 function matches(request, product) {
@@ -76,11 +84,10 @@ function matches(request, product) {
   if (request.tokens.some((t) => t.endsWith('%')) && words.filter((t) => t.endsWith('%')).length !== 1)
     return false;
   if (!request.tokens.includes('מיקס') && words.includes('מיקס')) return false;
-  if (request.size) {
-    const content = comparableContent(product);
-    if (!content || content.unit !== request.size.unit || content.quantity !== request.size.quantity) return false;
-  }
-  return true;
+  // Added ingredients and mixed varieties need explicit shopper intent.
+  const extras = /^ו?(?:אדומה|שחורה|גזר|תפוח|אננס|מנגו|אגו(?:ז.*)?|שקד(?:ים)?|בוטנים|קרמל|עוגיות|פיס(?:ט.*)?|צימוקים|תערובת|מעורב|משולב|נטול)$/u;
+  if (words.some(word => extras.test(word) && !request.tokens.includes(word) && !request.tokens.includes(word.replace(/^ו/u, "")))) return false;
+  return packages(request, product) > 0;
 }
 
 async function bounded(rows, fn) {
@@ -92,7 +99,7 @@ async function bounded(rows, fn) {
 
 // Suggestions use a single release. They carry no approval until the shopper
 // accepts the preview. A retailer's local identifier stays local to that store.
-export async function proposeDraft(needs, catalog, regions, selected, signal, preferred = [], excluded = []) {
+export async function proposeDraft(needs, catalog, regions, selected, signal, preferred = [], excluded = [], review) {
   const queries = needs.map(requestFor);
   if (!queries.some(Boolean) || !regions.length || needs.length > 50) return [];
   const get = async (input) => {
@@ -128,9 +135,10 @@ export async function proposeDraft(needs, catalog, regions, selected, signal, pr
       .slice(0, 12);
   });
   const byQuery = new Map([...unique.keys()].map((key, i) => [key, lists[i]]));
-  const options = queries.map((query) => (query ? byQuery.get(JSON.stringify(query)) : []));
+  let options = queries.map((query) => (query ? byQuery.get(JSON.stringify(query)) : []));
   const products = [...new Set(options.flat().map((p) => p.id))];
   const offers = new Map();
+  const costs = new Map();
   for (let i = 0; i < products.length; i += 40) {
     const result = await scoped({
       operation: 'basket',
@@ -148,25 +156,47 @@ export async function proposeDraft(needs, catalog, regions, selected, signal, pr
           cell.line_total_cents > 0
         );
       });
-      if (fresh.length) offers.set(line.product_id, fresh);
+      if (fresh.length) {
+        offers.set(line.product_id, fresh);
+        costs.set(line.product_id, Math.min(...fresh.map(id => line.stores[id].line_total_cents)));
+      }
     }
+  }
+  const constraints = needs.map(() => new Map());
+  if (review) {
+    const checks = options.flatMap((list, index) =>
+      list.filter(p => offers.has(p.id)).map(product => ({ ...needs[index], productId: product.id, index })));
+    if (checks.length) {
+      const rows = await review(checks, release);
+      signal?.throwIfAborted();
+      checks.forEach(({ productId, index }, i) => {
+        if (rows[i]?.productId === productId) constraints[index].set(productId, rows[i].requirements ?? {});
+      });
+    }
+    options = options.map((list, i) => list.filter(p => constraints[i].has(p.id)));
   }
   const coverage = new Map(
     stores.map((id) => [id, options.filter((list) => list.some((p) => offers.get(p.id)?.includes(id))).length]),
   );
-  return options.map((list) => {
+  return options.map((list, index) => {
     const score = (p) =>
       Math.max(...offers.get(p.id).map((id) => coverage.get(id))) +
       (preferred.includes(p.id) ? needs.length + 1 : 0);
-    const product = list.filter((p) => offers.has(p.id)).sort((a, b) => score(b) - score(a))[0];
+    const quote = p => queries[index].measured ? costs.get(p.id) * packages(queries[index], p) : 0;
+    const product = list.filter((p) => offers.has(p.id)).sort((a, b) =>
+      score(b) - score(a) || quote(a) - quote(b))[0];
     if (!product) return null;
-    const size = reportedSize(product);
+    const declared = reportedSize(product);
+    const size = declared?.unit === 'יחידות' && measurement.test(normalize(product.name)) ? null : declared;
+    const count = packages(queries[index], product);
     return {
       product,
       release,
       regions,
+      requirements: constraints[index].get(product.id) ?? {},
+      count,
       pricedStores: offers.get(product.id),
-      label: [product.name, size && size.quantity + ' ' + size.unit].filter(Boolean).join(' · '),
+      label: [count > 1 ? count + ' × ' + product.name : product.name, size && size.quantity + ' ' + size.unit].filter(Boolean).join(' · '),
     };
   });
 }
@@ -181,7 +211,7 @@ export async function approveDraft(needs, proposals, catalog, signal) {
       {
         operation: 'resolve_intent',
         lookup,
-        requirements: {},
+        requirements: proposal.requirements ?? {},
         approval: { product_id: product.id, release_id: release },
       },
       { signal },
@@ -192,7 +222,10 @@ export async function approveDraft(needs, proposals, catalog, signal) {
       result.delivery?.mode === 'cached'
     )
       throw Error('release_changed');
-    const quantity = ['g', 'kg', 'l', 'ml'].includes(need.unit) ? 1 : need.quantity;
+    const request = requestFor(need);
+    if (!request || !matches(request, product) || packages(request, product) !== proposal.count)
+      throw Error('draft_changed');
+    const quantity = request.measured ? proposal.count : need.quantity;
     const selected = chooseNeed({ ...need, name: product.name, quantity, unit: 'package' }, 'select', result);
     return { ...selected, approval: { lookup, releaseId: release }, requirements: selected.intent.requirements };
   });

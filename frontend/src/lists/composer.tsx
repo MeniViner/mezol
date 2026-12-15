@@ -4,7 +4,7 @@ import { activeSallyItems } from '../../../hosting/sally-items.js';
 import { chooseNeed, clarificationQueue, parseShoppingText } from '../../../sdk/client.mjs';
 import { useApp, type Need } from '../app';
 import { approveDraft, proposeDraft } from './resolve-draft.mjs';
-import { excludedStores, readPolicy } from '../shopping/preferences';
+import { excludedStores, readPolicy, reviewRequiredPreferences } from '../shopping/preferences';
 import { Button, ButtonLink, Icon, Notice, Page, Sheet, TopBar } from '../ui';
 import { ItemEditor, makeNeed, Section, targetPath, useListTarget, useWrite, type Announce } from './lists';
 import { needStatuses, normalizeLabel, readQuantity, units } from './model';
@@ -18,7 +18,7 @@ type Intent = {
   reference?: 'usual' | null;
   approximate?: boolean;
 };
-type Proposal = { product: { id: string }; pricedStores: string[]; release: string; regions: string[]; label: string };
+type Proposal = { policyKey: string; product: { id: string }; pricedStores: string[]; release: string; regions: string[]; label: string };
 type PreviewRow = { proposal?: Proposal; declined?: boolean; need: Need; action: 'add' | 'exclude' | 'merge' | 'remove'; targetId?: string };
 const readIntent = (need: Need): Intent => need.intent as Intent;
 
@@ -128,13 +128,15 @@ export function Composer({ initial, target, announce }: { initial: string; targe
     try {
       if (identity && !scope) return;
       const policy = identity && scope ? await readPolicy(api, scope, destination?.id, signal) : null;
-      if (policy?.preferences.some(p => p.kind === 'required')) return;
+      const required = policy?.preferences.filter(p => p.kind === 'required') ?? [];
+      const review = required.length ? async (needs: Parameters<typeof reviewRequiredPreferences>[2], release: string) =>
+        (await reviewRequiredPreferences(api, policy, needs, release, regions, signal)).rows : undefined;
       const preferred = policy?.preferences.filter(p => p.kind === 'preferred' && p.targetKind === 'sku').map(p => p.targetId);
       const selectedStores = regions.includes(preferredStores.region) ? preferredStores.ids : [];
       const suggestions = await proposeDraft(preview.map(row => row.need), api.catalog, regions,
-        selectedStores, signal, preferred, excludedStores(policy));
+        selectedStores, signal, preferred, excludedStores(policy), review);
       if (!signal.aborted) setRows(prior => prior.map((row,i) => row.need === preview[i]?.need && suggestions[i]
-        ? { ...row, proposal: suggestions[i] } : row));
+        ? { ...row, proposal: { ...suggestions[i], policyKey: JSON.stringify(required) } } : row));
     } catch {
       if (!signal.aborted) setError('התאמת המוצרים אינה זמינה כרגע. אפשר לשמור את הצרכים כפי שנכתבו.');
     } finally {
@@ -186,7 +188,8 @@ export function Composer({ initial, target, announce }: { initial: string; targe
             if (!scope) throw new Error('scope_changed');
             const policy = await readPolicy(api, scope, destination?.id, controller.signal);
             const blocked = new Set(excludedStores(policy));
-            if (policy.preferences.some(p => p.kind === 'required') ||
+            const policyKey = JSON.stringify(policy.preferences.filter(p => p.kind === 'required'));
+            if ([...proposed.values()].some(p => p.policyKey !== policyKey) ||
                 [...proposed.values()].some(p => p.pricedStores.every(id => blocked.has(id))))
               throw new Error('review_policy');
           }
