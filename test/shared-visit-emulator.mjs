@@ -60,6 +60,14 @@ test('scoped list access, concurrent offline picks, explicit overage and immutab
   await assert.rejects(g.preferences(),denied);
   await assert.rejects(m.setPreference('another',homePreference),denied);
   await assert.rejects(g.readList('other'),denied);
+  const limited=await actor();
+  const scoped=limited.bind(limited.uid,home);
+  const expiry=new Date(Date.now()+600_000).toISOString();
+  await scoped.accept((await o.invite(limited.uid,'limited',expiry)).data.issuedAt);
+  await o.grantList(list,limited.uid,'read');
+  assert.equal((await scoped.readList(list)).data.name,'קניות');
+  await assert.rejects(scoped.readList('other'),denied);
+  await assert.rejects(scoped.invite(outside.uid,'member',expiry),denied);
   await assert.rejects(x.readList(list),denied);
   const base={name:'חלב',quantity:2,unit:'package',revision:0,operationId:'need-1'};
   await assert.rejects(g.putItem(list,'milk',base),denied);

@@ -577,16 +577,26 @@ function SharedVisitPanel({ services, client, scope, homeId, listId, tripId, vis
     await synchronize();
   }
 
-  async function resolve(keep: boolean) {
+  const [actual, setActual] = useState('');
+  const [confirmedExtra, setConfirmedExtra] = useState(false);
+  const disputed = head?.action === 'pick' && conflict?.visit.state === 'open'
+    ? items.find(row => row.id === head.payload.needId && row.revision === head.payload.needRevision) : undefined;
+  const entered = Number(actual);
+  const validActual = disputed && actual !== '' && Number.isSafeInteger(entered) && entered >= 0 &&
+    entered <= 999999 && (entered <= disputed.quantity || confirmedExtra);
+
+  async function resolve(keep: boolean, manual = false) {
     if (!controller || !head || !cache || !conflict) return;
     const remoteRevision = conflict.visit.revision;
     const need = items.find(row => row.id === head.payload.needId && row.revision === head.payload.needRevision);
+    if (manual && !validActual) return;
     if (keep && (!need || head.action !== 'pick' || conflict.visit.state !== 'open')) {
       throw Object.assign(new Error('review_current_need'), { status: 409 });
     }
     const replacement: VisitCommand | null = keep && need ? {
       kind: 'pick', operationId: crypto.randomUUID(), revision: remoteRevision, needId: need.id,
-      needRevision: need.revision, quantity: Number(head.payload.quantity), excessConfirmed: head.payload.excessConfirmed === true,
+      needRevision: need.revision, quantity: manual ? entered : Number(head.payload.quantity),
+      excessConfirmed: manual ? confirmedExtra : head.payload.excessConfirmed === true,
     } : null;
     await controller.resolve({ localRevision: cache.localRevision, operationId: head.operationId, remoteRevision, replacement });
     setConflict(null);
@@ -603,6 +613,8 @@ function SharedVisitPanel({ services, client, scope, homeId, listId, tripId, vis
         <button className="ac-text-button" onClick={() => void session.run(synchronize)}>סנכרון עכשיו</button> :
         <button className="ac-text-button" onClick={() => void session.run(async () => {
           if (!controller) return;
+          setActual('');
+          setConfirmedExtra(false);
           setConflict(await controller.review());
         })}>סקירת גרסת הביקור בחשבון</button>}
       {conflict && <div className="ac-conflict">
@@ -611,6 +623,19 @@ function SharedVisitPanel({ services, client, scope, homeId, listId, tripId, vis
         <Button tone="secondary" onClick={() => void session.run(() => resolve(false))}>שמירת הגרסה בחשבון</Button>
         {conflict.visit.state === 'open' && head.action === 'pick' && items.some(row => row.id === head.payload.needId && row.revision === head.payload.needRevision) &&
           <Button onClick={() => void session.run(() => resolve(true))}>אישור מחדש של הכמות במכשיר</Button>}
+        {disputed && <div className="ac-form ac-inline-editor">
+          <label>כמות כוללת שנאספה בפועל · {disputed.name}
+            <input type="number" min={0} max={999999} step={1} value={actual}
+              onChange={event => { setActual(event.target.value); setConfirmedExtra(false); }}/>
+          </label>
+          {entered > disputed.quantity && <label className="ac-check">
+            <input type="checkbox" checked={confirmedExtra} onChange={event => setConfirmedExtra(event.target.checked)}/>
+            הכמות הכוללת גבוהה מהכמות המבוקשת
+          </label>}
+          <Button disabled={!validActual || session.busy} onClick={() => void session.run(() => resolve(true, true))}>
+            אישור הכמות הכוללת
+          </Button>
+        </div>}
       </div>}
     </Notice>}
     {current && <>

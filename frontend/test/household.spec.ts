@@ -53,7 +53,8 @@ test('J13 explicit product constraints persist without enabling learning (MZ-06-
   await expect(page.getByText(/הצעות מותאמות אינן זמינות/)).toBeVisible();
 });
 
-test('J14 shared shopping resolves an offline conflict, records payment and enforces revocation (MZ-06-08, MZ-06-09, MZ-06-12)', async ({ browser, page }) => {
+for (const bothOffline of [false,true]) {
+test(bothOffline ? 'HH-T13 two offline shoppers resolve the actual quantity without automatic addition' : 'J14 shared shopping resolves an offline conflict, records payment and enforces revocation (MZ-06-08, MZ-06-09, MZ-06-12)', async ({ browser, page }) => {
   test.skip(!isolated, 'Requires the isolated Auth/Firestore emulator origin.');
   test.setTimeout(60_000);
   const member = await browser.newPage({ baseURL: process.env.MEZOL_E2E_URL });
@@ -84,6 +85,7 @@ test('J14 shared shopping resolves an offline conflict, records payment and enfo
     await page.getByRole('button', { name: 'יצירת רשימה משותפת' }).click();
     await page.getByRole('button', { name: /רשימת בית לבדיקה/ }).click();
     await page.getByLabel('פריט חדש').fill('חלב משותף');
+    if (bothOffline) await page.getByLabel('כמות', {exact: true}).fill('2');
     await page.getByRole('button', { name: 'הוספת פריט' }).click();
     await expect(page.getByRole('button', { name: /חלב משותף/ })).toBeVisible();
 
@@ -105,19 +107,40 @@ test('J14 shared shopping resolves an offline conflict, records payment and enfo
     await member.goto(visit);
     await member.getByRole('button', { name: /חלב משותף/ }).click();
     await member.context().setOffline(true);
-    await member.getByLabel(/כמות שנאספה/).fill('0');
+    await member.getByLabel(/כמות שנאספה/).fill(bothOffline ? '2' : '0');
     await member.getByRole('button', { name: 'שמירת האיסוף' }).click();
     await expect(member.getByText(/1 פעולות ממתינות לסנכרון/)).toBeVisible();
 
     await page.getByRole('button', { name: /חלב משותף/ }).click();
-    await page.getByLabel(/כמות שנאספה/).fill('1');
+    if (bothOffline) await page.context().setOffline(true);
+    await page.getByLabel(/כמות שנאספה/).fill(bothOffline ? '2' : '1');
     await page.getByRole('button', { name: 'שמירת האיסוף' }).click();
-    await expect(page.getByText('נאסף 1 מתוך 1')).toBeVisible();
+    if (bothOffline) {
+      await expect(page.getByText(/1 פעולות ממתינות לסנכרון/)).toBeVisible();
+      await page.context().setOffline(false);
+    }
+    await expect(page.getByText(bothOffline ? 'נאסף 2 מתוך 2' : 'נאסף 1 מתוך 1')).toBeVisible();
     await expect(page.getByText(/פעולות ממתינות לסנכרון/)).toHaveCount(0);
 
     await member.context().setOffline(false);
     await expect(member.getByText(/יש שינוי נוסף בביקור/)).toBeVisible();
     await member.getByRole('button', { name: 'סקירת גרסת הביקור בחשבון' }).click();
+    if (bothOffline) {
+      await expect(member.getByText(/כמות במכשיר 2 · כמות בחשבון 2/)).toBeVisible();
+      const actual = member.getByLabel(/כמות כוללת שנאספה בפועל/);
+      await expect(actual).toHaveValue('');
+      await actual.fill('4');
+      const confirm = member.getByRole('button', {name:'אישור הכמות הכוללת'});
+      await expect(confirm).toBeDisabled();
+      await member.getByLabel(/הכמות הכוללת גבוהה/).check();
+      await confirm.click();
+      await expect(member.getByText(/פעולות ממתינות לסנכרון/)).toHaveCount(0);
+      await member.reload();
+      await expect(member.getByText('נאסף 4 מתוך 2')).toBeVisible();
+      await page.reload();
+      await expect(page.getByText('נאסף 4 מתוך 2')).toBeVisible();
+      return;
+    }
     await expect(member.getByText(/כמות במכשיר 0 · כמות בחשבון 1/)).toBeVisible();
     await member.getByRole('button', { name: 'שמירת הגרסה בחשבון' }).click();
     await expect(member.getByText('נאסף 1 מתוך 1')).toBeVisible();
@@ -140,6 +163,8 @@ test('J14 shared shopping resolves an offline conflict, records payment and enfo
     await member.close();
   }
 });
+
+}
 
 test('J16 account screens fit a narrow viewport, with keyboard focus and dark theme (MZ-06-02, MZ-06-11)', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });

@@ -113,7 +113,15 @@ export async function offlineVisit(device,household,{actorUid,homeId,listId,sess
   }
   // Require the actual remote revision presented to the shopper. Only a newly confirmed command may replace a conflict.
   async function resolve({localRevision,operationId,remoteRevision,replacement=null}) {
+    const cached=await device.read(context);
+    if (cached.blocked || cached.queue[0]?.operationId!==operationId || cached.localRevision!==localRevision)
+      throw fail('refresh_conflict');
     const remoteState=await review();
+    if (!cached.state || !Object.hasOwn(cached.state,'actorGrantAt') ||
+        cached.state.actorGrantAt?.timestampValue!==remoteState.actorGrantAt?.timestampValue) {
+      await device.revoke(context);
+      throw fail('membership_changed',403);
+    }
     if (remoteState.visit.revision!==remoteRevision) throw fail('refresh_conflict');
     const state=replacement?projected(remoteState,replacement):remoteState;
     return device.resolve(context,{localRevision,operationId,state,replacement:replacement && {
