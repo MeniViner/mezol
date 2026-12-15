@@ -1,3 +1,4 @@
+import { RouteCosts } from './RouteCosts';
 import { regionLabel } from '../lists/nearby-region';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -140,9 +141,11 @@ function ReviewPanel({ quote, name, title, onOrder, onConfirm, partial, waiting,
 export default function Planning({ page, session, onConfirm, waiting, remoteNotice }: {
   page: string; session: Session | null; onConfirm: Confirm; waiting: boolean; remoteNotice?: ReactNode;
 }) {
-  const { api, draft, regions, identity, scope, online, mode, setMode } = useApp();
+  const { api, actorKey, draft, regions, identity, scope, online, mode, setMode } = useApp();
   const navigate = useNavigate();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  type ScopeChange = { stores: string[] } | { regions: string[] };
+  const [pendingScope, setPendingScope] = useState<ScopeChange | null>(null);
   const [locks, setLocks] = useState<Record<string, string>>({});
   const [undoLock, setUndoLock] = useState<Record<string, string> | null>(null);
   const [changing, setChanging] = useState<Need | null>(null);
@@ -150,6 +153,7 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
   const [review, setReview] = useState<{ quote: Review; basket: Basket; revision: number; id: string; approvalId?: string } | null>(null);
   const [reviewStale, setReviewStale] = useState(false);
   const [error, setError] = useState('');
+  const [budgetEntry, setBudgetEntry] = useState<{ key: string; value: string }>();
   const [previewBusy, setPreviewBusy] = useState(false);
   const inFlight = useRef(false);
   const location = useLocation();
@@ -162,6 +166,32 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
   const privateCartReview = Boolean(identity && active?.cart?.length && active.remaining.settings.stores.length);
   const quote = usePlanningQuote({ active, enabled: !replan || Boolean(active), directoryOnly: privateCartReview, locks });
   const { policy, grouped, settings, max, directory, selectedStores, availableRegions, planningRegions, selected, holds } = quote;
+  function conflictingNeeds(change: ScopeChange) {
+    return needs.filter(row => {
+      const store = locks[row.id] ?? active?.remaining.lines.find(line => line.id === row.id)?.lockedStoreId;
+      return store && ('regions' in change || !change.stores.includes(store));
+    });
+  }
+  function changeScope(change: ScopeChange, release = false) {
+    const affected = conflictingNeeds(change);
+    if (affected.length && !release) {
+      setPendingScope(change);
+      return;
+    }
+    if (affected.length) {
+      const next = { ...locks };
+      for (const row of affected) next[row.id] = '';
+      setLocks(next);
+    }
+    setUndoLock(null);
+    setPendingScope(null);
+    if ('regions' in change) quote.setRegions(change.regions);
+    else quote.setStores(change.stores);
+  }
+  function closeSettings() {
+    setPendingScope(null);
+    setSettingsOpen(false);
+  }
   const loading = quote.loading || previewBusy;
   const showStale = quote.stale || reviewStale;
   const excluded = excludedStores(policy);
@@ -305,12 +335,21 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
   const full = grouped?.result.single_store_options?.filter(route => route.complete).sort((a, b) => (a.product_estimate_cents ?? Infinity) - (b.product_estimate_cents ?? Infinity)) ?? [];
   const partial = grouped?.result.single_store_options?.filter(route => !route.complete) ?? [];
   const display = page === '/plan' ? chosen : grouped?.result.recommended;
+  const budgetKey = JSON.stringify([actorKey, activeId, draft?.id]);
+  const budget = budgetEntry?.key === budgetKey ? budgetEntry.value : '';
+  const limit = moneyInput(budget);
+  const estimate = estimateValue(display);
   const routeContent = display && grouped ? <>
     <div className={page === '/plan' ? 'shopping-review-price shopping-bordered' : 'shopping-editorial'}>
       <div className="shopping-between">
         <div><span className="shopping-hero-money"><Money cents={estimateValue(display)}/></span> <strong>{page === '/plan' ? 'למוצרים' : storeTitle(display.store_ids, storeName)}</strong></div>
         <Coverage {...coverageOf(display, grouped.groups)}/>
       </div>
+      {limit !== null && Number.isSafeInteger(limit) && estimate !== null && (
+        estimate > limit ? <Notice tone="warning">חריגה מתקציב המוצרים <Money cents={estimate - limit}/></Notice>
+          : display.complete ? <p className="subtle">יתרה בתקציב המוצרים <Money cents={limit - estimate}/></p>
+          : <Notice>הכיסוי חלקי. אי אפשר לקבוע אם הסל עומד בתקציב.</Notice>
+      )}
       {(!display.complete || showStale || !online) && <p className="subtle">{display.complete ? 'אומדן שמור' : 'אומדן חלקי · מחירים חסרים לא נכללים בסכום'}</p>}
       {page === '/compare' && mode === 'convenience' && display.complete && !showStale && online && grouped.result.best_complete_split && <p className="shopping-green-text">אפשר לבדוק את אותו סל בפיצול.</p>}
       {mode === 'split' && display.additional_stop_cost_cents > 0 && <div className="subtle shopping-between"><span>שקלול טרחה על עצירות נוספות</span><Money cents={display.additional_stop_cost_cents}/></div>}
@@ -322,6 +361,8 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
     {page === '/compare' && <>
       {mode === 'split' ? <div className="shopping-section">
         <h2>השוואה לפי מספר הסניפים</h2>
+        <RouteCosts key={budgetKey + grouped.result.approval_id} routes={Object.values(grouped.result.best_by_stop_count ?? {}).filter((route): route is Route => !!route?.complete)}
+          name={storeName} disabled={loading || waiting || !online || showStale} select={stopCount => void preview({ stopCount })}/>
         <div className="shopping-paper">{Object.entries(grouped.result.best_by_stop_count ?? {}).map(([stops, route]) => route && (
           <OfferRow key={stops} route={route} name={storeName} groups={grouped.groups} onReview={() => void preview({ stopCount: Number(stops) })}/>
         ))}</div>
@@ -382,18 +423,18 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
         : <ButtonLink to="/lists">לרשימות</ButtonLink>}
     </div>
     {page === '/plan' && display && <div className="action-bar shopping-actions"><Button disabled={loading || waiting || !online || showStale} onClick={() => void preview(choice)}>לסקירת התוכנית</Button></div>}
-    {settingsOpen && <Sheet title="סניפים והעדפות לקנייה" onClose={() => setSettingsOpen(false)}>
+    {settingsOpen && <Sheet title="סניפים והעדפות לקנייה" onClose={closeSettings}>
       <div className="shopping-stack">
-        {!!availableRegions.length && <label>אזור<select value={planningRegions[0] ?? regions[0] ?? ''} onChange={e => { quote.setRegions(e.target.value ? [e.target.value] : []); setLocks({}); setUndoLock(null); }}>
+        {!!availableRegions.length && <label>אזור<select value={planningRegions[0] ?? regions[0] ?? ''} onChange={e => { changeScope({regions: e.target.value ? [e.target.value] : []}); }}>
           <option value="">בחירת אזור קנייה</option>
           {availableRegions.map(region => <option key={region.id} value={region.id}>{regionLabel(region)}</option>)}
         </select></label>}
         <fieldset className="shopping-fieldset"><legend>מחירונים לסניפים</legend>
           {selected === null && selectedStores.length > 12 && <Notice>יש לבחור עד 12 סניפים.</Notice>}
-          {selectedStores.length > 1 && <Button tone="quiet" onClick={() => { quote.setStores([]); }}>ניקוי הבחירה</Button>}
+          {selectedStores.length > 1 && <Button tone="quiet" onClick={() => { changeScope({stores: []}); }}>ניקוי הבחירה</Button>}
           {(directory?.stores ?? []).map(store => <label className="shopping-check-label" key={store.id}>
             <input type="checkbox" checked={selectedStores.some(row => row.id === store.id)} disabled={excluded.includes(store.id) || active?.receipts.some(receipt => receipt.storeId === store.id)}
-              onChange={event => { quote.setStores(event.target.checked ? [...selectedStores.map(row => row.id), store.id] : selectedStores.filter(row => row.id !== store.id).map(row => row.id)); }}/>
+              onChange={event => { changeScope({ stores: event.target.checked ? [...selectedStores.map(row => row.id), store.id] : selectedStores.filter(row => row.id !== store.id).map(row => row.id) }); }}/>
             <span>{store.name}{store.address && <small className="subtle"> · {store.address}</small>}{excluded.includes(store.id) && <small className="subtle"> · סניף מוחרג</small>}</span>
           </label>)}
           {Boolean(directory?.unresolved) && <p className="subtle">כמה סניפים עדיין ממתינים לאימות זהות ולכן אינם זמינים לבחירה.</p>}
@@ -402,6 +443,9 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
         <label>מספר עצירות מרבי בפיצול<select value={settings.max} onChange={event => { quote.setSettings({ ...settings, max: Number(event.target.value) }); }}>
           {[1,2,3].map(number => <option key={number} value={number}>{number}</option>)}
         </select></label>
+        <label>תקציב למוצרים בלבד (₪)<input dir="ltr" inputMode="decimal" value={budget}
+          onChange={event => setBudgetEntry({ key: budgetKey, value: event.target.value })} /></label>
+        {limit !== null && !Number.isSafeInteger(limit) && <Notice tone="error">יש להזין תקציב תקין.</Notice>}
         <label>שקלול טרחה לעצירה נוספת (₪)<input dir="ltr" inputMode="decimal" value={settings.charges} onChange={event => { quote.setSettings({ ...settings, charges: event.target.value }); }}/></label>
         {identity && <>
           <label className="shopping-check-label"><input type="checkbox" checked={settings.verifiedTerms}
@@ -412,7 +456,11 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
           <p className="subtle">{declaredMemberships.length ? 'התנאים נבדקים בסקירה לחשבון, לפי הסניף והכמות. התשלום הסופי נקבע בקופה.'
             : 'לא נמצאה חברות מוצהרת שמתאימה לסניפים שנבחרו.'}</p>
         </>}
-        <Button onClick={() => setSettingsOpen(false)}>לבדיקת הסניפים</Button>
+        {pendingScope ? <>
+          <Notice tone="warning">שינוי הסניפים מתנגש עם השיוך של {conflictingNeeds(pendingScope).map(row => row.name).join(', ')}. בחירת המוצרים תישמר.</Notice>
+          <Button onClick={() => changeScope(pendingScope, true)}>שחרור השיוך ושינוי הסניפים</Button>
+          <Button tone="secondary" onClick={() => setPendingScope(null)}>ביטול שינוי הסניפים</Button>
+        </> : <Button onClick={closeSettings}>לבדיקת הסניפים</Button>}
       </div>
     </Sheet>}
     {changing && <Sheet title={'שיוך ' + changing.name} onClose={() => setChanging(null)}>
