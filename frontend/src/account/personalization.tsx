@@ -310,8 +310,8 @@ export function StoreSettings({ services, session }: { services: AccountServices
   </AccountFrame>;
 }
 
-type SuggestedItem = { suggestionId: string; name: string; unit: 'package' | 'g'; quantity: number | null; observedPurchases: number; alreadyPresent: boolean; response: string | null };
-type SuggestionResult = { scope: string; revision: number; listRevision: number; consentRevision: number; suggestions: SuggestedItem[] };
+type SuggestedItem = { productId: string; suggestionId: string; name: string; unit: 'package' | 'g'; quantity: number | null; observedPurchases: number; alreadyPresent: boolean | null; response: string | null };
+type SuggestionResult = { scope: string; revision: number; listRevision: number | null; consentRevision: number; suggestions: SuggestedItem[] };
 export function Suggestions({ services, session }: { services: AccountServices; session: AccountSession }) {
   const [lists, setLists] = useState<SourceList[]>([]);
   const [listId, setListId] = useState('');
@@ -324,7 +324,11 @@ export function Suggestions({ services, session }: { services: AccountServices; 
   const allowed = Boolean(session.profile?.profile.consents.learning && session.profile.profile.consents.personalization && !session.record?.queue.length);
 
   useEffect(() => {
-    if (!allowed) return;
+    if (!allowed) {
+      setLists([]);
+      setListId('');
+      return;
+    }
     let valid = true;
     setError('');
     void services.api.read('lists', 'index').then(value => {
@@ -334,29 +338,30 @@ export function Suggestions({ services, session }: { services: AccountServices; 
       setListId(current => available.some(row => row.id === current) ? current : available[0]?.id ?? '');
     }).catch(failure => { if (valid) setError(accountError(failure)); });
     return () => { valid = false; };
-  }, [allowed, services.api]);
+  }, [allowed, services.api, session.profile?.scope]);
 
   useEffect(() => {
     setSuggestions(null);
     setSelected({});
-    if (!allowed || !listId) return;
+    if (!allowed) return;
     let valid = true;
     setLoading(true);
     setError('');
-    void services.api.read('account', 'suggestions', { listId }).then(value => {
+    void services.api.read('account', 'suggestions', listId ? { listId } : {}).then(value => {
       const result = value as SuggestionResult;
       if (valid && result.scope === session.profile?.scope) setSuggestions(result);
     }).catch(failure => { if (valid) setError(accountError(failure)); }).finally(() => { if (valid) setLoading(false); });
     return () => { valid = false; };
-  }, [allowed, listId, refresh, services.api, session.profile?.scope]);
+  }, [allowed, listId, refresh, services.api, session.profile?.scope, session.profile?.profile.consentRevision]);
 
-  const rows = allowed ? suggestions?.suggestions ?? [] : [];
+  const rows = allowed && suggestions && suggestions.scope === session.profile?.scope &&
+    suggestions.consentRevision === session.profile.profile.consentRevision ? suggestions.suggestions : [];
   const qty = (row: SuggestedItem) => row.quantity ?? (row.unit === 'g' ? 100 : 1);
   const count = Object.values(selected).filter(quantity => Number.isInteger(quantity) && quantity > 0).length;
   const name = lists.find(row => row.id === listId)?.name;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!suggestions || !session.profile || !count || !allowed) return;
+    if (!listId || !suggestions || suggestions.listRevision == null || !session.profile || !count || !rows.length) return;
     void session.run(async () => {
       const expected = { ...session.profile, revision: suggestions.revision } as Profile;
       await session.write('apply-recurring', { listId, listRevision: suggestions.listRevision, consentRevision: suggestions.consentRevision,
@@ -380,12 +385,12 @@ export function Suggestions({ services, session }: { services: AccountServices; 
       {error && <Notice tone="error">{error} <button className="ac-text-button" onClick={() => setRefresh(refresh + 1)}>ניסיון חוזר</button></Notice>}
       {loading && <Notice tone="info">טוענים הצעות…</Notice>}
       <form onSubmit={submit}>
-        <Section title="הצעות מהיסטוריית הקניות" action={rows.some(row => !row.alreadyPresent) &&
+        <Section title="הצעות מהיסטוריית הקניות" action={!!listId && rows.some(row => !row.alreadyPresent) &&
           <button className="ac-text-button" type="button" onClick={() => setSelected(Object.fromEntries(rows.filter(row => !row.alreadyPresent).map(row => [row.suggestionId, qty(row)])))}>בחירת הכל</button>}>
           <div className="ac-group">
             {rows.map(row => <div className="ac-suggested ac-group-item" key={row.suggestionId}>
               <div className="ac-row">
-                {!row.alreadyPresent && <input type="checkbox" aria-label={`בחירת ${row.name}`} checked={row.suggestionId in selected}
+                {listId && !row.alreadyPresent && <input type="checkbox" aria-label={`בחירת ${row.name}`} checked={row.suggestionId in selected}
                   onChange={e => {
                     const next = { ...selected };
                     if (e.target.checked) next[row.suggestionId] = qty(row);
@@ -404,7 +409,13 @@ export function Suggestions({ services, session }: { services: AccountServices; 
                     onClick={() => setSelected({ ...selected, [row.suggestionId]: Math.min(999999, selected[row.suggestionId] + (row.unit === 'g' ? 100 : 1)) })}>+</button>
                 </div>}
               </div>
-              {manage && !row.alreadyPresent && suggestions && session.profile && <div className="ac-suggestion-feedback">
+              {manage && suggestions && session.profile && <div className="ac-suggestion-feedback">
+                {row.response !== 'accept' && !session.profile.profile.preferences.some(pref => pref.targetKind === 'sku' && pref.targetId === row.productId) &&
+                  <button type="button" className="ac-text-button" disabled={session.busy} onClick={() => void session.run(async () => {
+                    await session.write('feedback', { suggestionId: row.suggestionId, consentRevision: suggestions.consentRevision,
+                      response: 'accept', rememberAsFavorite: true }, { ...session.profile!, revision: suggestions.revision });
+                    setRefresh(current => current + 1);
+                  })}>שמירה כמוצר מועדף</button>}
                 {(['defer', 'reject'] as const).map(response => <button key={response} type="button" className="ac-text-button"
                   onClick={() => void session.run(async () => {
                     await session.write('feedback', { suggestionId: row.suggestionId, consentRevision: suggestions.consentRevision, response },
@@ -417,7 +428,7 @@ export function Suggestions({ services, session }: { services: AccountServices; 
           </div>
         </Section>
         {rows.length > 0 && <button type="button" className="ac-text-button" aria-expanded={manage} onClick={() => setManage(!manage)}>ניהול הצעות</button>}
-        <div className="ac-sticky-actions"><Button type="submit" disabled={session.busy || !count || !allowed}>{count ? `הוספה לרשימה (${count})` : 'בחרו פריטים להוספה'}</Button></div>
+        <div className="ac-sticky-actions"><Button type="submit" disabled={session.busy || !listId || !count || !allowed}>{count ? `הוספה לרשימה (${count})` : 'בחרו פריטים להוספה'}</Button></div>
       </form>
     </>}
   </AccountFrame>;
