@@ -172,3 +172,7 @@ export function normalizeSelectionLookup(lookup) {
     return { product_id: lookup.product_id, regions: [...regions] };
   invalid();
 }
+
+export function normalizePercentText(text) {
+  return text.replace(/(\d+(?:[.,]\d+)?)\s+אחוז(?:ים)?(?=\s|$)/gu, '$1%');
+}
