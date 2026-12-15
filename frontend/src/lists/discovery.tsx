@@ -265,6 +265,7 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
   const [loading, setLoading] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState('');
+  const [visibleCount, setVisibleCount] = useState(12);
   const queryVersion = useRef(0);
   const knownRelease = useRef<string | undefined>(undefined);
   const [picker, setPicker] = useState(false);
@@ -286,7 +287,7 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
     const version = ++queryVersion.current;
     setLoading(true);
     setError('');
-    api.catalog({ operation: 'discover', text: submitted, limit: 12,
+    api.catalog({ operation: 'discover', text: submitted, limit: 60,
       ...(area.scope && { regions: [area.scope] }), ...(page && { cursor: page }),
       ...(inherited || selectedCount ? { requirements: { ...selected, ...inherited } } : {}),
     }, { signal: controller.signal, fallbackRelease: knownRelease.current }).then(value => {
@@ -332,6 +333,7 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
       return;
     }
     setPage('');
+    setVisibleCount(12);
     setResult(undefined);
     setSubmitted(query);
     setRefresh(i => i + 1);
@@ -399,12 +401,16 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
         </div>)}</div>
       </Section>}
       {resultRows.length > 0 && <Section title="תוצאות בקטלוג">
-        <div className="mz-item-list">{resultRows.map(({ product, eligible_for_selection }) => {
+        <div className="mz-item-list">{resultRows.slice(0, visibleCount).map(({ product, eligible_for_selection }) => {
           const link = lookupLink(product, { target, needId, scope: area.scope, q: submitted, filters: selected, stores: area.selected });
           return <ResultProduct key={product.id} product={product} link={link} eligible={eligible_for_selection}
             action={eligible_for_selection && <ButtonLink tone="secondary" to={link} aria-label={'בחירת ' + product.name}><Icon name="add" /></ButtonLink>} />;
         })}</div>
-        {result?.has_more && result.next_cursor && <Button disabled={loading} tone="quiet" onClick={() => setPage(result.next_cursor ?? '')}>עוד תוצאות</Button>}
+        {(visibleCount < resultRows.length || (result?.has_more && result.next_cursor)) &&
+          <Button disabled={loading} tone="quiet" onClick={() => {
+            if (visibleCount >= resultRows.length && result?.next_cursor) setPage(result.next_cursor);
+            setVisibleCount(count => count + 12);
+          }}>עוד תוצאות</Button>}
       </Section>}
       {submitted === text.trim() && !loading && result && !resultRows.length && <Notice tone="info">לא נמצאו מוצרים מתאימים. אפשר לשנות את החיפוש או לשמור צורך פתוח.</Notice>}
       {!submitted && !text && <p className="subtle">חפשו מוצר לפי שם, או סרקו את הברקוד שעל האריזה.</p>}

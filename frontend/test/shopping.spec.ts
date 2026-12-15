@@ -108,6 +108,11 @@ test('J10 two completed visits show ₪99 of reported payments separately from t
   await expect(page.getByRole('heading', { name: 'קנייה שהושלמה' })).toBeVisible();
   await expect(page.getByText('₪99', { exact: true })).toBeVisible();
   await expect(page.getByText('₪96', { exact: true })).toBeVisible();
+  await page.context().setOffline(true);
+  await page.reload();
+  await expect(page.getByText('סניף א׳', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('סניף ב׳', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('₪99', { exact: true })).toBeVisible();
 });
 
 test('J10 offline carryover keeps the reported payment scope and only reopens unpaid items', async ({ page, context }) => {

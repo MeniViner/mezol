@@ -287,3 +287,13 @@ test('Hebrew discovery ranks the product ahead of flavored foods and accessories
   assert.deepEqual(result.data.candidates.map(row => row.product.id[0]), ['2','1','3','0']);
   assert.equal(result.data.open_need.product_id, null);
 });
+
+test('grocery queries demote non-food uses without hiding explicit requests', async () => {
+  const names = ['שמן זית למאור','שמן זית כתית','חטיף בטעם שמן זית'];
+  const execute = async () => ({ status: 200, data: { products: names.map(name => ({name})) } });
+  for (const [text, first] of [['שמן זית',1],['שמן זית למאור',0]]) {
+    const result = await discover({operation:'discover',text}, execute);
+    assert.equal(result.data.candidates[0].product.name,names[first]);
+    assert.equal(result.data.candidates.length,3);
+  }
+});

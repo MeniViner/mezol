@@ -42,6 +42,10 @@ function ReadOnlyHistory({ device, contexts, storeName, readSession, restore }: 
   const id = splitPath(pathname)[1];
   const [history, setHistory] = useState<History>({ items: [], nextCursor: null });
   const [view, setView] = useState<Session | null>(null);
+  function receiptStoreName(storeId: string | null) {
+    const purchase = view && contexts?.byId[view.sessionId];
+    return storeId && purchase?.storeNames?.[storeId] || storeName(storeId);
+  }
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
@@ -85,7 +89,7 @@ function ReadOnlyHistory({ device, contexts, storeName, readSession, restore }: 
           <p className="subtle">תכנון מקורי <Money cents={view.totals.original.totalCents}/></p>
           {view.totals.receiptsWithoutAmount > 0 && view.totals.knownPaidCents != null && <p>סכום שדווח בחלק מהביקורים <Money cents={view.totals.knownPaidCents}/></p>}
         </section>
-        {view.receipts.length > 0 && <Receipts receipts={view.receipts} storeName={storeName}/>}
+        {view.receipts.length > 0 && <Receipts receipts={view.receipts} storeName={receiptStoreName}/>}
         {view.remainderSessionId && <ButtonLink to={shoppingPath('/shop', view.remainderSessionId)}>פתיחת הקנייה הבאה</ButtonLink>}
         <Button tone="secondary" onClick={() => setRestoreOpen(true)}>ליצור רשימה חדשה מהקנייה</Button>
         <p className="subtle">מעתיק צרכים וכמויות בלי המחירים או סימוני האיסוף הקודמים.</p>
