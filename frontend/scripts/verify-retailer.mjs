@@ -59,7 +59,7 @@ function verifyLabel(product, expected) {
   }
   assert(!/בטעם|למאור|פורצלן|להדלקת/u.test(product.name));
 }
-async function run(n) {
+async function run(n, varieties = null) {
   let plan, input;
   const approved = new Map();
   const page = await browser.newPage();
@@ -90,16 +90,34 @@ async function run(n) {
   try {
     await page.goto(base + '/add');
     await page.getByRole('textbox', { name: 'מה צריך לקנות?' }).fill(
-      bench
+      varieties ? varieties.join(', ') : bench
         .slice(0, n)
         .map((q) => q.text)
         .join(', '),
     );
     await btn('סקירת רשימת המוצרים').click();
     await btn('הוספת ' + n + ' פריטים לרשימה').waitFor();
-    assert.equal(await page.getByRole('checkbox', { checked: true }).count(), n);
+    await page.getByRole('button', { name: 'המשך בלי התאמות' }).waitFor({state: 'hidden'});
+    assert.equal(await page.getByRole('checkbox', { checked: true }).count(), varieties ? n - 2 : n);
     await btn('הוספת ' + n + ' פריטים לרשימה').click();
     await page.waitForURL(/\/(?:list|home|$)/, { timeout: 40000 });
+    if (varieties) {
+      assert.equal(approved.size, n - 2);
+      const products = [...approved.values()].map(p => p.name.replace(/[׳״"']/gu, ''));
+      for (const text of varieties) {
+        const terms = text.replace('2 חלב 1 אחוז', 'חלב 1%').split(' ');
+        const matching = products.filter(name => terms.every(term => name.includes(term)));
+        if (['שוקולד חלב', 'קינואה לבנה'].includes(text)) assert.equal(matching.length, 0);
+        else assert(matching.length, text);
+      }
+      assert(!products.some(title => /גזר|ואדומה|אגוז|פיסטוק/u.test(title)));
+      await page.goto(base + '/list');
+      await page.reload();
+      for (const pending of ['שוקולד חלב', 'קינואה לבנה'])
+        await page.getByRole('button', { name: 'עריכת כמות ' + pending }).waitFor();
+      console.log('VARIETIES', n, approved.size, 'open', n - approved.size);
+      return;
+    }
     await page.goto(base + '/compare');
     await btn(/פיצול/).click();
     await btn('בחירת סניפים').click();
@@ -237,6 +255,8 @@ try {
   });
   base = 'http://127.0.0.1:' + web.httpServer.address().port;
   browser = await chromium.launch({ channel: process.env.MEZOL_E2E_BUNDLED_CHROMIUM ? undefined : 'chrome' });
+  const varieties = JSON.parse(await readFile(new URL('../test/household-varieties.json', import.meta.url)));
+  await run(varieties.length, varieties);
   for (const n of [6, 15, 30]) await run(n);
 } finally {
   await browser?.close();

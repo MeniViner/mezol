@@ -245,7 +245,7 @@ test('branch price history pages stay within the selected release and stores', a
       release_id: calls === 3 ? 'a'.repeat(64) : value.release_id,
       has_more: calls === 1, next_cursor: calls === 1 ? 'next' : null,
       events: [{ store_id: calls === 4 ? 'outside' : request.store_ids[0], observed_at: '2026-12-01T12:00:00Z',
-        before_cents: 100, after_cents: 1100 + calls, same_basis: true }] } });
+        before_cents: 100, after_cents: 1100 + calls, same_basis: calls !== 2 }] } });
   });
   await page.goto('/scan');
   await page.getByRole('textbox', { name: 'הזנת מספר ברקוד' }).fill(fixture.products.milk.gtin!);
@@ -256,6 +256,9 @@ test('branch price history pages stay within the selected release and stores', a
   await page.getByRole('button', { name: 'טעינת מחירים נוספים' }).click();
   await expect(page.getByText(/11\.01/)).toBeVisible();
   await expect(page.getByText(/11\.02/)).toBeVisible();
+  await expect(page.getByText(/עלייה של/)).toHaveCount(1);
+  await expect(page.getByText(/עלייה של/)).toContainText('10.01');
+  await expect(page.getByText('אין בסיס להשוואה לתצפית הקודמת')).toBeVisible();
   for (const rejected of [3, 4]) {
     await history.click();
     await expect(page.getByText('המחירון או הסניפים השתנו. רעננו את פרטי המוצר.')).toBeVisible();

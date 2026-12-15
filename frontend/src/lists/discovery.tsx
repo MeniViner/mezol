@@ -12,6 +12,14 @@ import { readPolicy } from '../shopping/preferences';
 import { retailerForStore } from '../shopping/planning-quote';
 
 type S = components['schemas'];
+
+function HistoricalChange({ event }: { event: S['HistoryReply']['events'][number] }) {
+  const { before_cents: before, after_cents: after } = event;
+  if (event.identity_transition || event.same_basis !== true || before == null || after == null)
+    return <small className="subtle">אין בסיס להשוואה לתצפית הקודמת</small>;
+  if (before === after) return <small className="subtle">ללא שינוי במחיר</small>;
+  return <small className="subtle">מחיר קודם <Money cents={before} /> · {after > before ? 'עלייה' : 'ירידה'} של <Money cents={Math.abs(after - before)} /></small>;
+}
 type Product = S['Product'];
 type Requirements = S['Requirement'];
 type ProductReply = { product: Product | null; state: 'found' | 'not_listed_in_regions'; listed_regions: string[] };
@@ -959,7 +967,10 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
           : !history.events.length ? <p className="subtle">לא נמצאו תצפיות מחיר בתחום.</p> :
             <div className="mz-hairline">{history.events.map((event, i) => <div className="mz-list-link" key={event.store_id + event.observed_at + i}>
               <div className="grow mz-list-stack-4"><strong>{history.stores[event.store_id]?.name || 'סניף'}</strong>
-                <small className="subtle">{toDate(event.observed_at)}</small></div><Money cents={event.after_cents} />
+                <small className="subtle">{toDate(event.observed_at)}</small>
+                <HistoricalChange event={event} /></div>
+              {event.identity_transition === 'left' || event.after_cents == null
+                ? <span className="subtle">אין מחיר להשוואה</span> : <Money cents={event.after_cents} />}
             </div>)}</div>}
         {history.has_more && history.next_cursor && <Button tone="quiet" disabled={pending}
           onClick={() => readSupplement('history', history.next_cursor!)}>טעינת מחירים נוספים</Button>}
