@@ -10,9 +10,9 @@ from serving import model
 UNKNOWN = {"", "unknown", "לא ידוע", "לא ידועה", "לא צוין", "ללא מידע"}
 REGULATED = re.compile(r"(?:(?:ה?פריט|ה?מוצר|ה?מחיר) )?בפיקוח(?: מחירים)?")
 COMPANY = re.compile(r'\s+בע["״]?מ$')
-MULTIPLE = re.compile(r"\d\s*[x×*]\s*\d|מארז|שישיי?ה", re.I)
+MULTIPLE = re.compile(r"\d\s*(?:[x×*]|איקס)\s*\d|מארז|שישיי?ה|רביעיי?ה|שלישיי?ה|זוגייה", re.I)
 PERCENT = re.compile(r"(?<!\d)([0-9]{1,3}(?:[.,][0-9]+)?)\s*%")
-PRINTED_SIZE = re.compile(r"""(?:^|\s)([0-9]+(?:[.,][0-9]+)?)\s*([a-zא-ת"׳״']+)(?=\s|$)""", re.I)
+PRINTED_SIZE = re.compile(r"""(?:^|[\s(])([0-9]+(?:[.,][0-9]+)?)\s*([a-zא-ת"׳״']+)(?=[\s),;]|$)""", re.I)
 UNIT_ALIASES = {"ליטרים": "ליטר", "גרמים": "גרם", "יחי": "יחידה"}
 
 
@@ -80,6 +80,12 @@ def variants(product):
     }
 
 
+def title_conflict(name, size):
+    printed = (package_size({"quantity": q.replace(",", "."), "quantity_unit": u})
+               for q, u in PRINTED_SIZE.findall(name))
+    return size is not None and any(p and p != size for p in printed)
+
+
 def compatible(left, right, *, posting=False):
     """Check duplicate v1 IDs, allowing compact postings with fewer fields."""
     if left == right:
@@ -97,6 +103,11 @@ def compatible(left, right, *, posting=False):
         return False
     if size is None and any(left.get(k) != right.get(k) for k in ("quantity", "quantity_unit")):
         return False
+    if pack_count(left) == 1:
+        for record in (left, right):
+            name = record.get("name") or ""
+            if MULTIPLE.search(name) or title_conflict(name, size):
+                return False
     return variants(left) == variants(right)
 
 
@@ -112,9 +123,7 @@ def identity_facts(product, offer):
     # count nor treat it as total commercial net content.
     name = product.get("name") or ""
     single = product.get("weighted") is False and count == 1 and not MULTIPLE.search(name)
-    printed = (package_size({"quantity": q.replace(",", "."), "quantity_unit": u})
-               for q, u in PRINTED_SIZE.findall(name))
-    contradiction = single and size is not None and any(p and p != size for p in printed)
+    contradiction = single and title_conflict(name, size)
     net = size if single and not contradiction else None
     if not gtin:
         reason = "scoped"

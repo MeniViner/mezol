@@ -126,7 +126,6 @@ test('inactive provenance cannot refresh shelf validity, leak into replies or ov
   const request = { operation: 'stores', regions: ['ashkelon'] };
   const legacy = await open().execute(request);
   assert.equal(legacy.status, 200);
-  pointer.partition_provenance_v1 = { status: 'partial' };
   pointer.regions.ashkelon.partition_provenance_v1 = {
     status: 'failed', retained: true, price_baseline_at: timestamp, failure_code: 'test_internal_only'
   };

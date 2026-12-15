@@ -70,9 +70,9 @@ export function comparableContent(product) {
   const title = String(product.name ?? '');
   if (!content || product.quantity_in_package_raw ||
       (scoped && (reportedCount(product) !== 1 || product.weighted !== false)) ||
-      /מארז|שישיי?ה|\d\s*[x×*]\s*\d/iu.test(title)) return null;
+      /מארז|שישיי?ה|רביעיי?ה|שלישיי?ה|זוגייה|\d\s*(?:[x×*]|איקס)\s*\d/iu.test(title)) return null;
   // A title may contradict a declaration. It can never fill a missing unit.
-  for (const match of title.matchAll(/(?:^|\s)(\d+(?:[.,]\d+)?)\s*([a-zא-ת"׳״']+)(?=\s|$)/giu)) {
+  for (const match of title.matchAll(/(?:^|[\s(])(\d+(?:[.,]\d+)?)\s*([a-zא-ת"׳״']+)(?=[\s),;]|$)/giu)) {
     const printed = baseSize({ quantity: match[1].replace(',', '.'), quantity_unit: match[2] });
     if (printed && (printed.unit !== content.unit || printed.quantity !== content.quantity)) return null;
   }
