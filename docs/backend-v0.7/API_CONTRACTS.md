@@ -2,6 +2,16 @@
 
 Load the SDK from `/api/sdk/v1/client.mjs` on the application origin. The bundled contract at `GET /api/contract/v1/openapi.json` contains the regional data, image grants, route estimates and all owner-scoped HTTP operations, with local references. Private SDK methods unwrap `{success:true,data:…}`. Public release queries return `schema_version`, `release_id` and `source_context` directly. [OpenAPI 3.1](openapi.json) · [SDK](../../sdk/client.mjs) · [Local setup and first journey](INTEGRATION_GUIDE.md)
 
+## Runtime provenance
+
+`GET /healthz` keeps the `{success:true,data:{ok:true}}` envelope. It can include `build_sha`, `image_digest` and the currently available managed retailer publication in `data_release`. The probe reads in-process state and stays healthy when the reader or feed is unavailable. In cloud mode the existing authenticated `/readyz` checks the reader and private storage, keeps the legacy `revision` field and reports an error if its release changes during the probe.
+
+Successful `basket`, `plan_basket`, `resolve_intent` and `alternatives` responses can include the same optional fields at the top level. A quote's `data_release` matches its own `release_id`, even when the current health snapshot has advanced. Release identity does not change the validity of a price or observation. Missing or invalid build configuration is omitted. The source SHA comes from `MEZOL_IMAGE_REVISION` or, when unset, `RENDER_GIT_COMMIT`. Set `MEZOL_RUNNING_IMAGE_DIGEST` only from the provider's verified running image, and update or clear it when the image changes.
+
+`review_release` retains HTTP 200 and requires fresh shopper approval. The serving API marks these replies with the `release_review` Server-Timing entry. It rejects malformed quote release data with 503 and `provenance_invalid`. The SDK accepts old envelopes and rejects malformed or contradictory provenance as `incompatible_contract`. Prices are excluded from SDK fallback caching.
+
+The producer and SDK can roll out independently. No persisted state or feed schema migration is required. To roll back the producer, return to the prior server artifact. The SDK continues accepting the prior v1 wire format.
+
 ## Discover and select a product
 
 | Operation under `POST /api/serving/v1` | What the frontend receives |
