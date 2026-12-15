@@ -7,7 +7,7 @@ import {
 } from './contexts';
 import { Button, ButtonLink, Icon, Money, Notice, Page, Sheet, TopBar } from '../ui';
 import Planning, { formatQuantity, friendlyError, localDate, storeLabel } from './Planning';
-import { Receipts, VisitScreens } from './Visit';
+import { PaymentDifference, Receipts, VisitScreens } from './Visit';
 import {
   asMigratablePurchase, discardRemoteConflict, guestHistory, isPurchaseAcknowledged, openStores, queueRemote,
   readGuest, readRemote, refreshRemote, retainGuestCart, retryRemote, scopedLines, unpaidLines, writeGuest, type Device,
@@ -77,6 +77,8 @@ function ReadOnlyHistory({ device, contexts, storeName, readSession, restore }: 
     return () => { valid = false; };
   }, [device, id, history.items[0]?.sessionId, online]);
 
+  const completedStops = view?.receipts.filter(receipt => receipt.items.length) ?? [];
+  const reportedStops = completedStops.filter(receipt => receipt.paidCents != null);
   return <Page className="shopping-page"><TopBar title="היסטוריית קניות" back={id ? '/history' : '/account'}/>
     <div className="shopping-stack">
       {error && <Notice tone="error">{error}</Notice>}
@@ -87,7 +89,8 @@ function ReadOnlyHistory({ device, contexts, storeName, readSession, restore }: 
           <div className="shopping-amount-label"><span className="shopping-hero-money">{view.totals.actualPaidCents == null ? 'לא הוזן סכום מלא' : <Money cents={view.totals.actualPaidCents}/>}</span>
             {view.totals.actualPaidCents !== null && <span className="subtle">שולם לפי דיווח</span>}</div>
           <p className="subtle">תכנון מקורי <Money cents={view.totals.original.totalCents}/></p>
-          {view.totals.receiptsWithoutAmount > 0 && view.totals.knownPaidCents != null && <p>סכום שדווח בחלק מהביקורים <Money cents={view.totals.knownPaidCents}/></p>}
+          <PaymentDifference session={view}/>
+          {view.totals.receiptsWithoutAmount > 0 && view.totals.knownPaidCents != null && <p>סכום שדווח בחלק מהביקורים <Money cents={view.totals.knownPaidCents}/> · {reportedStops.length}/{completedStops.length} ביקורים</p>}
         </section>
         {view.receipts.length > 0 && <Receipts receipts={view.receipts} storeName={receiptStoreName}/>}
         {view.remainderSessionId && <ButtonLink to={shoppingPath('/shop', view.remainderSessionId)}>פתיחת הקנייה הבאה</ButtonLink>}

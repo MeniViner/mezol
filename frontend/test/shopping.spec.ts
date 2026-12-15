@@ -25,6 +25,8 @@ test('J01/J08/J10 guest can collect with no price, recover offline and close wit
   await expect(page).toHaveURL(/\/shop/);
   await page.getByRole('button', { name: 'סימון איסוף: לחם ביתי' }).click();
   await expect(page.getByRole('button', { name: 'החזרה למדף: לחם ביתי' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.shopping-progress')).toContainText('אומדן עגלה חלקי');
+  await expect(page.locator('.shopping-progress')).not.toContainText('₪0');
   await context.setOffline(true);
   await expect(page.getByText(/אין חיבור|ללא חיבור|לא מקוון|Offline/).first()).toBeVisible();
   await context.setOffline(false);
@@ -75,7 +77,9 @@ test('J06 moving milk to an explicit store changes the estimate to ₪98 and und
   await expect(estimate).toHaveText('₪96');
 });
 
-test('J10 two completed visits show ₪99 of reported payments separately from the ₪96 quote', async ({ page }) => {
+for (const completePayment of [true, false]) {
+test(completePayment ? 'J10 two completed visits show ₪99 of reported payments separately from the ₪96 quote'
+  : 'CO-04 missing second payment stays partial even after offline reload', async ({ page }) => {
   test.skip(!process.env.MEZOL_E2E_FIXTURE_FILE, 'Requires the canonical r7 fixture.');
   await seedCanonicalBasket(page, await fixtureFile());
   await page.goto('/compare');
@@ -98,7 +102,12 @@ test('J10 two completed visits show ₪99 of reported payments separately from t
     }
     await page.getByRole('link', { name: 'סיום בסניף', exact: true }).click();
     await page.getByRole('link', { name: /המשך לסיום ב/ }).click();
-    await page.getByPlaceholder('הסכום הכולל בקופה ₪').fill(amount);
+    const field = page.getByPlaceholder('הסכום הכולל בקופה ₪');
+    await expect(field).toHaveValue('');
+    if (branch === 'א׳' || completePayment) {
+      await field.fill(amount);
+      await page.getByLabel('מה כלל התשלום?').selectOption('collected_items');
+    }
     await page.getByRole('button', { name: 'אישור סיום בסניף' }).click();
     if (branch === 'א׳') await page.getByRole('button', { name: 'פתיחת סניף ב׳' }).click();
   }
@@ -106,14 +115,30 @@ test('J10 two completed visits show ₪99 of reported payments separately from t
   await page.getByRole('button', { name: 'סיום קנייה ושמירה בהיסטוריה' }).click();
   await page.getByRole('link', { name: 'להיסטוריית הקניות' }).click();
   await expect(page.getByRole('heading', { name: 'קנייה שהושלמה' })).toBeVisible();
+  if (!completePayment) {
+    await page.context().setOffline(true);
+    await page.reload();
+    await expect(page.getByText('לא הוזן סכום מלא')).toBeVisible();
+    const partial = page.getByText(/סכום שדווח בחלק/);
+    await expect(partial).toContainText('₪68');
+    await expect(partial).toContainText('1/2 ביקורים');
+    await expect(page.getByText(/התשלום המדווח גבוה|התשלום המדווח נמוך|₪98/)).toHaveCount(0);
+    return;
+  }
   await expect(page.getByText('₪99', { exact: true })).toBeVisible();
   await expect(page.getByText('₪96', { exact: true })).toBeVisible();
+  await expect(page.getByText(/התשלום המדווח גבוה/)).toContainText('₪3');
+  await expect(page.getByText(/6\/6 צרכים/)).toBeVisible();
+  await expect(page.getByText('₪68', { exact: true })).toBeVisible();
+  await expect(page.getByText('₪31', { exact: true })).toBeVisible();
   await page.context().setOffline(true);
   await page.reload();
   await expect(page.getByText('סניף א׳', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('סניף ב׳', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('₪99', { exact: true })).toBeVisible();
 });
+
+}
 
 test('J10 offline carryover keeps the reported payment scope and only reopens unpaid items', async ({ page, context }) => {
   await page.goto('/');
@@ -202,4 +227,49 @@ test('SH-03/04/06 partial picks survive reload and hiding collected rows never r
   await expect(progress.locator('.shopping-green-text')).toHaveText(/₪9\.60?$/);
   await expect(page.getByText(/עודף 200 גרם/)).toBeVisible();
   await expect(page.getByText(/הפרש מול אומדן לסל שקול/)).toHaveCount(0);
+});
+
+test('two separate needs for the same milk preserve the reviewed shelf total and independent picks', async ({page}) => {
+  test.skip(!process.env.MEZOL_E2E_FIXTURE_FILE, 'Requires r7');
+  await seedCanonicalBasket(page, await fixtureFile(), true);
+  await page.goto('/compare');
+  await page.getByRole('button', { name: /פיצול/ }).click();
+  await page.getByRole('link', { name: 'לעריכת התוכנית' }).click();
+  await page.getByRole('button', { name: 'לסקירת התוכנית', exact: true }).click();
+  await expect(page.locator('.shopping-hero-money').first()).toHaveText('₪96');
+  await page.getByRole('button', { name: 'אישור ותחילת קנייה' }).click();
+  const progress = page.locator('.shopping-progress');
+  await expect(progress).toContainText('אומדן לסניף ₪66');
+  for (const [name, amount] of [['חלב נוסף', '7'], ['חלב 3% ליטר', '14']]) {
+    await page.getByRole('button', { name: 'סימון איסוף: ' + name, exact: true }).click();
+    await expect(progress.locator('.shopping-green-text')).toHaveText('בעגלה ₪' + amount);
+    await page.reload();
+    await expect(progress.locator('.shopping-green-text')).toHaveText('בעגלה ₪' + amount);
+  }
+});
+
+test('CO-10 invalid payments and unconfirmed zero leave the visit open', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('textbox', {name: /מה חסר/}).fill('לחם ביתי');
+  await page.getByRole('button', {name: 'הוספת מוצר', exact: true}).click();
+  await page.getByRole('link', {name: 'השוואת הקנייה', exact: true}).click();
+  await page.getByRole('button', {name: 'קנייה מהרשימה ללא מחירון'}).click();
+  await page.getByRole('checkbox', {name: 'להמשיך עם הצרכים הפתוחים'}).check();
+  await page.getByRole('button', {name: 'אישור ותחילת קנייה'}).click();
+  await page.getByRole('button', {name: 'סימון איסוף: לחם ביתי'}).click();
+  await page.getByRole('link', {name: 'סיום בסניף', exact: true}).click();
+  await page.getByRole('link', {name: /המשך לסיום ב/}).click();
+  const field = page.getByPlaceholder('הסכום הכולל בקופה ₪');
+  const close = page.getByRole('button', {name: 'אישור סיום בסניף'});
+  await expect(field).toHaveValue('');
+  for (const invalid of ['-1', '2.555', '0']) {
+    await field.fill(invalid);
+    await close.click();
+    await expect(page.getByText(/יש לבדוק את התשלום/)).toBeVisible();
+    await expect(field).toHaveValue(invalid);
+  }
+  await page.getByRole('checkbox', {name: /שילמתי ₪0 בפועל/}).check();
+  await close.click();
+  await expect(page).toHaveURL(/summary/);
+  await expect(page.locator('.shopping-hero-money')).toHaveText('₪0');
 });

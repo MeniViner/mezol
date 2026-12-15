@@ -16,13 +16,18 @@ export async function fixtureFile(): Promise<Fixture> {
   return JSON.parse(await readFile(path, 'utf8')) as Fixture;
 }
 
-export async function seedCanonicalBasket(page: Page, fixture: Fixture) {
+export async function seedCanonicalBasket(page: Page, fixture: Fixture, splitMilk = false) {
   await page.goto('/');
   await page.waitForFunction(() => !!localStorage.getItem('mezol-v07:fixture:guest'));
   const items = spec.lines.map(row => ({
     id: row.id, name: row.name, quantity: row.quantity, unit: row.unit,
     productId: fixture.products[row.id].product_id, kind: 'exact',
   }));
+  if (splitMilk) {
+    const milk = items.find(row => row.id === 'milk')!;
+    milk.quantity = 1;
+    items.push({ ...milk, id: 'second-milk', name: 'חלב נוסף' });
+  }
   await page.evaluate(async items => {
     const clientPath = '/api/sdk/v1/client.mjs';
     const { guestLibrary, openOfflineShopping } = await import(clientPath);

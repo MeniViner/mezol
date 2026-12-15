@@ -166,14 +166,20 @@ test('moving a partial need keeps its collected quantity at the original visit',
   await page.getByRole('link', { name: 'המוצר חסר' }).click();
   await page.getByRole('radio', { name: /להעביר לסניף ב׳/ }).check();
   await page.getByRole('button', { name: 'לסקירת ההעברה' }).click();
+  await expect(page.getByRole('dialog').getByText('₪97', {exact: true})).toBeVisible();
   await page.getByRole('button', { name: 'אישור יתרת הקנייה' }).click();
   await expect(page.getByRole('button', { name: 'החזרה למדף: חלב 3% ליטר' })).toBeVisible();
+  await expect(page.locator('.shopping-progress')).toContainText('אומדן לסניף ₪59');
+  await expect(page.locator('.shopping-progress')).toContainText('בעגלה ₪7');
   await page.getByRole('button', { name: 'אפשרויות קנייה' }).click();
   await page.getByRole('link', { name: 'סניפים ויתרה' }).click();
   await page.getByRole('button', { name: 'שינוי או דילוג' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'סניף ב׳', exact: true }).click();
   await page.getByRole('button', { name: 'פתיחת סניף ב׳' }).click();
   await expect(page.getByRole('button', { name: 'סימון איסוף: חלב 3% ליטר' })).toBeVisible();
+  await expect(page.locator('.shopping-progress')).toContainText('אומדן לסניף ₪38');
+  await page.getByRole('button', { name: 'סימון איסוף: חלב 3% ליטר' }).click();
+  await expect(page.locator('.shopping-progress')).toContainText('בעגלה ₪8');
 });
 
 test('lost checkout response retries the same operation without duplicating the payment', async ({ page }) => {

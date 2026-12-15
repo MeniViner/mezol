@@ -126,3 +126,12 @@ test('mandatory variants require fresh explicit evidence and cannot override the
   expect((await review()).rows[0].requirements).toEqual({tuna_medium: 'water'});
   expect((await review({tuna_medium: 'oil'})).held).toEqual(['חלב']);
 });
+
+test('grouped guest lines preserve whole agorot without sharing a conditional discount', () => {
+  const changes = ['first','second'].map(id => ({...planned[0], id, quantity: 500, unit: 'g' as const, productId: 'b'.repeat(32)}));
+  const plan = (estimate_cents: number) => guestPlan({changes}, undefined, {
+    assignments: [{line_index: 0, store_id: 'a', unit_price_cents: 999, shelf_cents: 999, estimate_cents, source_timestamp: '2026-12-01T12:00:00Z'}],
+  } as import('./model').Route);
+  expect(plan(999).lines.map(line => line.estimateCents)).toEqual([500,499]);
+  expect(plan(899).lines.map(line => line.estimateCents)).toEqual([null,null]);
+});

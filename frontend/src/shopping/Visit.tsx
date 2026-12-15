@@ -57,6 +57,30 @@ function AmountHero({ cents, label, children, green = false }: { cents: number |
   </section>;
 }
 
+export function PaymentDifference({ session }: { session: Session }) {
+  const paid = session.totals.actualPaidCents;
+  const planned = session.totals.original.totalCents;
+  if (!session.finished || session.remaining.lines.length || paid == null || planned == null ||
+      !session.original.lines.length || session.receipts.some(receipt => receipt.items.length &&
+        (receipt.paymentScope !== 'collected_items' || receipt.paidCents == null ||
+         ('privateEligibilityUsed' in receipt && receipt.privateEligibilityUsed)))) return null;
+  const tally = new Map<string, number>();
+  const key = (line: Line) => JSON.stringify([line.needId ?? line.id, line.productId, line.unit,
+    line.requirements ?? null, line.condition ?? null, line.packageTarget ?? null]);
+  for (const line of session.original.lines) {
+    if (!line.productId || line.estimateCents == null) return null;
+    tally.set(key(line), (tally.get(key(line)) ?? 0) + line.quantity);
+  }
+  for (const line of session.receipts.flatMap(receipt => receipt.items)) {
+    const left = tally.get(key(line));
+    if (left == null || line.quantity > left) return null;
+    tally.set(key(line), left - line.quantity);
+  }
+  if ([...tally.values()].some(value => value !== 0)) return null;
+  if (paid === planned) return <p>התשלום המדווח תואם לתכנון המקורי</p>;
+  return <p>התשלום המדווח {paid > planned ? 'גבוה' : 'נמוך'} מהתכנון המקורי ב־<Money cents={Math.abs(paid - planned)}/></p>;
+}
+
 function Receipts({ receipts, storeName }: { receipts: Receipt[]; storeName: Props['storeName'] }) {
   return <div className="shopping-paper">
     {receipts.map((receipt, index) => <div className="shopping-line shopping-between" key={receipt.storeId ?? index}>
@@ -417,6 +441,10 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
   const done = session.totals.needs.fullyPurchased;
   const requested = session.totals.needs.requested;
   const planned = aggregateEstimate(session.remaining.lines.filter(value => value.storeId === store));
+  useEffect(() => {
+    setGlobalMenu(false);
+    setMenu(null);
+  }, [page, visitKey]);
   const percent = visit.allocatedNeeds ? 100 * visit.fullyCollectedNeeds / visit.allocatedNeeds : 0;
   useEffect(() => {
     setFilter('');
@@ -550,6 +578,7 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
           <strong className="shopping-green-text">{done} מתוך {requested} צרכים נקנו · {session.receipts.length} סניפים</strong>
           <div className="shopping-amount-label"><span className="shopping-hero-money">{moneyOrUnknown(paid)}</span>{paid !== null && <span className="subtle">שולם לפי דיווח</span>}</div>
           {session.totals.receiptsWithoutAmount > 0 && <p className="subtle">{session.totals.receiptsWithoutAmount} ביקורים ללא תשלום מדווח{session.totals.knownPaidCents != null && <> · דווח חלקית <Money cents={session.totals.knownPaidCents}/></>}.</p>}
+          <PaymentDifference session={session}/>
           {session.finishedAt && <p className="subtle">{localDate(session.finishedAt)}</p>}
           {session.totals.reportedComparison?.differenceCents != null && session.totals.reportedComparison.differenceCents > 0
             ? <p>הפרש מול אומדן לסל שקול <Money cents={session.totals.reportedComparison.differenceCents}/></p>

@@ -213,13 +213,37 @@ export function unpriced(need: Need): Line {
   return { ...need, unitCents: null, estimateCents: null, sourceTimestamp: null, storeId: null };
 }
 
-// Guest snapshots carry only an already reviewed server quote. For grouped lines
-// without a per-need amount, keep line prices unknown instead of allocating a discount.
+// Match the private planner's cumulative rounding only for a proven shelf
+// total. A discount, conditional line or missing rate is not an item price.
+function groupShelf(group: Need[], quote?: Assignment) {
+  if (!quote || group.length === 1) return [quote?.shelf_cents ?? null];
+  const unknown = group.map(() => null);
+  if (!group[0].productId || !['g', 'package'].includes(group[0].unit) ||
+      group.some(row => row.condition || (row.requirements && !row.approval) ||
+        !Number.isSafeInteger(row.quantity) || row.quantity <= 0) ||
+      !Number.isSafeInteger(quote.unit_price_cents) || quote.unit_price_cents <= 0 ||
+      !Number.isSafeInteger(quote.shelf_cents) || quote.shelf_cents < 0 ||
+      (quote.estimate_cents != null && quote.estimate_cents !== quote.shelf_cents)) return unknown;
+  const units = group.reduce((sum, row) => sum + BigInt(row.quantity), 0n);
+  const basis = group[0].unit === 'g' ? 1000n : 1n;
+  const total = BigInt(quote.shelf_cents);
+  if ((2n * units * BigInt(quote.unit_price_cents) + basis) / (2n * basis) !== total) return unknown;
+  let used = 0n, assigned = 0n;
+  return group.map(row => {
+    used += BigInt(row.quantity);
+    const cumulative = (2n * total * used + units) / (2n * units);
+    const amount = Number(cumulative - assigned);
+    assigned = cumulative;
+    return amount;
+  });
+}
+
 export function guestPlan(basket: Basket, comparison?: Comparison, route?: Route): Plan {
   const settings = basket.settings ?? { stores: [], maxStops: 1, extraStopCents: 0 };
   const groups = groupNeeds(basket.changes ?? []);
   const assignments = new Map(route?.assignments.map(assignment => [assignment.line_index, assignment]));
-  const plan = groups.flatMap((group, index) => group.map((need): Line => {
+  const amounts = groups.map((group, index) => groupShelf(group, assignments.get(index)));
+  const plan = groups.flatMap((group, index) => group.map((need, part): Line => {
     const quoted = assignments.get(index);
     if (!quoted || need.condition || need.requirements && !need.approval)
       return { ...unpriced(need), storeId: need.lockedStoreId ?? null };
@@ -227,7 +251,7 @@ export function guestPlan(basket: Basket, comparison?: Comparison, route?: Route
       ...need,
       storeId: quoted.store_id,
       unitCents: quoted.unit_price_cents,
-      estimateCents: group.length === 1 ? quoted.shelf_cents : null,
+      estimateCents: amounts[index][part],
       sourceTimestamp: quoted.source_timestamp,
     };
   }));
