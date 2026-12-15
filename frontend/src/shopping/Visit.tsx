@@ -61,7 +61,10 @@ function Receipts({ receipts, storeName }: { receipts: Receipt[]; storeName: Pro
   return <div className="shopping-paper">
     {receipts.map((receipt, index) => <div className="shopping-line shopping-between" key={receipt.storeId ?? index}>
       <div><strong>{storeName(receipt.storeId)}</strong><div className="subtle">{receipt.items.length} צרכים נקנו · אומדן <Money cents={meaningfulAmount(receipt.estimate)}/></div></div>
-      <strong>{moneyOrUnknown(receipt.paidCents)}</strong>
+      <div><strong>{moneyOrUnknown(receipt.paidCents)}</strong>
+        {receipt.paidCents != null && receipt.paymentScope === 'includes_other_items' && <div className="subtle">כלל מוצרים אחרים</div>}
+        {receipt.paidCents != null && receipt.paymentScope === 'collected_items' && <div className="subtle">רק הפריטים שנאספו</div>}
+      </div>
     </div>)}
   </div>;
 }

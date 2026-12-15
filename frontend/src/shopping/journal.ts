@@ -255,7 +255,7 @@ export async function writeGuest(
         return pick ? [estimatedPick(row, pick, session.shelfObservations)] : [];
       });
       if (!items.length && paidCents) throw new Error('אין פריטים בעגלה לרישום הסכום.');
-      const receipt: Receipt = { storeId, paidCents, items, closedAt: date(), estimate: aggregateEstimate(items) };
+      const receipt: Receipt = { storeId, paidCents, paymentScope: paidCents === null ? 'unknown' : command.stop.paymentScope ?? 'unknown', items, closedAt: date(), estimate: aggregateEstimate(items) };
       const lines = session.remaining.lines.flatMap(row => {
         const quantity = row.quantity - (picks.get(row.id)?.quantity ?? 0);
         if (quantity <= 0) return [];

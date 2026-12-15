@@ -109,3 +109,35 @@ test('J10 two completed visits show ₪99 of reported payments separately from t
   await expect(page.getByText('₪99', { exact: true })).toBeVisible();
   await expect(page.getByText('₪96', { exact: true })).toBeVisible();
 });
+
+test('J10 offline carryover keeps the reported payment scope and only reopens unpaid items', async ({ page, context }) => {
+  await page.goto('/');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  for (const item of ['לחם ביתי', 'חלב טרי']) {
+    await page.getByRole('textbox', { name: /מה חסר/ }).fill(item);
+    await page.getByRole('button', { name: 'הוספת מוצר', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: /מה חסר/ })).toHaveValue('');
+  }
+  await page.getByRole('link', { name: 'השוואת הקנייה', exact: true }).click();
+  await page.getByRole('button', { name: 'קנייה מהרשימה ללא מחירון' }).click();
+  await page.getByRole('checkbox', { name: 'להמשיך עם הצרכים הפתוחים' }).check();
+  await page.getByRole('button', { name: 'אישור ותחילת קנייה' }).click();
+  await page.getByRole('button', { name: 'סימון איסוף: לחם ביתי' }).click();
+  await expect(page.getByRole('button', { name: 'החזרה למדף: לחם ביתי' })).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole('link', { name: 'סיום בסניף', exact: true }).click();
+  await page.getByRole('link', { name: /המשך לסיום ב/ }).click();
+  await page.getByPlaceholder(/הסכום הכולל/).fill('24');
+  await page.getByLabel('מה כלל התשלום?').selectOption('includes_other_items');
+  await page.getByRole('button', { name: 'אישור סיום בסניף' }).click();
+  await page.getByRole('button', { name: 'להעביר לקנייה הבאה' }).click();
+  await page.getByRole('button', { name: 'סיום קנייה ושמירה בהיסטוריה' }).click();
+  await page.getByRole('link', { name: 'להיסטוריית הקניות' }).click();
+  await expect(page).toHaveURL(/history/);
+  await page.reload();
+  await expect(page.getByText('כלל מוצרים אחרים')).toBeVisible();
+  await expect(page.locator('.shopping-hero-money')).toHaveText('₪24');
+  await page.getByRole('link', { name: 'פתיחת הקנייה הבאה' }).click();
+  await expect(page.getByRole('button', { name: 'סימון איסוף: חלב טרי' })).toBeVisible();
+  await expect(page.getByText('לחם ביתי')).toHaveCount(0);
+});
