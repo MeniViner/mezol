@@ -10,6 +10,8 @@ import { chromium } from 'playwright';
 import { regionalRetailerRelease } from '../../lib/regional-retailer-release.mjs';
 import { servingRoute } from '../../lib/serving.mjs';
 import { comparableContent } from '../../sdk/catalog-requirements.mjs';
+import { parseShoppingText } from '../../sdk/shopping-intent.mjs';
+import { proposeDraft } from '../src/lists/resolve-draft.mjs';
 const dataset = process.argv[2];
 assert(dataset && process.env.MEZOL_SERVING_ROOT, 'Supply a local publisher directory and pinned reader');
 const gate = createServer(async (req, res) => {
@@ -116,6 +118,8 @@ async function run(n) {
       plan.assignments.reduce((sum, a) => sum + (a.shelf_cents ?? 0), 0),
       plan.known_subtotal_cents,
     );
+    assert.equal(input.store_ids.length, 6);
+    assert.equal(input.max_stops, 3);
     assert.equal(plan.covered_count, n);
     assert.equal(input.release_id, release);
     assert.equal(input.lines.length, n);
@@ -212,6 +216,18 @@ try {
   const stores = await reader({ operation: 'stores', regions: ['ashkelon'], limit: 100 });
   assert.equal(stores.status, 200);
   release = rt.activeReleaseId();
+  const controls = bench.filter(row => row.kind !== 'ordinary');
+  assert.equal(controls.length, 7);
+  const withheld = await proposeDraft(
+    controls.map(q => parseShoppingText(q.text).rows[0]),
+    async input => {
+      const result = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+      assert.equal(result.status, 200);
+      return result.json();
+    }, ['ashkelon'], [],
+  );
+  assert.equal(withheld.filter(Boolean).length, 0);
+  console.log('WITHHELD', controls.length);
   process.env.MEZOL_FRONTEND_CONFIG = JSON.stringify({ regions: ['ashkelon'] });
   process.env.MEZOL_FRONTEND_MODE = 'online';
   delete process.env.MEZOL_API_UPSTREAM;

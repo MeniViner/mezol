@@ -263,3 +263,18 @@ test('branch price history pages stay within the selected release and stores', a
     expect(calls).toBe(rejected);
   }
 });
+
+test('J02 a failed catalog lookup keeps unknown pasted needs and quantities after reload', async ({ page }) => {
+  await page.route('**/api/serving/v1', route => route.abort());
+  await page.goto('/add');
+  const draft = '2 שמן זית, 3 תבלינזול';
+  const input = page.getByRole('textbox', { name: 'מה צריך לקנות?' });
+  await input.fill(draft);
+  await page.getByRole('button', { name: 'סקירת רשימת המוצרים' }).click();
+  await expect(input).toHaveValue(draft);
+  await page.getByRole('button', { name: 'הוספת 2 פריטים לרשימה' }).click();
+  await expect(page.getByRole('button', { name: 'עריכת כמות תבלינזול' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'עריכת כמות תבלינזול' })).toHaveText('3 יח׳');
+  await expect(page.getByRole('button', { name: 'עריכת כמות שמן זית' })).toHaveText('2 יח׳');
+});

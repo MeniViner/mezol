@@ -165,6 +165,7 @@ export async function proposeDraft(needs, catalog, regions, selected, signal, pr
       product,
       release,
       regions,
+      pricedStores: offers.get(product.id),
       label: [product.name, size && size.quantity + ' ' + size.unit].filter(Boolean).join(' · '),
     };
   });

@@ -13,16 +13,43 @@ test('J04/J05 same-origin v1 keeps the canonical basket amounts and store C part
       unit: row.unit === 'g' ? 'kg' : 'package',
     })),
   };
-  const totals: number[] = [];
-  for (const max_stops of [1, 2, 3]) {
-    const response = await request.post('/api/serving/v1', { data: { ...quote, max_stops } });
-    expect(response.ok()).toBe(true);
-    const value = await response.json();
-    expect(value.source_context.kind).toBe('synthetic_fixture');
-    expect(value.release_id).toBe(fixture.release_id);
-    totals.push(value.recommended.product_estimate_cents);
+  const minima = [Infinity, Infinity, Infinity];
+  let feasible = 0;
+  for (let code = 0; code < spec.stores.length ** spec.lines.length; code++) {
+    const route = spec.lines.map((_, i) => spec.stores[Math.floor(code / spec.stores.length ** i) % spec.stores.length]);
+    const total = spec.lines.reduce((sum, row, i) => {
+      const prices: Record<string, number | null> = row.unitCentsByStore;
+      const price = prices[route[i]];
+      return sum + (price == null ? Infinity : price * row.quantity / (row.unit === 'g' ? 1000 : 1));
+    }, 0);
+    if (!Number.isFinite(total)) continue;
+    feasible++;
+    const index = new Set(route).size - 1;
+    minima[index] = Math.min(minima[index], total);
   }
-  expect(totals).toEqual(spec.expected.productsByExactStopsCents);
+  expect(feasible).toBe(spec.expected.feasibleAssignments);
+  expect(minima).toEqual(spec.expected.productsByExactStopsCents);
+  for (const lines of [quote.lines, [...quote.lines].reverse()]) {
+    const totals: number[] = [];
+    for (const max_stops of [1, 2, 3]) {
+      const response = await request.post('/api/serving/v1', { data: { ...quote, lines, max_stops } });
+      expect(response.ok()).toBe(true);
+      const value = await response.json();
+      expect(value.source_context.kind).toBe('synthetic_fixture');
+      expect(value.release_id).toBe(fixture.release_id);
+      totals.push(value.recommended.product_estimate_cents);
+      const subtotals = new Map<string, number>();
+      const indexes: number[] = [];
+      for (const assignment of value.recommended.assignments) {
+        indexes.push(assignment.line_index);
+        const store = assignment.store_id;
+        subtotals.set(store, (subtotals.get(store) ?? 0) + assignment.shelf_cents);
+      }
+      expect(indexes.sort()).toEqual([0, 1, 2, 3, 4, 5]);
+      if (max_stops === 3) expect([...subtotals.values()].sort()).toEqual([2800, 3000, 3200]);
+    }
+    expect(totals).toEqual(minima);
+  }
 
   const response = await request.post('/api/serving/v1', {
     data: { ...quote, max_stops: 1, store_ids: [fixture.stores['demo-c']] },

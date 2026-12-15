@@ -18,7 +18,7 @@ type Intent = {
   reference?: 'usual' | null;
   approximate?: boolean;
 };
-type Proposal = { product: { id: string }; release: string; regions: string[]; label: string };
+type Proposal = { product: { id: string }; pricedStores: string[]; release: string; regions: string[]; label: string };
 type PreviewRow = { proposal?: Proposal; declined?: boolean; need: Need; action: 'add' | 'exclude' | 'merge' | 'remove'; targetId?: string };
 const readIntent = (need: Need): Intent => need.intent as Intent;
 
@@ -180,12 +180,23 @@ export function Composer({ initial, target, announce }: { initial: string; targe
       if (proposed.size) {
         const controller = new AbortController();
         lookup.current = controller;
+        const deadline = setTimeout(() => controller.abort(), 30000);
         try {
+          if (identity) {
+            if (!scope) throw new Error('scope_changed');
+            const policy = await readPolicy(api, scope, destination?.id, controller.signal);
+            const blocked = new Set(excludedStores(policy));
+            if (policy.preferences.some(p => p.kind === 'required') ||
+                [...proposed.values()].some(p => p.pricedStores.every(id => blocked.has(id))))
+              throw new Error('review_policy');
+          }
           next = await approveDraft(next, proposed, api.catalog, controller.signal) as Need[];
           controller.signal.throwIfAborted();
         } catch {
           setRows(current => current.map(row => ({ ...row, proposal: undefined })));
           throw new Error('לא ניתן לאמת את ההתאמות. אפשר לשמור ללא בחירת מוצרים או לבצע סקירה מחדש.');
+        } finally {
+          clearTimeout(deadline);
         }
       }
       await save(next);
@@ -315,7 +326,7 @@ export function Composer({ initial, target, announce }: { initial: string; targe
           <div className="mz-choice-row">
             <Button tone="secondary" onClick={() => setEditing(row)}>עריכת הצורך</Button>
             <Button tone="quiet" onClick={() => {
-              patch(row.id, { need: chooseNeed(row, 'defer') as Need });
+              patch(row.id, { proposal: undefined, need: chooseNeed(row, 'defer') as Need });
             }}>אחליט בהמשך</Button>
           </div>
         </div>)}</div>
