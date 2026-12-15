@@ -61,6 +61,37 @@ test('J03 closing the scanner during denied camera access preserves manual entry
   await expect(page.getByRole('alert')).toContainText('לא הצלחנו לפתוח את המצלמה');
 });
 
+test('J04 identical titles keep pack choices distinct and missing counts stay unknown', async ({ page }) => {
+  test.skip(!process.env.MEZOL_E2E_FIXTURE_FILE, 'Requires the paired fixture reader.');
+  const code = '07290004131074';
+  await page.route('**/api/serving/v1', async route => {
+    if (route.request().postDataJSON().operation !== 'barcode') return route.continue();
+    const products = ['4', '6', '0'].map(count => ({
+      name: 'חלב 3%', id: count.repeat(32), gtin: code, weighted: false, manufacturer: 'הפריט בפיקוח',
+      quantity_in_package: count, quantity: '1', quantity_unit: 'ליטר', identity_confidence: 'store_scoped',
+      retailer_gln: '9900000000004', store_id: 'mezol:store:v1:9900000000004:1:1' + count
+    }));
+    const response = await route.fetch();
+    const reply = await response.json();
+    expect(reply.query_gtin).toBe(code);
+    return route.fulfill({ response, json: { ...reply, lookup_state: 'ambiguous', products } });
+  });
+  await page.goto('/scan');
+  const input = page.getByRole('textbox', { name: 'הזנת מספר ברקוד' });
+  await input.fill(code);
+  await page.getByRole('button', { name: 'בדיקת הקוד' }).click();
+  const choices = page.getByRole('dialog', { name: 'בחירת אריזה' });
+  await expect(choices.getByRole('radio')).toHaveCount(3);
+  await expect(choices.getByRole('radio', { name: /4 פריטים במארז/ })).toBeVisible();
+  await expect(choices.getByRole('radio', { name: /6 פריטים במארז/ })).toBeVisible();
+  await expect(choices.getByRole('radio', { name: /סניף 10.*מספר הפריטים במארז לא ידוע/ })).toBeVisible();
+  await expect(choices).not.toContainText('0 פריטים במארז');
+  await expect(choices).not.toContainText('הפריט בפיקוח');
+  await expect(choices.getByRole('button', { name: 'בדיקת האריזה שנבחרה' })).toBeDisabled();
+  await choices.getByRole('button', { name: 'חזרה לברקוד' }).click();
+  await expect(input).toHaveValue(code);
+});
+
 test('J02 saving a fixed list and composing a new purchase leaves its source unchanged (MZ-01-03/04/09)', async ({ page }) => {
   await page.goto('/lists');
   await page.getByRole('button', { name: 'רשימה חדשה' }).click();
