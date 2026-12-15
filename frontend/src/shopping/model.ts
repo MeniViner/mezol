@@ -110,6 +110,7 @@ export type Receipt = {
   storeId: string | null;
   closedAt: string;
   paidCents: number | null;
+  paymentScope?: "unknown" | "collected_items" | "includes_other_items";
   items: Line[];
   estimate: Estimate;
 };
