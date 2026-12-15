@@ -106,6 +106,25 @@ export function useAccountSession(services: AccountServices) {
     return () => window.removeEventListener('online', reconnect);
   }, [load, services.identity, services.scope]);
 
+  // Never copy profile data across tabs. The receiving view must check its
+  // own scoped queue before displaying a delayed recommendation.
+  function invalidateLearning() {
+    if (typeof BroadcastChannel === 'undefined' || !services.scope) return;
+    const channel = new BroadcastChannel('mezol-consent:' + services.scope);
+    channel.postMessage('invalidate');
+    channel.close();
+  }
+
+  async function stillConsented(scope: string, revision: number) {
+    const controller = queue.current;
+    if (!controller || latest.current.scope !== scope || !navigator.onLine) return false;
+    const remote = await latest.current.api.read('account', 'profile') as Profile;
+    const local = await controller.read();
+    return controller === queue.current && latest.current.scope === scope && !local.blocked &&
+      !local.queue.length && [local.state, remote].every(value => value?.scope === scope &&
+        value.profile.consentRevision === revision && value.profile.consents.learning && value.profile.consents.personalization);
+  }
+
   async function write(action: AccountAction, input: Input, expected?: Profile) {
     if (!profile || !queue.current) throw new Error('profile_unavailable');
     const controller = queue.current;
@@ -119,6 +138,7 @@ export function useAccountSession(services: AccountServices) {
       const observed = await controller.enqueue(action, input, {
         localRevision: current.localRevision, operationId: crypto.randomUUID(),
       }) as QueueState<Profile>;
+      if (action === 'consents' || action === 'reset-learning') invalidateLearning();
       setRecord(observed);
       setProfile(observed.state);
       if (navigator.onLine) await syncNow();
@@ -159,7 +179,7 @@ export function useAccountSession(services: AccountServices) {
   }
 
   return {
-    profile, record, conflict, error, notice, busy, setNotice, load, run, syncNow, write, reviewConflict, resolve,
+    profile, record, conflict, error, notice, busy, setNotice, stillConsented, load, run, syncNow, write, reviewConflict, resolve,
   };
 }
 export type AccountSession = ReturnType<typeof useAccountSession>;
