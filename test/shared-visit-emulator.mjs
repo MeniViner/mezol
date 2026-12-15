@@ -184,23 +184,25 @@ test('the isolated policy permits only the approved pair, including direct Fires
   await freshHome(c);
 });
 
-test('a still-authorized offline pick distinguishes a concurrent commit from a permission denial',async()=>{
+for (const [abort,after] of [[false,2],[true,5],[true,0]]) {
+test('offline pick reconciles only observed conflicts, abort='+abort+', winner after reads='+after,async()=>{
   const home='home-'+randomUUID(), list='shared', session='weekly', visitId='store-a';
   const pick=(operationId)=>({kind:'pick',operationId,revision:0,quantity:1,needId:'milk',needRevision:1});
   const owner=await actor();
   const o=owner.bind(owner.uid,home);
   const ov=o.visit(list,session,visitId);
-  let denied=false, staleReads=0;
-  const member=await actor(null,async (url,options)=>{
+  let denied=false, staleReads=0, deniedWrites=0;
+  const member=await actor(abort?'queued-member':null,async (url,options)=>{
     if (url.endsWith(':commit') && JSON.parse(options.body).writes.some(write=>
         write.update?.name.endsWith('/operations/queued-member'))) {
+      deniedWrites++;
       denied=true;
       return Response.json({error:{status:'PERMISSION_DENIED'}},{status:403});
     }
-    if (denied && staleReads<2 && url.endsWith('/visits/'+visitId)) {
+    if (denied && staleReads<after && url.endsWith('/visits/'+visitId)) {
       staleReads++;
       const stale=await fetch(url,options);
-      if (staleReads===2) await ov.mutate(pick('owner-winner'));
+      if (staleReads===after) await ov.mutate(pick('owner-winner'));
       return stale;
     }
     return fetch(url,options);
@@ -216,8 +218,16 @@ test('a still-authorized offline pick distinguishes a concurrent commit from a p
   await ov.create('store-a');
   await ov.assign(member.uid);
   await assert.rejects(m.visit(list,session,visitId).mutate(pick('queued-member')),
-    error=>error.status===409 && error.code==='visit_changed');
-  assert.ok(denied && staleReads===2);
+    error=>after ? error.status===409 && error.code==='visit_changed' :
+      error.status===403 && error.code==='PERMISSION_DENIED');
+  assert.equal(member.didAbort(),abort);
+  assert.ok(denied && staleReads===after);
+  assert.equal(deniedWrites,1);
+  if (!after) {
+    assert.equal((await ov.read()).data.revision,0);
+    return;
+  }
   assert.equal((await ov.read()).data.revision,1);
   assert.equal((await ov.pick('milk')).data.quantity,1);
 });
+}
