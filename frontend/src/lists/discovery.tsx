@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { chooseNeed } from '../../../sdk/client.mjs';
+import { reportedCount, reportedManufacturer, reportedSize } from '../../../sdk/catalog-requirements.mjs';
 import { useApp, type Need } from '../app';
 import type { components } from '../contract';
 import type { IScannerControls } from '@zxing/browser';
@@ -62,9 +63,13 @@ const toDate = (value?: string | null) => value && Number.isFinite(Date.parse(va
   ? new Intl.DateTimeFormat('he-IL', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : null;
 
 function packLabel(product: Product) {
-  const unit = product.quantity_unit;
-  const amount = product.quantity;
-  return [product.manufacturer, amount && unit ? `${amount} ${unit}` : null].filter(Boolean).join(' · ');
+  const size = reportedSize(product);
+  const count = reportedCount(product);
+  const store = product.identity_confidence === 'store_scoped' &&
+    product.store_id?.match(/^mezol:store:v1:(\d{13}):\d{1,6}:(\d{1,6})$/);
+  return [reportedManufacturer(product.manufacturer), size && `${size.quantity} ${size.unit}`,
+    count && count > 1 ? count + ' פריטים במארז' : null,
+    store && store[1] === product.retailer_gln ? 'סניף ' + store[2] : null].filter(Boolean).join(' · ');
 }
 
 function useArea(initialScope = '', initialSelected?: string[]) {
@@ -642,14 +647,14 @@ export function Barcode({ target, needId, announce }: SourceList) {
     </Page>
     {variantsOpen && result?.lookup_state === 'ambiguous' && <Sheet title="בחירת אריזה" onClose={() => setVariantsOpen(false)}>
       <div className="stack">
-        <p>כמה אריזות חולקות את הברקוד <bdi dir="ltr">{code}</bdi>. בדקו את הכמות שעל האריזה לפני בחירה.</p>
+        <p>נמצאו כמה התאמות לברקוד <bdi dir="ltr">{code}</bdi>. בדקו את האריזה והסניף לפני הבחירה.</p>
         <fieldset className="stack">
           <legend>האריזות שנמצאו</legend>
           {result.products.map(product => <label className="mz-choice-check" key={product.id}>
             <input type="radio" name="barcode-variant" checked={variant === product.id} onChange={() => setVariant(product.id)} />
             <span className="mz-list-stack-4">
               <strong>{product.name}</strong>
-              <small className="subtle">{[packLabel(product), product.quantity_in_package == null ? null : product.quantity_in_package + ' פריטים במארז',
+              <small className="subtle">{[packLabel(product), reportedCount(product) === null ? 'מספר הפריטים במארז לא ידוע' : null,
                 product.identity_confidence === 'retailer_scoped' || product.identity_confidence === 'store_scoped'
                   ? product.retailer ?? 'זיהוי מקומי' : null].filter(Boolean).join(' · ') || 'תכולת האריזה לא דווחה'}</small>
             </span>
