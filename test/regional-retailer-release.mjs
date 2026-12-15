@@ -164,6 +164,7 @@ test('regional releases download only needed shards, retain one request pin and 
   const query = { operation: 'stores', regions: ['ashkelon'] };
   const regions = await runtime.execute({ operation: 'regions' });
   assert.equal(regions.status, 200);
+  assert.equal(runtime.activeReleaseId(), previous.id);
   assert.deepEqual(regions.data.regions.map(row => row.id), ['ashkelon', 'north']);
   assert.equal(loads.length, 0);
   const stalePlan = await runtime.execute({
@@ -184,6 +185,7 @@ test('regional releases download only needed shards, retain one request pin and 
   await runtime.execute.withSnapshot(async read => {
     active = newest;
     await awaitPointer(newest);
+    assert.equal(runtime.activeReleaseId(), newest.id);
     const pinned = await read(query);
     assert.equal(pinned.data.release_id, previous.id);
     assert.equal(pinned.data.stores[0].name, 'Old Ashkelon');
@@ -313,5 +315,61 @@ test('market IDs merge verified retailers and retain unaffected sources through 
   assert.equal((await requestLeft()).status, 503);
   const allExpired = await runtime.execute({ operation: 'regions' });
   assert.ok(allExpired.data.scope_availability.every(item => item.status === 'expired'));
+  assert.equal(runtime.activeReleaseId(), null);
   assert.equal(runtime.readiness(), null);
+});
+
+test('bind publisher shadow to original bytes and reject swapped or extended coverage', async t => {
+  const scratch = await mkdtemp(join(tmpdir(), 'mezol-proof-'));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const archive = join(scratch, 'test.zip');
+  buildArchive(archive, 'ashkelon', 'fixture');
+  const shard = await readFile(archive);
+  const original = release({ ashkelon: shard });
+  const wire = execFileSync(python, ['-c', `
+import sys,json,hashlib
+from datetime import datetime,timedelta
+from pathlib import Path
+doc=json.loads(sys.argv[1])
+d=doc['regions']['ashkelon']
+stamp=d['generated_at']
+clock=datetime.fromisoformat(stamp.replace("Z","+00:00"))
+release=hashlib.sha256(json.dumps(doc,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+if sys.argv[2]:
+    sys.path.insert(0,sys.argv[2]+'/infra/cloud-release')
+    sys.path.insert(0,sys.argv[2])
+    from partition_provenance import partition_row
+    from refresh_partitions import write_shadow_manifest
+    row=partition_row(d,clock,source='fixture',attempt={},evidence={},attempted_evidence={})
+else:
+    row=dict(archive_sha256=d['sha256'],generated_at=stamp,source_published_at=stamp,
+             valid_until=(clock+timedelta(hours=48)).isoformat())
+doc.update(release_id=release,partition_provenance_v1=dict(schema_version=1,release_id=release,
+           checked_at=stamp,partitions={'ashkelon':row}))
+if sys.argv[2]:
+    path=Path(sys.argv[3])
+    write_shadow_manifest(path,doc)
+    sys.stdout.buffer.write(path.read_bytes())
+else:
+    del doc['release_id']
+    print(json.dumps(doc))
+`, original.manifest.toString(), process.env.MEZOL_TEST_PUBLISHER || '', join(scratch, 'manifest.json')]);
+  let bytes = wire;
+  t.mock.method(globalThis, 'fetch', async url => new URL(url).pathname === '/v2/manifest'
+    ? response(bytes, id(bytes)) : response(shard, id(shard)));
+  async function read() {
+    const runtime = regionalRetailerRelease({ PATH: process.env.PATH, MEZOL_NATIONAL_SHOPPING: '1',
+      MEZOL_SERVING_ROOT: root, MEZOL_SERVING_PYTHON: python, MEZOL_SERVING_DATA_KIND: 'retailer_snapshot' },
+    { url: 'https://gate.example/v2/manifest', key });
+    try { return await runtime.execute({ operation: 'stores', regions: ['ashkelon'] }); }
+    finally { await runtime.close(); }
+  }
+  assert.equal((await read()).data.release_id, id(wire));
+  for (const mutate of [p => p.release_id = key, p => p.partitions.ashkelon.archive_sha256 = key,
+    p => p.partitions.ashkelon.valid_until = timestamp, p => p.partitions = {}]) {
+    const doc = JSON.parse(wire);
+    mutate(doc.partition_provenance_v1);
+    bytes = Buffer.from(JSON.stringify(doc));
+    assert.equal((await read()).status, 503);
+  }
 });

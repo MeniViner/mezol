@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/healthz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read process liveness and optional runtime provenance */
+        get: operations["get_healthz"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/serving/v1": {
         parameters: {
             query?: never;
@@ -959,6 +976,22 @@ export interface components {
         OwnerId: string;
         ProductId: string;
         ReleaseId: string;
+        /** @description Source commit supplied by the build or deployment provider. */
+        BuildSha: string;
+        /** @description Running image digest supplied by the deployment operator when verified. */
+        ImageDigest: string;
+        HealthReply: {
+            /** @constant */
+            success: true;
+            data: {
+                /** @constant */
+                ok: true;
+                build_sha?: components["schemas"]["BuildSha"];
+                image_digest?: components["schemas"]["ImageDigest"];
+                /** @description Currently available managed retailer publication, when known without downstream I/O. */
+                data_release?: components["schemas"]["ReleaseId"];
+            };
+        };
         SourceContext: {
             /** @enum {unknown} */
             kind: "retailer_snapshot" | "synthetic_fixture" | "unclassified";
@@ -1098,6 +1131,10 @@ export interface components {
             schema_version: 1;
             release_id: string | null;
             source_context: components["schemas"]["SourceContext"];
+            build_sha?: components["schemas"]["BuildSha"];
+            image_digest?: components["schemas"]["ImageDigest"];
+            /** @description When present on a quote, equals the release_id in this same response. */
+            data_release?: components["schemas"]["ReleaseId"];
             /** Format: date-time */
             generated_at?: string;
             /** @description Geographic regions evaluated for this request. */
@@ -1504,7 +1541,11 @@ export interface components {
             state: "awaiting_choice" | "needs_clarification" | "review_release" | "confirmed";
             selected_product_id: components["schemas"]["ProductId"] | null;
             candidates: components["schemas"]["CatalogCandidate"][];
-            quote: components["schemas"]["BasketReply"] | null;
+            quote: (components["schemas"]["BasketReply"] & {
+                /** @constant */
+                schema_version: 1;
+                release_id: components["schemas"]["ReleaseId"];
+            }) | null;
             approval_basis?: {
                 lookup: components["schemas"]["Lookup"];
                 requirements: components["schemas"]["Requirement"];
@@ -2906,6 +2947,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_healthz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The HTTP process is alive. Downstream availability is not tested by this operation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthReply"];
+                };
+            };
+        };
+    };
     post_api_serving_v1: {
         parameters: {
             query?: never;

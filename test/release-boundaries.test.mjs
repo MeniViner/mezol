@@ -182,6 +182,7 @@ test('legacy production server keeps health and session while denying the whole 
   const base='http://127.0.0.1:'+line.match(/localhost:(\d+)/)[1];
   for(const path of ['/healthz','/api/session']) assert.equal((await fetch(base+path)).status,200);
   for(const [path,operations] of Object.entries(spec.paths)){
+    if (path === '/healthz') continue;
     for(const method of Object.keys(operations)){
       assert.equal((await fetch(base+path,{method})).status,404,path);
     }
