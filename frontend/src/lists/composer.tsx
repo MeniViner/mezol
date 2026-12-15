@@ -138,7 +138,7 @@ export function Composer({ initial, target, announce }: { initial: string; targe
   }
 
   return <>
-    <TopBar title="הוספת מוצרים">
+    <TopBar title="הוספת מוצרים" titleAs="h1">
       <Button tone="quiet" aria-label="סגירת הוספת מוצרים" onClick={() => text.trim() ? setClosing(true) : navigate(returnTo)}><Icon name="close" /></Button>
     </TopBar>
     <Page className="mz-lists-page mz-composer-page">
@@ -286,7 +286,7 @@ export function Clarifications({ target }: { target?: string }) {
     });
   }
   return <>
-    <TopBar title="בירורים מרוכזים" back={returnTo} />
+    <TopBar title="בירורים מרוכזים" titleAs="h1" back={returnTo} />
     <Page className="mz-lists-page">
       {missing ? <Notice tone="warning">לא נמצאה הרשימה.</Notice> : <Section title="בחירת מוצרים" aside={<span className="mz-tag mz-tag-amber">נותרו {open.length} לבחירה</span>}>
         <div className="mz-hairline">

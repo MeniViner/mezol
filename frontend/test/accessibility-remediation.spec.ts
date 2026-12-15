@@ -1,5 +1,86 @@
 import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { fixtureFile, seedCanonicalBasket } from './fixture';
+
+test('W12 exposes RTL navigation and keeps account actions above the fixed bar at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('מה צריך לקנות היום?');
+  await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'דילוג לתוכן' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+
+  const navigation = page.getByRole('navigation', { name: 'ניווט ראשי' });
+  await expect(navigation).toMatchAriaSnapshot(`
+    - navigation "ניווט ראשי":
+      - link "בית"
+      - link "רשימות"
+      - link "השוואה"
+      - link "אישי"`);
+  await expect(navigation.getByRole('link', { name: 'בית' })).toHaveAttribute('aria-current', 'page');
+  const account = navigation.getByRole('link', { name: 'אישי' });
+  await account.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('אישי');
+  await expect(account).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('main')).toBeFocused();
+
+  const signIn = page.getByRole('link', { name: 'התחברות או יצירת חשבון' });
+  if (await signIn.count()) {
+    await page.keyboard.press('Tab');
+    await expect(signIn).toBeFocused();
+  }
+
+  const stores = page.getByRole('link', { name: /הסופרים שלי/ });
+  const preferences = page.getByRole('link', { name: /המוצרים שלי ואילוצים/ });
+  for (const action of [stores, preferences, page.getByRole('link', { name: /מועדוני לקוחות/ })]) {
+    await page.keyboard.press('Tab');
+    await expect(action).toBeFocused();
+    await expect.poll(() => action.evaluate(node => {
+      const bar = document.querySelector('.bottom-nav');
+      return !!bar && node.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top;
+    })).toBe(true);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('W12 exposes a named area dialog, returns focus and presents singular and plural Hebrew counts', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.goto('/');
+  const area = page.getByRole('button', { name: /סופרים באזור שלי/ });
+  await expect(area).toBeVisible();
+  await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+  await area.focus();
+  await page.keyboard.press('Enter');
+  const sheet = page.getByRole('dialog', { name: 'אזור קנייה וסניפים' });
+  await expect(sheet).toBeVisible();
+  const close = sheet.getByRole('button', { name: 'סגירה' });
+  await expect(close).toBeFocused();
+  expect(await sheet.evaluate(el => parseFloat(getComputedStyle(el).animationDuration))).toBeLessThan(0.01);
+  const hit = (await close.boundingBox())!;
+  expect(Math.min(hit.width, hit.height)).toBeGreaterThanOrEqual(48);
+  expect(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const results = await new AxeBuilder({ page }).include('.sheet').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(results.violations.map(violation => violation.id)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(area).toBeFocused();
+
+  const quick = page.getByRole('textbox', { name: /מה חסר/ });
+  await quick.fill('לחם טרי');
+  await quick.press('Enter');
+  await expect(page.getByText('צורך אחד', { exact: true })).toBeVisible();
+  await quick.fill('אורז');
+  await quick.press('Enter');
+  await expect(page.getByText('2 צרכים', { exact: true })).toBeVisible();
+  await page.goto('/list');
+  await expect(page.getByRole('heading', { name: 'קנייה שבועית', level: 1 })).toBeVisible();
+  await expect(page.getByText(/2 פריטים ·/)).toBeVisible();
+});
 
 test('J02 Hebrew dictation returns editable text and requires preview before saving (MZ-07-07)', async ({ page }) => {
   await page.addInitScript(() => {

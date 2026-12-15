@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MeZol · שלושה כיווני עיצוב</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, sans-serif; background: #e9e7e2; color: #242421; }
+    button, select { font: inherit; }
+    a, button, select, summary { outline-offset: 4px; }
+    .board { max-inline-size: 1320px; margin: auto; padding: clamp(12px, 3vw, 36px); }
+    .board h1 { font-size: clamp(1.75rem, 4vw, 3rem); margin: 0; }
+    .intro { max-inline-size: 64ch; line-height: 1.6; }
+    .controls { display: flex; flex-wrap: wrap; gap: 12px; padding-block: 12px 20px; }
+    .controls label { display: grid; gap: 4px; }
+    .controls select { min-block-size: 48px; padding-inline: 12px; }
+    .direction { padding-block: 14px 36px; border-block-start: 1px solid #969488; }
+    .direction > h2 { margin-block: 8px; font-size: 1.6rem; }
+    .direction > p { max-inline-size: 70ch; line-height: 1.6; margin-block: 0 18px; }
+    .frames { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px; }
+    figure { margin: 0; min-inline-size: 0; }
+    figcaption { margin-block: 0 8px; font-size: .875rem; }
+    .frame {
+      display: flex; flex-direction: column; inline-size: min(100%, var(--width, 390px)); min-block-size: 580px;
+      background: var(--paper); color: var(--ink); font-size: var(--text-size, 1rem);
+      line-height: 1.45; overflow-wrap: anywhere; border: 1px solid var(--rule); border-radius: 18px;
+    }
+    .market {
+      --paper: #fff9ed; --ink: #3b2822; --primary: #842f1f; --on-primary: #fff9ed;
+      --detail: #634d3e; --soft: #f2e3ca; --rule: #aa9080; --warning: #713716; --warning-bg: #fbe3be;
+    }
+    .route {
+      --paper: #f4f7ff; --ink: #172651; --primary: #2046aa; --on-primary: #fff;
+      --detail: #394c73; --soft: #e0eaff; --rule: #899ac4; --warning: #633720; --warning-bg: #ffe6d1;
+    }
+    .quiet {
+      --paper: #fcf8fb; --ink: #332339; --primary: #593065; --on-primary: #fff9ff;
+      --detail: #624a67; --soft: #f0e3f1; --rule: #a489a8; --warning: #71441d; --warning-bg: #f8e7d2;
+    }
+    [data-theme="dark"] .market {
+      --paper: #241b15; --ink: #fff1da; --primary: #ffb49d; --on-primary: #451409;
+      --detail: #dac1ab; --soft: #3b2a20; --rule: #9f7962; --warning: #ffe0ae; --warning-bg: #573420;
+    }
+    [data-theme="dark"] .route {
+      --paper: #141b30; --ink: #edf2ff; --primary: #bacbff; --on-primary: #102350;
+      --detail: #bbc8eb; --soft: #253252; --rule: #889bc5; --warning: #ffe1c9; --warning-bg: #543523;
+    }
+    [data-theme="dark"] .quiet {
+      --paper: #251a2a; --ink: #fbecfc; --primary: #ecc4f4; --on-primary: #381841;
+      --detail: #dec7e2; --soft: #412d48; --rule: #aa8bae; --warning: #fce0b9; --warning-bg: #523425;
+    }
+    .frame-header, .body, .frame-footer { padding: .85em; }
+    .frame-header { display: grid; gap: .3em; }
+    .frame-header small, .meta { color: var(--detail); }
+    .frame h3, .frame h4, .frame p { margin: 0; }
+    .frame h3 { font-size: 1.65em; line-height: 1.15; }
+    .frame h4 { font-size: 1em; }
+    .body { flex: 1; display: grid; align-content: start; gap: .75em; padding-block-start: .65em; }
+    .frame-footer { display: grid; gap: .4em; }
+    .action { display: grid; min-block-size: 48px; align-content: center; text-align: center; padding: .55em .7em;
+      font-weight: 700; background: var(--primary); color: var(--on-primary); }
+    .mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35em; }
+    .mode > div { display: grid; align-content: center; min-block-size: 48px; padding: .3em;
+      text-align: center; background: var(--soft); color: var(--ink); }
+    .mode strong { display: block; }
+    .mode .current { outline: 2px solid var(--primary); outline-offset: -2px; }
+    .metrics { display: grid; gap: .2em; padding: .7em; background: var(--soft); }
+    .metrics .amount { font-size: 2.1em; line-height: 1; font-weight: 700; }
+    .warning { display: grid; gap: .25em; padding: .7em; background: var(--warning-bg); color: var(--warning); }
+    .lines { list-style: none; margin: 0; padding: 0; }
+    .lines li { min-block-size: 48px; display: grid; gap: .3em; grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center; padding-block: .35em; border-block-end: 1px solid var(--rule); }
+    .lines li small { display: block; color: var(--detail); }
+    .lines bdi, .amount { font-variant-numeric: tabular-nums; }
+    .store { padding-block: .35em; border-block-end: 1px solid var(--rule); }
+    .market .frame-header { border-block-end: 3px double var(--rule); }
+    .market h3, .market .amount { font-family: 'New Peninim MT', 'Times New Roman', serif; }
+    .market .action { border-radius: 2px; }
+    .market .metrics { border-block: 1px dashed var(--rule); }
+    .market .frame-footer { border-block-start: 1px dashed var(--rule); }
+    .route .frame-header { background: var(--primary); color: var(--on-primary); border-radius: 16px 16px 0 0; }
+    .route .frame-header small { color: inherit; }
+    .route .action, .route .metrics, .route .mode > div { border-radius: 8px; }
+    .route .store { padding-inline-start: .6em; border-inline-start: 4px solid var(--primary); }
+    .route .frame-footer { background: var(--soft); border-radius: 0 0 16px 16px; }
+    .quiet .frame-header { padding-block: 1.3em .65em; }
+    .quiet h3 { font-weight: 500; }
+    .quiet .action, .quiet .mode > div { border-radius: 1.2em; }
+    .quiet .body { gap: 1em; }
+    .quiet .metrics { border-radius: 1em; padding: .85em; text-align: center; }
+    .quiet .warning { border-radius: 1em; }
+    .quiet .lines li { border-block-end-style: dotted; }
+    .quiet .frame-footer { padding-block-start: .2em; }
+    .map { border-block-start: 1px solid #969488; padding-block: 18px; line-height: 1.6; }
+    .map summary { min-block-size: 48px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main class="board">
+    <h1>עיצוב הקנייה ב־<bdi>MeZol</bdi></h1>
+    <p class="intro">שלוש הצעות לשפה החזותית של אותם חמישה מסכים. בכל כיוון יש גם מצב שבו לעוף אין מחיר, כדי להשוות איך הכיסוי החלקי מוצג. המסגרות מיועדות לסקירה חזותית.</p>
+    <div class="controls">
+      <label>כיוון
+        <select id="direction">
+          <option value="all">כל הכיוונים</option><option value="market">פנקס שוק</option>
+          <option value="route">מסלול קנייה</option><option value="quiet">קנייה בשקט</option>
+        </select>
+      </label>
+      <label>רוחב המסגרת
+        <select id="width"><option value="390px">390 פיקסלים</option><option value="320px">320 פיקסלים</option></select>
+      </label>
+      <label>טקסט
+        <select id="text"><option value="1rem">100%</option><option value="2rem">200%</option></select>
+      </label>
+      <label>ערכת צבע
+        <select id="theme"><option value="light">בהירה</option><option value="dark">כהה</option></select>
+      </label>
+    </div>
+    <div id="proposals"></div>
+    <details class="map">
+      <summary>מפת הניווט והמצבים להמשך העיצוב</summary>
+      <p>בית ← קנייה פעילה או רשימה. רשימות ← עריכה, הוספה ובירור ← חיפוש, ברקוד ופרטי מוצר ← חזרה ליעד שנבחר. השוואה ← תוכנית ← סקירה ואישור ← איסוף ← חריג או מעבר סניף ← סגירה וסיכום. אישי ← היסטוריה, הגדרות ופרטיות. מהרשימה יש כניסה לקנייה מקומית, ומבית ניתן לחדש קנייה פעילה.</p>
+      <p>לכל מסלול יש לתכנן ריק, טעינה, כשל, ניסיון חוזר, מקור ישן ואופליין לפי מקור הנתונים. בהרשאה שנדחתה, הזנה ידנית זמינה. בחזרה מגיליון, המיקוד חוזר לפקד הפותח.</p>
+      <p>מקור המסגרות והמספרים הוא מפרט v0.7, פרק 19 ‏EXP-01–05, פרק 10 ‏BC-02 והסל הקנוני ו־F-SHOP בפרק 23. סימוני הכמות הם ייצוגי טקסט. שלושת הכיוונים מוצגים לבחירה.</p>
+    </details>
+  </main>
+  <script>
+    const proposals = [
+      { theme: 'market', title: 'פנקס שוק', description: 'כותרות סריפיות, קווי קבלה וגוני נייר. הסכום והכיסוי נקראים כשורת סיכום מוכרת. ברשימה הקווים הקצרים מפרידים בין מחלקות וכמויות.' },
+      { theme: 'route', title: 'מסלול קנייה', description: 'פס כותרת כחול ופסי צד מסמנים שלב וסניף. הכיוון מדגיש מעבר מנוחות לפיצול, ואת הפעולה בקצה המסך בזמן איסוף.' },
+      { theme: 'quiet', title: 'קנייה בשקט', description: 'כותרות קלות, רווח בין משימות וגוון שזיף עמוק לפעולה. מוצר יחיד מקבל מקום לקריאה לפני בחירה. הרשימה מציגה פחות מידע במבט ראשון.' },
+    ];
+    const money = value => `<bdi dir="ltr">₪${value}</bdi>`;
+    const metrics = (value, label, coverage) => `<div class="metrics"><strong class="amount">${money(value)}</strong><span>${label}</span><small class="meta">${coverage}</small></div>`;
+    const row = (name, detail, value) => `<li><div><strong>${name}</strong><small>${detail}</small></div><bdi>${value}</bdi></li>`;
+    const list = rows => `<ul class="lines">${rows.join('')}</ul>`;
+    const screens = [
+      { id: 'EXP-01', route: 'H-02', name: 'בית בתכנון', heading: 'קנייה שבועית', action: 'לצפייה בתוכנית',
+        body: `<div class="mode"><div class="current"><strong>נוחות</strong><span>${money(111)} · סניף אחד</span></div><div><strong>פיצול</strong><span>${money(96)} · 2 סניפים</span></div></div>
+          ${metrics(111, 'אומדן מוצרים בנוחות', 'נמצא מחיר ל־6 מתוך 6 צרכים')}<p>בפיצול, ${money(15)} פחות על אותם מוצרים.</p>` },
+      { id: 'EXP-02', route: 'L-03', name: 'רשימה פעילה', heading: 'רשימת הקנייה', action: 'להשוואת הקנייה',
+        note: 'אפשר להתחיל קנייה מהרשימה.', body: list([
+          row('חלב 3% ליטר', 'מקרר', '2 קרטונים'), row('ביצים בגודל M', 'מקרר', 'מארז 12'),
+          row('עגבניות', 'ירקות', '1 ק״ג'), row('עוף', 'קצבייה', '1 ק״ג'),
+          row('חומר ניקוי 750 מ״ל', 'ניקיון', 'בקבוק אחד'), row('גלילי נייר', 'ניקיון', 'מארז 12'),
+        ]) },
+      { id: 'EXP-03', route: 'UX-PRODUCT', name: 'פרטי מוצר', heading: 'חלב 3% ליטר', action: 'הוספת 2 קרטונים לרשימה',
+        body: `<p>קרטון של ליטר · נבחרו 2 קרטונים</p>${list([
+          row('סניף א׳', 'מחיר לשני קרטונים', money(14)), row('סניף ב׳', 'מחיר לשני קרטונים', money(16)),
+          row('סניף ג׳', 'מחיר לשני קרטונים', money(12)),
+        ])}<p class="meta">מקור: מחירוני דוגמה, <bdi dir="ltr">08.12.2026 06:00 UTC</bdi>. מלאי בסניף אינו ידוע.</p>` },
+      { id: 'EXP-04', route: 'UX-PLAN', name: 'תוכנית לשני סניפים', heading: 'תוכנית קנייה', action: 'לסקירת התוכנית',
+        body: `${metrics(96, 'אומדן מוצרים · 2 עצירות', 'נמצא מחיר ל־6 מתוך 6 צרכים')}
+          <p class="store"><strong>סניף א׳ · ${money(66)}</strong><br>חלב, עוף ונייר</p>
+          <p class="store"><strong>סניף ב׳ · ${money(30)}</strong><br>ביצים, עגבניות וחומר ניקוי</p>
+          <p class="meta">ציון 106 עם שווי טרחה של ${money(10)} לעצירה נוספת. עלות נסיעה אינה ידועה.</p>` },
+      { id: 'EXP-05', route: 'SH-01', name: 'קנייה פעילה', heading: 'קנייה בסניף א׳', action: 'סיום בסניף',
+        body: `${metrics(14, 'אומדן בעגלה · טרם שולם', 'הושלם איסוף של צורך אחד מתוך 3')}${list([
+          row('חלב 3% ליטר', 'נאספו 2 מתוך 2 קרטונים', 'נאסף'),
+          row('עוף', '1 ק״ג · אפשר לסמן חוסר', 'לא נאסף'),
+          row('גלילי נייר', 'מארז 12 · אפשר לסמן חוסר', 'לא נאסף'),
+        ])}` },
+      { id: 'BC-02', route: 'UX-COMPARE', name: 'כיסוי חלקי בסניף ג׳', heading: 'סניף ג׳', action: 'חזרה לסניפים',
+        body: `<div class="warning"><strong>סכום חלקי · חסר מחיר לעוף</strong><span>נמצא מחיר ל־5 מתוך 6 צרכים.</span></div>${metrics(69, 'סכום הפריטים עם מחיר', 'עלות הסל המלא אינה ידועה')}` },
+    ];
+    function frame(screen, theme) {
+      return `<figure data-screen="${screen.id}">
+        <figcaption><bdi>${screen.id} · ${screen.route}</bdi> · ${screen.name}</figcaption>
+        <article class="frame ${theme}">
+          <header class="frame-header"><small>נתוני דוגמה</small><h3>${screen.heading}</h3></header>
+          <div class="body">${screen.body}</div>
+          <footer class="frame-footer"><span class="action">${screen.action}</span>
+            ${screen.note ? `<small class="meta">${screen.note}</small>` : ''}</footer>
+        </article>
+      </figure>`;
+    }
+    document.querySelector('#proposals').innerHTML = proposals.map(proposal => `
+      <section class="direction" data-direction="${proposal.theme}">
+        <h2>${proposal.title}</h2><p>${proposal.description}</p>
+        <div class="frames">${screens.map(screen => frame(screen, proposal.theme)).join('')}</div>
+      </section>`).join('');
+    document.querySelector('#direction').addEventListener('change', event => {
+      for (const section of document.querySelectorAll('[data-direction]')) {
+        section.hidden = event.target.value !== 'all' && section.dataset.direction !== event.target.value;
+      }
+    });
+    for (const [id, property] of [['width', '--width'], ['text', '--text-size']]) {
+      document.querySelector('#' + id).addEventListener('change', event => {
+        document.documentElement.style.setProperty(property, event.target.value);
+      });
+    }
+    document.querySelector('#theme').addEventListener('change', event => { document.documentElement.dataset.theme = event.target.value; });
+  </script>
+</body>
+</html>

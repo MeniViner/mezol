@@ -26,14 +26,16 @@ export function Card({ className = '', ...props }: HTMLAttributes<HTMLDivElement
   return <div className={`card ${className}`} {...props} />;
 }
 
-export function TopBar({ title, back, children, brand = false }: { title?: string; back?: string; children?: ReactNode; brand?: boolean }) {
+export function TopBar({ title, back, children, brand = false, titleAs: Title = 'strong' }: {
+  title?: string; back?: string; children?: ReactNode; brand?: boolean; titleAs?: 'strong' | 'h1';
+}) {
   const { dataMode, identity } = useApp();
   return (
     <header className="top-bar">
       <div className="top-bar-inner row">
         {back && <Link className="icon-button" to={back} aria-label="חזרה"><Icon name="arrow_forward" /></Link>}
         {brand && <Link className="wordmark" to="/" dir="ltr">MeZol</Link>}
-        {title && <strong className="top-title">{title}</strong>}
+        {title && <Title className="top-title"><bdi>{title}</bdi></Title>}
         {brand && dataMode !== 'fixture' && !identity && <span className="pill pill-guest">אורח מקומי</span>}
         {brand && dataMode === 'fixture' && <span className="pill">נתוני דוגמה</span>}
         <div className="grow" />
@@ -80,6 +82,10 @@ export function Notice({ tone = 'info', children, className = '', ...props }: HT
 }
 
 const money = new Intl.NumberFormat('he-IL', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+export function countLabel(count: number, singular: string, plural: string) {
+  return count === 1 ? singular : `${count} ${plural}`;
+}
 
 export function Money({ cents, className }: { cents?: number | null; className?: string }) {
   return typeof cents === 'number' && Number.isSafeInteger(cents) && cents >= 0

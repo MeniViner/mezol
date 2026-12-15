@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, type FocusEvent, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, useLocation } from 'react-router-dom';
 import '@fontsource-variable/heebo';
@@ -41,6 +41,19 @@ class ScreenBoundary extends Component<{ children: ReactNode }, { failed: boolea
   }
 }
 
+function keepFocusAboveNavigation(event: FocusEvent<HTMLElement>) {
+  const { target, currentTarget } = event;
+  const navigation = currentTarget.nextElementSibling;
+  if (target === currentTarget || !target.matches(':focus-visible') || !navigation?.matches('.bottom-nav')) return;
+  requestAnimationFrame(() => {
+    if (document.activeElement === target && navigation.isConnected &&
+        target.getBoundingClientRect().bottom > navigation.getBoundingClientRect().top) {
+      // Tab can leave a partly visible target behind a fixed bar even with scroll padding.
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  });
+}
+
 function Shell() {
   const { pathname } = useLocation();
   const app = useApp();
@@ -56,7 +69,7 @@ function Shell() {
   return (
     <>
       <a className="skip-link" href="#content">דילוג לתוכן</a>
-      <main className="app-main" id="content" tabIndex={-1} ref={main}>
+      <main className="app-main" id="content" tabIndex={-1} ref={main} onFocusCapture={keepFocusAboveNavigation}>
         {app.storageError && app.ready && <Page><Notice tone="error">{errorMessage(app.storageError)}</Notice></Page>}
         <ScreenBoundary key={app.actorKey}>
           <Suspense fallback={<Page role="status">טוענים את המסך…</Page>}><Routes /></Suspense>

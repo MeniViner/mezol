@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { parseShoppingText } from '../../../sdk/client.mjs';
 import { useApp, type Draft, type Need } from '../app';
-import { Button, ButtonLink, Card, Icon, Money, Notice, Page, ProductThumb, Sheet, TopBar } from '../ui';
+import { Button, ButtonLink, Card, Icon, Money, Notice, Page, ProductThumb, Sheet, TopBar, countLabel } from '../ui';
 import { OpenShoppingContexts, shoppingPath } from '../shopping/contexts';
 import { usePlanningQuote } from '../shopping/planning-quote';
 import { categoryFor, needStatuses, readQuantity, units } from './model';
@@ -12,6 +12,7 @@ import { regionLabel } from './nearby-region';
 export type Announce = (message: string) => void;
 export const defaultDraftName = 'קנייה שבועית';
 export const newDraft = (name = defaultDraftName): Draft => ({ id: crypto.randomUUID(), name, items: [] });
+const itemCount = (count: number) => countLabel(count, 'פריט אחד', 'פריטים');
 
 export function targetPath(path: string, target?: string, extra: Record<string, string> = {}) {
   const params = new URLSearchParams(extra);
@@ -133,7 +134,7 @@ function FixedLists({ lists, active, planning }: { lists: Draft[]; active?: bool
     aside={!active && <Link to="/lists" className="mz-quiet-link">לכל הרשימות</Link>}>
     {visible.length ? <div className={planning && !active ? 'mz-template-links' : 'mz-hairline'}>
       {visible.map(row => <ChevronLink key={row.id} to={'/lists/' + row.id} title={row.name}
-        subtitle={row.items.length + ' פריטים · תבנית'} />)}
+        subtitle={itemCount(row.items.length) + ' · תבנית'} />)}
     </div> : <div className="mz-hairline"><ChevronLink to="/lists" title="עדיין אין רשימות קבועות"
       subtitle="ליצירת רשימה לשימוש חוזר" /></div>}
   </Section>;
@@ -146,12 +147,13 @@ function HomePlanning({ draft, unresolved, announce }: { draft: Draft; unresolve
   const route = quote?.recommended;
   const total = route?.complete ? route.product_estimate_cents : route?.known_estimate_cents;
   const covered = route?.assignments.reduce((count, row) => count + (grouped?.groups[row.line_index]?.length ?? 0), 0) ?? 0;
-  const issues = unresolved ? unresolved + ' פריטים לבירור' : stale && route ? 'מוצג אומדן קודם · נדרש רענון'
-    : error || !online ? 'המחירים לא זמינים כרגע' : route?.complete ? 'נמצא מחיר לכל ' + draft.items.length + ' הפריטים'
+  const issues = unresolved ? itemCount(unresolved) + ' לבירור' : stale && route ? 'מוצג אומדן קודם · נדרש רענון'
+    : error || !online ? 'המחירים לא זמינים כרגע'
+      : route?.complete ? (draft.items.length === 1 ? 'נמצא מחיר לפריט' : 'נמצא מחיר לכל ' + draft.items.length + ' הפריטים')
       : route ? 'מידע חלקי · נמצא מחיר ל־' + covered + ' מתוך ' + draft.items.length : 'הרשימה מוכנה להשוואה';
   return <>
     <section className="mz-list-stack-12">
-      <div className="mz-section-head"><h1>{draft.name}</h1><small className="subtle">{draft.items.length} צרכים</small></div>
+      <div className="mz-section-head"><h1><bdi>{draft.name}</bdi></h1><small className="subtle">{countLabel(draft.items.length, 'צורך אחד', 'צרכים')}</small></div>
       <div className="mz-mode" role="group" aria-label="מצב תכנון הקנייה">
         <button type="button" aria-pressed={mode === 'convenience'} onClick={() => setMode('convenience')}>נוחות</button>
         <button type="button" aria-pressed={mode === 'split'} onClick={() => setMode('split')}>פיצול</button>
@@ -164,7 +166,7 @@ function HomePlanning({ draft, unresolved, announce }: { draft: Draft; unresolve
           <span className={'mz-tag mz-fit ' + (unresolved || error || stale || route && !route.complete ? 'mz-tag-amber' : 'mz-tag-green')}>
             <Icon name={unresolved ? 'tune' : route?.complete ? 'verified' : 'shopping_basket'} />{issues}
           </span>
-          {route && <small className="subtle">{route.stop_count} סניפים</small>}
+          {route && <small className="subtle">{countLabel(route.stop_count, 'סניף אחד', 'סניפים')}</small>}
         </div>
         {typeof total === 'number' ? <div className="mz-list-stack-4">
           <div className="mz-inline-wrap"><Money className="mz-price-display" cents={total} />
@@ -305,7 +307,7 @@ export function Library({ announce }: { announce: Announce }) {
         <div className="mz-hairline">
           {!lists.length && <p className="mz-empty">הרשימות שתיצרו יופיעו כאן.</p>}
           {lists.map(row => <ChevronLink key={row.id} title={row.name} to={'/lists/' + row.id}
-            subtitle={row.items.length + ' פריטים'} badge={row.archived ? 'בארכיון' : undefined} />)}
+            subtitle={itemCount(row.items.length)} badge={row.archived ? 'בארכיון' : undefined} />)}
         </div>
       </Section>
       {lists.filter(row => !row.archived && row.items.length).length > 1 &&
@@ -316,7 +318,7 @@ export function Library({ announce }: { announce: Announce }) {
         <div className="mz-hairline">
           {!remaining.length && <p className="mz-empty">אין טיוטות נוספות כרגע.</p>}
           {remaining.map(row => <ChevronLink key={row.id} to={targetPath('/list', row.id)} title={row.name}
-            subtitle={row.items.length + ' פריטים'} />)}
+            subtitle={itemCount(row.items.length)} />)}
         </div>
         <Button tone="quiet" disabled={write.busy} onClick={async () => {
           const row = newDraft();
@@ -331,7 +333,7 @@ export function Library({ announce }: { announce: Announce }) {
           <input type="checkbox" checked={sources.includes(row.id)} onChange={event => setSources(old =>
             event.target.checked ? [...old, row.id] : old.filter(id => id !== row.id)
           )} />
-          <span>{row.name} <small className="subtle">{row.items.length} פריטים</small></span>
+          <span><bdi>{row.name}</bdi> <small className="subtle">{itemCount(row.items.length)}</small></span>
         </label>)}
         {write.error && <Notice tone="error">{write.error}</Notice>}
         <Button disabled={!sources.length || write.busy} onClick={async () => {
@@ -426,7 +428,7 @@ export function ListDetail({ target, template, announce }: { target?: string; te
     if (saved) navigate(targetPath('/list', draftId));
   }
   return <>
-    <TopBar title={row?.name ?? defaultDraftName} back={template ? '/lists' : '/'}>
+    <TopBar title={row?.name ?? defaultDraftName} titleAs="h1" back={template ? '/lists' : '/'}>
       {row && <Button tone="quiet" aria-label="ניהול רשימה" onClick={() => setRenaming(true)}><Icon name="more_horiz" /></Button>}
     </TopBar>
     <Page className="mz-lists-page">
@@ -437,14 +439,14 @@ export function ListDetail({ target, template, announce }: { target?: string; te
           <Icon name="done_all" /> {selectedCount === items.length ? 'ביטול בחירת הכול' : 'בחירת כל הפריטים'}
         </Button>
         <small className="subtle">נבחרו {selectedCount} מתוך {items.length}</small>
-      </div> : <p className="subtle">{items.length} פריטים · {groups.size} קטגוריות · מצב תכנון: {mode === 'split' ? 'פיצול' : 'נוחות'}</p>}
+      </div> : <p className="subtle">{itemCount(items.length)} · {countLabel(groups.size, 'קטגוריה אחת', 'קטגוריות')} · מצב תכנון: {mode === 'split' ? 'פיצול' : 'נוחות'}</p>}
       {!template && open > 0 && <Notice tone="warning"><div className="mz-section-head">
-        <span><Icon name="tune" /> {open} פריטים בלי בחירת מוצר מדויק</span>
+        <span><Icon name="tune" /> {itemCount(open)} בלי בחירת מוצר מדויק</span>
         <Link to={targetPath('/clarify', row?.id)} className="mz-quiet-link">לבחירה</Link>
       </div></Notice>}
       {!missing && !items.length && <div className="mz-hairline"><p className="mz-empty">הרשימה עדיין ריקה. אפשר להוסיף פריט ראשון.</p></div>}
       {[...groups.values()].map(({ category, items: group }) => <Section key={category.id} title={category.name}
-        aside={!template && <small className="subtle">{group.length} פריטים</small>}>
+        aside={!template && <small className="subtle">{itemCount(group.length)}</small>}>
         <div className={template ? 'mz-hairline' : 'mz-item-list'}>
           {group.map(item => {
             const status = (item.intent as { status?: keyof typeof needStatuses } | undefined)?.status ?? (item.productId ? 'confirmed' : 'open');
@@ -474,7 +476,7 @@ export function ListDetail({ target, template, announce }: { target?: string; te
       {write.error && !editing && !renaming && <Notice tone="error">{write.error}</Notice>}
       {!missing && !row?.archived && <div className="action-bar mz-list-actions">
         {template ? <Button disabled={!selectedCount || write.busy} onClick={copyToDraft}>
-          הכנת קנייה מ־{selectedCount} פריטים
+          {selectedCount === 1 ? 'הכנת קנייה מפריט אחד' : `הכנת קנייה מ־${itemCount(selectedCount)}`}
         </Button> : <>
           <ButtonLink to={targetPath('/add', row?.id)} tone="secondary" aria-label="הוספת מוצרים"><Icon name="add" /></ButtonLink>
           <ButtonLink to={targetPath('/scan', row?.id)} tone="secondary" aria-label="סריקת ברקוד"><Icon name="barcode_scanner" /></ButtonLink>
