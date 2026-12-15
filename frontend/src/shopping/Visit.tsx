@@ -87,8 +87,8 @@ function QuantitySheet({ row, quantity, close, submit, busy }: { row: Line; quan
       void submit(parsed);
     }}>
       <p>תוכננו {formatQuantity(row)}. איסוף חלקי משאיר את הכמות שלא נאספה פתוחה.</p>
-      <label>כמה נאסף ({unitName(row.unit)})<input type="number" inputMode="numeric" min={0} max={max} step={1} dir="ltr" value={value} onChange={event => setValue(event.target.value)}/></label>
-      {Number(value) > row.quantity && <label className="shopping-check-label"><input type="checkbox" checked={excess} onChange={e => setExcess(e.target.checked)}/> אישור עודף המשקל</label>}
+      <label>כמה נאסף ({unitName(row.unit)})<input type="number" inputMode="numeric" min={0} max={max} step={1} dir="ltr" value={value} onChange={event => { setValue(event.target.value); setExcess(false); }}/></label>
+      {Number(value) > row.quantity && <label className="shopping-check-label"><input type="checkbox" checked={excess} onChange={e => setExcess(e.target.checked)}/> אישור עודף המשקל · {formatQuantity({ ...row, quantity: Number(value) - row.quantity })}</label>}
       {requiresCheck && <label className="shopping-check-label"><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)}/>
         {row.condition ? 'בדקתי שהתנאי לרכישה מתקיים' : 'בדקתי שהמוצר עומד בדרישות שבחרתי'}</label>}
       {validation && <Notice tone="error">{validation}</Notice>}
@@ -379,6 +379,7 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
   const [query] = useSearchParams();
   const [quantity, setQuantity] = useState<Line | null>(null);
   const [menu, setMenu] = useState<Line | null>(null);
+  const [hideCollected, setHideCollected] = useState(false);
   const [globalMenu, setGlobalMenu] = useState(false);
   const [filter, setFilter] = useState('');
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
@@ -423,6 +424,7 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
     setDepartmentDraft(null);
     setHaptics(false);
     setSkipping(false);
+    setHideCollected(false);
     setRetained([]);
   }, [store, session.sessionId]);
 
@@ -596,6 +598,7 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
           {groupLines.map(item => {
             const count = pickedById.get(item.id) ?? 0;
             const complete = count >= item.quantity;
+            if (complete && hideCollected) return null;
             return <div className="shopping-line shopping-pick" key={item.id}>
               <button type="button" className="shopping-collect-button" aria-label={(complete ? 'החזרה למדף: ' : 'סימון איסוף: ') + item.name} aria-pressed={complete} disabled={busy}
                 onClick={() => (item.unit === 'g' || item.condition || item.requirements && !item.approval) && !complete ? setQuantity(item) : void collect(item, complete ? 0 : item.quantity)}>
@@ -604,8 +607,9 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
               <div className="shopping-identity"><ProductThumb name={item.name} category={group === 'ניקיון וטואלטיקה' ? 'ניקוי' : group}/><div>
                 <strong className={complete ? 'shopping-collected' : undefined}>{item.name}</strong>
                 {complete && <span className="shopping-tag shopping-positive">נאסף</span>}
-                <div className="subtle">{formatQuantity(item)} · אומדן <Money cents={item.estimateCents}/></div>
-                {count > 0 && !complete && <div className="shopping-warning-text"><bdi>{count}</bdi> נאספו, היתרה פתוחה</div>}
+                <div className="subtle">{count > item.quantity && 'בתכנון '}{formatQuantity(item)} · אומדן <Money cents={item.estimateCents}/></div>
+                {count > 0 && !complete && <div className="shopping-warning-text">{formatQuantity({ ...item, quantity: count })} נאספו, היתרה פתוחה · {formatQuantity({ ...item, quantity: item.quantity - count })}</div>}
+                {count > item.quantity && <div className="shopping-warning-text">נאספו {formatQuantity({ ...item, quantity: count })} · עודף {formatQuantity({ ...item, quantity: count - item.quantity })}</div>}
               </div></div>
               <button id={'shopping-actions-' + item.id} type="button" aria-label={'פעולות עבור ' + item.name} className="shopping-icon" onClick={() => setMenu(item)}><Icon name="more_horiz"/></button>
             </div>;
@@ -631,6 +635,9 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
     {globalMenu && <Sheet title="אפשרויות בסניף" onClose={() => setGlobalMenu(false)}><div className="shopping-stack">
       <ButtonLink tone="secondary" to={forSession('/transition')}>סניפים ויתרה</ButtonLink>
       <ButtonLink tone="secondary" to={shoppingPath('/plan', session.sessionId, { replan: true })}>תכנון יתרה</ButtonLink>
+      <Button tone="secondary" aria-pressed={hideCollected} onClick={() => { setHideCollected(!hideCollected); setGlobalMenu(false); }}>
+        {hideCollected ? 'הצגת פריטים שנאספו' : 'הסתרת פריטים שנאספו'}
+      </Button>
       {groups.length > 1 && <Button tone="secondary" onClick={() => { setOrderDraft(groups); setGlobalMenu(false); }}>סדר מחלקות</Button>}
       {wake.supported && <Button tone="secondary" aria-pressed={wake.enabled} onClick={wake.toggle}>שמירת המסך דולק</Button>}
       {typeof navigator.vibrate === 'function' && <Button tone="secondary" aria-pressed={haptics} onClick={() => setHaptics(value => !value)}>רטט קצר אחרי איסוף</Button>}

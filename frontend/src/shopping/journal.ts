@@ -44,15 +44,21 @@ export function scopedLines(session: Session, storeId: string | null) {
   });
 }
 
-// For a guest, changing quantity or reporting a shelf price can invalidate
-// the evidence from the original route. Price affected lines only when a
-// current observed unit price is available and retain the approved snapshot.
+// A partial pick can reuse the original shelf rate only for an individually
+// priced line with a verified basis. Never prorate a group or promotion.
 function estimatedPick(row: Line, pick: Pick, observations?: Shelf[]): Line {
   const observation = observations?.find(value => pick.id === value.id && pick.storeId === value.storeId);
   const basis = row.unit === 'g' || row.unit === 'ml' ? 1000 : 1;
+  const quotedRate = row.unitCents;
+  const amount = (rate: number, quantity: number) =>
+    Number((2n * BigInt(rate) * BigInt(quantity) + BigInt(basis)) / (2n * BigInt(basis)));
+  const safeRate = row.storeId !== null && row.storeId === pick.storeId && row.sourceTimestamp &&
+    (row.unit === 'package' || row.unit === 'g') && quotedRate != null && Number.isSafeInteger(quotedRate) &&
+    quotedRate > 0 && amount(quotedRate, row.quantity) === row.estimateCents ? quotedRate : null;
   const estimateCents = observation?.unitCents != null
-    ? Number((2n * BigInt(observation.unitCents) * BigInt(pick.quantity) + BigInt(basis)) / (2n * BigInt(basis)))
-    : row.quantity === pick.quantity && row.storeId === pick.storeId ? row.estimateCents : null;
+    ? amount(observation.unitCents, pick.quantity)
+    : row.quantity === pick.quantity && row.storeId === pick.storeId ? row.estimateCents
+    : safeRate != null ? amount(safeRate, pick.quantity) : null;
   return { ...row, storeId: pick.storeId, quantity: pick.quantity, estimateCents };
 }
 

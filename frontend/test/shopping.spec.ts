@@ -146,3 +146,46 @@ test('J10 offline carryover keeps the reported payment scope and only reopens un
   await expect(page.getByRole('button', { name: 'סימון איסוף: חלב טרי' })).toBeVisible();
   await expect(page.getByText('לחם ביתי')).toHaveCount(0);
 });
+
+test('SH-03/04/06 partial picks survive reload and hiding collected rows never removes the quantity', async ({ page }) => {
+  test.skip(!process.env.MEZOL_E2E_FIXTURE_FILE, 'Requires the canonical r7 fixture.');
+  await seedCanonicalBasket(page, await fixtureFile());
+  await page.goto('/compare');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.getByRole('button', { name: /פיצול/ }).click();
+  await page.getByRole('link', { name: 'לעריכת התוכנית' }).click();
+  await button('לסקירת התוכנית').click();
+  await button('אישור ותחילת קנייה').click();
+  const progress = page.locator('.shopping-progress');
+  const check = async (count: number, amount: number) => {
+    await expect(progress).toContainText('נאספו ' + count + ' מתוך 3');
+    await expect(progress.locator('.shopping-green-text')).toHaveText('בעגלה ₪' + amount);
+  };
+  const change = async (name: string, quantity: number) => {
+    await button('פעולות עבור ' + name).click();
+    await button('עדכון כמות').click();
+    await page.getByRole('spinbutton', { name: /כמה נאסף/ }).fill(String(quantity));
+    await button('שמירת הכמות').click();
+  };
+  await change('חלב 3% ליטר', 1);
+  await check(0, 7);
+  await page.reload();
+  await check(0, 7);
+  await button('סימון איסוף: חלב 3% ליטר').click();
+  await check(1, 14);
+  await button('סימון איסוף: 12 גלילים').click();
+  await change('עוף', 750);
+  await check(2, 59);
+  await expect(page.getByText(/היתרה פתוחה · 250 גרם/)).toBeVisible();
+  await button('אפשרויות קנייה').click();
+  await button('הסתרת פריטים שנאספו').click();
+  await expect(button('החזרה למדף: 12 גלילים')).toHaveCount(0);
+  await check(2, 59);
+  await button('אפשרויות קנייה').click();
+  await button('הצגת פריטים שנאספו').click();
+  await button('החזרה למדף: 12 גלילים').click();
+  await check(1, 35);
+  await button('סימון איסוף: 12 גלילים').click();
+  await change('עוף', 1000);
+  await check(3, 66);
+});
