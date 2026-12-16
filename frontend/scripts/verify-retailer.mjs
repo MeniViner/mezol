@@ -59,6 +59,64 @@ function verifyLabel(product, expected) {
   }
   assert(!/בטעם|למאור|פורצלן|להדלקת/u.test(product.name));
 }
+async function compareReviewed() {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(12000);
+  const click = name => page.getByRole('button', { name, exact: typeof name === 'string' }).click();
+  const ids = [];
+  let comparison, request;
+  await page.route('**/api/serving/v1', async route => {
+    const data = route.request().postDataJSON();
+    const response = await page.request.post(api, {data});
+    if (response.ok() && data.operation === 'barcode') {
+      const products = (await response.json()).products;
+      const exact = products.filter(p => p.identity_confidence === 'gtin_package_reported');
+      assert.equal(exact.length, 1);
+      ids.push(exact[0].id);
+    }
+    if (response.ok() && data.operation === 'plan_basket') {
+      request = data;
+      comparison = await response.json();
+    }
+    await route.fulfill({response});
+  });
+  try {
+    for (const [code, variant] of [['7290012227912','מעודן'], ['7290109581101','פפרוני']]) {
+      await page.goto(base + '/scan');
+      await page.getByRole('textbox',{name:'הזנת מספר ברקוד'}).fill(code);
+      await click('בדיקת הקוד');
+      await page.getByRole('radio',{name:new RegExp(variant+' 135 גרם')}).check();
+      await click('בדיקת האריזה שנבחרה');
+      await click(/בחירת סניפים/);
+      const boxes = page.getByRole('dialog').getByRole('checkbox');
+      await boxes.nth(5).waitFor();
+      for (const box of await boxes.all()) await box.check();
+      await click('החלת בחירת הסניפים');
+      await page.getByText('כיסוי 3 מתוך 6',{exact:true}).waitFor();
+      await click(/הוספה לרשימה \(/);
+      await page.getByRole('dialog').getByRole('button',{name:'הוספה לרשימה',exact:true}).click();
+      await page.getByRole('button',{name:/השוואת הקנייה/}).waitFor();
+    }
+    await click('השוואת הקנייה');
+    await page.locator('.shopping-hero-money').first().waitFor();
+    const complete = comparison.single_store_options.filter(r=>r.complete);
+    console.log('REVIEWED', release, ids, complete.map(r=>[r.store_ids,r.product_estimate_cents]));
+    assert.equal(new Set(ids).size,2);
+    assert.equal(complete.length,3);
+    assert.equal(new Set(complete.map(r=>r.store_ids[0].split(':')[3])).size,2);
+    assert.equal(request.release_id,release);
+    const expected = Math.min(...complete.map(row => row.product_estimate_cents));
+    await page.locator('.shopping-hero-money').first().getByText('₪' + expected/100,{exact:true}).or(
+      page.locator('.shopping-hero-money').first().filter({hasText:'₪' + expected/100})).first().waitFor();
+    for (const route of complete) {
+      assert.deepEqual(route.assignments.map(row=>request.lines[row.line_index].product_id).sort(), [...ids].sort());
+      assert.equal(route.assignments.reduce((sum,row)=>sum+row.shelf_cents,0),route.product_estimate_cents);
+    }
+  } catch(error) {
+    console.error((await page.locator('body').innerText()).slice(0,650));
+    throw error;
+  } finally { await page.close(); }
+}
 async function run(n, varieties = null, unresolved = [], basket = bench) {
   let plan, input;
   const approved = new Map();
@@ -255,6 +313,8 @@ try {
   });
   base = 'http://127.0.0.1:' + web.httpServer.address().port;
   browser = await chromium.launch({ channel: process.env.MEZOL_E2E_BUNDLED_CHROMIUM ? undefined : 'chrome' });
+  if (process.argv.includes('--reviewed')) await compareReviewed();
+  else {
   const varieties = JSON.parse(await readFile(new URL('../test/household-varieties.json', import.meta.url)));
   await run(varieties.length, varieties, ['שוקולד חלב', 'קינואה לבנה']);
   const pantry = [
@@ -280,6 +340,7 @@ try {
   ].map(([text, family, required, quantity = 1]) => ({ text, family, required, quantity }));
   await run(restock.length, null, [], restock);
   for (const n of [6, 15, 30]) await run(n);
+  }
 } finally {
   await browser?.close();
   await web?.close();
