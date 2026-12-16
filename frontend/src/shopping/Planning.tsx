@@ -366,8 +366,8 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
     {page === '/compare' && <>
       {mode === 'split' ? <div className="shopping-section">
         <h2>השוואה לפי מספר הסניפים</h2>
-        <RouteCosts key={budgetKey + grouped.result.approval_id} routes={Object.values(grouped.result.best_by_stop_count ?? {}).filter((route): route is Route => !!route?.complete)}
-          name={storeName} disabled={loading || waiting || !online || showStale} select={stopCount => void preview({ stopCount })}/>
+        <RouteCosts plan={grouped.result} key={budgetKey + grouped.result.approval_id} routes={Object.values(grouped.result.best_by_stop_count ?? {}).filter((route): route is Route => !!route?.complete)}
+          name={storeName} disabled={loading || waiting || !online || showStale} select={(stopCount,order) => void preview({ stopCount }, false, order)}/>
         <div className="shopping-paper">{Object.entries(grouped.result.best_by_stop_count ?? {}).map(([stops, route]) => route && (
           <OfferRow key={stops} route={route} name={storeName} groups={grouped.groups} onReview={() => void preview({ stopCount: Number(stops) })}/>
         ))}</div>

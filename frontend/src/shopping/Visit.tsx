@@ -429,6 +429,10 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
   const visitKey = JSON.stringify([session.sessionId, store]);
   const wake = useVisitWakeLock(page === '/shop' && stores.length && !session.finished ? visitKey : null);
   const visitLayout = useVisitLayout(device, 'visit-layout:' + (store ?? 'manual:' + session.sessionId));
+  // Only picks observed after explicit opt-in in this visit. Persist a layout only on Save.
+  const [learning, setLearning] = useState<{ key: string; picks: string[] }>();
+  const learningHere = learning?.key === visitKey;
+  useEffect(() => setLearning(undefined), [visitKey, device]);
   const groupOf = (item: Line) => visitLayout.layout.departments[item.productId ?? item.id] ?? department(item.name);
   const requestedVisit = query.get('visit');
   const closedVisit = page === '/checkout/close' && requestedVisit !== null && session.receipts.some(receipt =>
@@ -443,6 +447,10 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
   const openUnallocated = session.remaining.lines.filter(row => row.storeId === null && store !== null && !session.cart?.some(pick => pick.id === row.id));
   const available = [...new Set(baseLines.map(groupOf))];
   const groups = [...new Set([...visitLayout.layout.order.filter(group => available.includes(group)), ...available])];
+  const observed = [...new Set((learningHere ? learning.picks : []).flatMap(id => {
+    const row = baseLines.find(item => item.id === id);
+    return row && pickedById.has(id) ? [groupOf(row)] : [];
+  }))];
   const visit: Visit = session.visits?.find(value => value.storeId === store) ?? { storeId: store, allocatedNeeds: baseLines.length, fullyCollectedNeeds: 0, cart: emptyEstimate };
   const estimate = visit.cart;
   const row = session.remaining.lines.find(value => value.id === query.get('need'));
@@ -468,6 +476,11 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
     const result = await execute({ action: 'collect', pick: { id: row.id, quantity, storeId: store } });
     if (result) {
       setQuantity(null);
+      if (learningHere) setLearning(previous => {
+        if (!previous || previous.key !== visitKey) return previous;
+        const picks = quantity > 0 ? [...new Set([...previous.picks, row.id])] : previous.picks.filter(id => id !== row.id);
+        return { ...previous, picks };
+      });
       if (haptics && quantity > 0) {
         try { navigator.vibrate?.(24); }
         catch { /* Collection is already saved if device feedback is unavailable. */ }
@@ -682,6 +695,23 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
       <ButtonLink tone="quiet" to="/">השהיה וחזרה לבית</ButtonLink>
     </div></Sheet>}
     {orderDraft && <Sheet title="סדר מחלקות" onClose={closeOrder}><div className="shopping-stack">
+      {store && <label className="shopping-check-label"><input type="checkbox" checked={learningHere}
+        onChange={event => {
+          setLearning(event.target.checked ? { key: visitKey, picks: [] } : undefined);
+          if (!event.target.checked) setOrderDraft(groups);
+        }}/>הצעת סדר לפי האיסוף מעכשיו בביקור הזה בלבד</label>}
+      {learningHere && observed.length > 1 && <Button tone="secondary" onClick={() =>
+        setOrderDraft([...observed, ...groups.filter(group => !observed.includes(group))])}>
+        הצעת סדר לפי האיסוף · {observed.join(' ← ')}
+      </Button>}
+      {visitLayout.layout.previous && <Button tone="quiet" onClick={async () => {
+        const snapshot = visitLayout.layout;
+        if (await visitLayout.save(current => {
+          if (JSON.stringify(snapshot) !== JSON.stringify(current)) throw Error('layout_changed');
+          const { previous, ...rest } = current;
+          return { ...rest, order: previous ?? current.order };
+        })) closeOrder();
+      }}>ביטול שינוי הסדר האחרון</Button>}
       {orderDraft.map((group, index) => <div key={group} className="shopping-line shopping-between">
         <strong>{group}</strong><div className="shopping-row-actions">
           <Button tone="quiet" disabled={index === 0} aria-label={'מעלה · ' + group} onClick={() => moveGroup(index, -1)}>מעלה</Button>
@@ -690,7 +720,7 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
       </div>)}
       {visitLayout.error && <Notice tone="warning">{visitLayout.error}</Notice>}
       <Button onClick={async () => {
-        if (await visitLayout.save(current => ({ ...current, order: [...orderDraft, ...current.order.filter(group => !orderDraft.includes(group))] }))) {
+        if (await visitLayout.save(current => ({ ...current, previous: current.order, order: [...orderDraft, ...current.order.filter(group => !orderDraft.includes(group))] }))) {
           closeOrder();
         }
       }}>שמירת הסדר</Button>

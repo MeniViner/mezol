@@ -74,3 +74,70 @@ test('PL-05 removing a locked branch needs consent and releasing it keeps the pr
   expect(milk).toBeDefined();
   expect(milk.locked_store_id).toBeUndefined();
 });
+
+test('AC-194/195 branch order learns only on request and can be reversed after reload', async ({page}) => {
+  test.skip(!process.env.MEZOL_E2E_FIXTURE_FILE);
+  await seedCanonicalBasket(page, await fixtureFile());
+  await page.goto('/compare');
+  const button = (name: string|RegExp) => page.getByRole('button',{name,exact:typeof name==='string'});
+  await button(/פיצול/).click();
+  await page.getByRole('link',{name:'לעריכת התוכנית'}).click();
+  await button('לסקירת התוכנית').click();
+  await button('אישור ותחילת קנייה').click();
+  const order = async () => {
+    await button('אפשרויות קנייה').click();
+    await button('סדר מחלקות').click();
+  };
+  const filters = page.getByRole('group',{name:'סינון לפי מחלקה'}).getByRole('button');
+  const first = await filters.nth(1).innerText();
+  const consent = page.getByRole('checkbox',{name:/הצעת סדר לפי האיסוף/});
+  await order();
+  await expect(consent).not.toBeChecked();
+  await consent.check();
+  await button('שמירת הסדר').click();
+  await button('סימון איסוף: 12 גלילים').click();
+  await button('סימון איסוף: חלב 3% ליטר').click();
+  await order();
+  await button(/הצעת סדר לפי האיסוף · ניקיון וטואלטיקה ← מוצרי חלב/).click();
+  await button('שמירת הסדר').click();
+  await expect(filters.nth(1)).toHaveText('ניקיון וטואלטיקה');
+  await page.reload();
+  await order();
+  await expect(consent).not.toBeChecked();
+  await expect(button(/הצעת סדר לפי האיסוף/)).toHaveCount(0);
+  await button('ביטול שינוי הסדר האחרון').click();
+  await expect(filters.nth(1)).toHaveText(first);
+});
+
+test('AC-197 explicit zone compares verified round trips and rejects a changed origin',async ({page})=>{
+  test.skip(!process.env.MEZOL_E2E_FIXTURE_FILE);
+  let wrong = false;
+  const calls: string[] = [];
+  await page.route('**/api/route/v1/estimate', async r=>{
+    const input = r.request().postDataJSON();
+    expect(Object.keys(input).sort()).toEqual(['origin_zone','store_ids']);
+    calls.push(input.origin_zone);
+    const split = input.store_ids.length>1;
+    await r.fulfill({json:{...input, schema_version:1,origin_zone:wrong?'wrong':input.origin_zone,
+      kind:'synthetic_fixture',state:'observed',journey:'return_to_origin',distance_m:split?10000:1000,
+      duration_s:split?1800:300,observed_at:new Date(Date.now()-10000).toISOString(),
+      valid_until:new Date(Date.now()+60000).toISOString(),source:{provider:'demo',revision:'r7',license:'test',attribution:'fixture'}}});
+  });
+  await seedCanonicalBasket(page,await fixtureFile());
+  await page.goto('/compare');
+  await page.getByRole('button',{name:/פיצול/}).click();
+  await page.getByText('השוואה עם עלות נסיעה',{exact:true}).click();
+  await page.getByText('בדיקת מרחק וזמן הלוך ושוב',{exact:true}).click();
+  await page.getByLabel('קוד אזור מוצא ללא כתובת').fill('test-zone');
+  await page.getByLabel(/עלות לק״מ/).fill('2');
+  await page.getByLabel(/שווי שעת נסיעה/).fill('12');
+  expect(calls).toEqual([]);
+  const lookup = page.getByRole('button',{name:'בדיקת מסלולים'});
+  await lookup.click();
+  await expect(page.getByText(/שקלול מסלול/)).toHaveText([/₪114/,/₪122/]);
+  wrong = true;
+  await lookup.click();
+  await expect(page.getByText(/אין השוואת מסלולים תקפה/)).toBeVisible();
+  await expect(page.getByText(/שקלול מסלול/)).toHaveCount(0);
+  await expect(page.getByRole('textbox',{name:/נסיעה ל/}).first()).toBeEditable();
+});

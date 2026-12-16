@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Device } from './journal';
 
-type VisitLayout = { order: string[]; departments: Record<string, string> };
+type VisitLayout = { previous?: string[]; order: string[]; departments: Record<string, string> };
 const defaultLayout: VisitLayout = { order: [], departments: {} };
 
 export function useVisitLayout(device: Device | null, key: string) {
