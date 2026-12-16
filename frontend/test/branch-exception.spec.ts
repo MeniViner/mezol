@@ -38,6 +38,11 @@ test('PE-T05 excluded branch needs an explicit choice scoped to one shopping dra
   await expect(excluded).not.toBeChecked();
   await expect.poll(() => plans.length).toBeGreaterThan(0);
   expect(plans.flat()).not.toContain(id);
+  const filter = page.getByRole('searchbox',{name:'חיפוש בסניפים שנטענו'});
+  await filter.fill('לא קיים');
+  await expect(excluded).toHaveCount(0);
+  await filter.fill('סניף א');
+  await expect(excluded).toBeVisible();
   await excluded.check();
   await expect.poll(() => plans.at(-1)).toContain(id);
   await button('לבדיקת הסניפים').click();

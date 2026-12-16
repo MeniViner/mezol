@@ -143,6 +143,7 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
 }) {
   const { api, actorKey, draft, regions, identity, scope, online, mode, setMode } = useApp();
   const navigate = useNavigate();
+  const [branchSearch, setBranchSearch] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   type ScopeChange = { stores: string[] } | { regions: string[] };
   const [pendingScope, setPendingScope] = useState<ScopeChange | null>(null);
@@ -185,16 +186,20 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
     }
     setUndoLock(null);
     setPendingScope(null);
-    if ('regions' in change) quote.setRegions(change.regions);
+    if ('regions' in change) { setBranchSearch(''); quote.setRegions(change.regions); }
     else quote.setStores(change.stores);
   }
   function closeSettings() {
+    setBranchSearch('');
     setPendingScope(null);
     setSettingsOpen(false);
   }
   const loading = quote.loading || previewBusy;
   const showStale = quote.stale || reviewStale;
   const excluded = excludedStores(policy);
+  const filter = excluded.length && settingsOpen ? branchSearch.trim().toLowerCase() : '';
+  const branches = (directory?.stores ?? []).filter(store =>
+    !filter || [store.name, store.address].some(field => field?.toLowerCase().includes(filter)));
   const chosen = grouped ? chooseRoute(grouped.result, choice) : undefined;
   const declaredMemberships = declaredStoreMemberships(policy, selectedStores);
   const pricingPath = (path: string) => path + location.search;
@@ -432,7 +437,10 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
         <fieldset className="shopping-fieldset"><legend>מחירונים לסניפים</legend>
           {selected === null && selectedStores.length > 12 && <Notice>יש לבחור עד 12 סניפים.</Notice>}
           {selectedStores.length > 1 && <Button tone="quiet" onClick={() => { changeScope({stores: []}); }}>ניקוי הבחירה</Button>}
-          {(directory?.stores ?? []).map(store => <label className="shopping-check-label" key={store.id}>
+          {excluded.length > 0 && <label>חיפוש בסניפים שנטענו<input type="search" value={branchSearch}
+            onChange={event => setBranchSearch(event.target.value)}/></label>}
+          {filter && !branches.length && <p role="status">לא נמצא סניף מתאים ברשימה שנטענה.</p>}
+          {branches.map(store => <label className="shopping-check-label" key={store.id}>
             <input type="checkbox" checked={selectedStores.some(row => row.id === store.id)} disabled={active?.receipts.some(receipt => receipt.storeId === store.id)}
               onChange={event => { changeScope({ stores: event.target.checked ? [...selectedStores.map(row => row.id), store.id] : selectedStores.filter(row => row.id !== store.id).map(row => row.id) }); }}/>
             <span>{store.name}{store.address && <small className="subtle"> · {store.address}</small>}{excluded.includes(store.id) && <small className="subtle"> · סניף מוחרג · סימון מאשר הכללה בקנייה הזו בלבד</small>}</span>
