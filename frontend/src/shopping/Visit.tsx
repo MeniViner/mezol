@@ -7,7 +7,7 @@ import { shoppingScanSession } from '../../../sdk/client.mjs';
 import { shoppingPath } from './contexts';
 import { formatQuantity, friendlyError, localDate } from './Planning';
 import { PromotionReview } from './promotion-review';
-import { openStores, scopedLines, type Device } from './journal';
+import { openStores, scopedLines, shelfLine, type Device } from './journal';
 import { aggregateEstimate, moneyInput } from './model';
 import type { Decision, Estimate, Line, Receipt, Session, SessionCommand, Visit } from './model';
 import { useVisitLayout, useVisitWakeLock } from './visit-preferences';
@@ -128,9 +128,14 @@ function Inspection({ row, session, storeId, execute, busy }: { row: Line; sessi
   const [error, setError] = useState('');
   const price = moneyInput(value);
   const basis = row.unit === 'g' ? 'kg' : row.unit === 'ml' ? 'litre' : row.unit;
+  const valid = price != null && Number.isSafeInteger(price) && price > 0;
+  const observations = valid ? [{ id: row.id, storeId, unitCents: price, basis }, ...(session.shelfObservations ?? [])] : [];
+  const observed = valid ? shelfLine(row, observations).estimateCents : null;
+  const difference = observed != null && row.estimateCents != null ? observed - row.estimateCents : null;
+  const projected = valid ? aggregateEstimate(session.remaining.lines.map(line => shelfLine(line, observations))).totalCents : null;
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (Number.isNaN(price)) { setError('יש להזין מחיר תקין עם עד שתי ספרות אחרי הנקודה.'); return; }
+    if (price != null && !valid) { setError('יש להזין מחיר חיובי עם עד שתי ספרות אחרי הנקודה.'); return; }
     const checked = await execute({ action: 'observe-shelf', observation: { id: row.id, storeId, unitCents: price, basis } });
     if (checked) navigate(shoppingPath('/shop', session.sessionId));
   }
@@ -141,6 +146,9 @@ function Inspection({ row, session, storeId, execute, busy }: { row: Line; sessi
     <div className="shopping-paper">
       <div className="shopping-line shopping-between"><span>מחיר ליחידה במחירון המקורי</span><strong><Money cents={row.unitCents}/></strong></div>
       <div className="shopping-line shopping-between"><span>המחיר על המדף</span><strong><Money cents={Number.isFinite(price) ? price : null}/></strong></div>
+      {observed != null && <div className="shopping-line shopping-between"><span>לכמות בתוכנית</span><strong><Money cents={observed}/></strong></div>}
+      {difference != null && <div className="shopping-line shopping-between"><span>{difference < 0 ? 'הפחתה' : 'תוספת'} לעומת מחיר השורה</span><strong><Money cents={Math.abs(difference)}/></strong></div>}
+      {projected != null && <div className="shopping-line shopping-between"><span>אומדן יתרת הקנייה לפי המדף</span><strong><Money cents={projected}/></strong></div>}
     </div>
     <Notice tone="warning">מחיר מדף מדווח אינו תשלום בפועל. תנאי מבצע תלויי כמות ומדף ייבדקו בסיכום.</Notice>
     {error && <Notice tone="error">{error}</Notice>}
@@ -440,7 +448,7 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
   const row = session.remaining.lines.find(value => value.id === query.get('need'));
   const done = session.totals.needs.fullyPurchased;
   const requested = session.totals.needs.requested;
-  const planned = aggregateEstimate(session.remaining.lines.filter(value => value.storeId === store));
+  const planned = aggregateEstimate(session.remaining.lines.filter(value => value.storeId === store).map(line => shelfLine(line, session.shelfObservations)));
   useEffect(() => {
     setGlobalMenu(false);
     setMenu(null);
@@ -636,7 +644,7 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
               <div className="shopping-identity"><ProductThumb name={item.name} category={group === 'ניקיון וטואלטיקה' ? 'ניקוי' : group}/><div>
                 <strong className={complete ? 'shopping-collected' : undefined}>{item.name}</strong>
                 {complete && <span className="shopping-tag shopping-positive">נאסף</span>}
-                <div className="subtle">{count > item.quantity && 'בתכנון '}{formatQuantity(item)} · אומדן <Money cents={item.estimateCents}/></div>
+                <div className="subtle">{count > item.quantity && 'בתכנון '}{formatQuantity(item)} · אומדן <Money cents={shelfLine(item, session.shelfObservations).estimateCents}/></div>
                 {count > 0 && !complete && <div className="shopping-warning-text">{formatQuantity({ ...item, quantity: count })} נאספו, היתרה פתוחה · {formatQuantity({ ...item, quantity: item.quantity - count })}</div>}
                 {count > item.quantity && <div className="shopping-warning-text">נאספו {formatQuantity({ ...item, quantity: count })} · עודף {formatQuantity({ ...item, quantity: count - item.quantity })}</div>}
               </div></div>
