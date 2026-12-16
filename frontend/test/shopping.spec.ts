@@ -39,6 +39,25 @@ test('J01/J08/J10 guest can collect with no price, recover offline and close wit
   await page.getByRole('button', { name: 'סיום קנייה ושמירה בהיסטוריה' }).click();
   await expect(page.getByRole('link', { name: 'להיסטוריית הקניות' })).toBeVisible();
   await expect(page.getByText('₪0', { exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'להיסטוריית הקניות' }).click();
+  await page.goto('/history');
+  const search = page.getByRole('searchbox', {name:'חיפוש בקניות שנטענו'});
+  await search.fill('עגבניות');
+  await expect(page.getByText('לא נמצאה התאמה בקניות שנטענו.')).toBeVisible();
+  await search.fill('לחם');
+  await page.getByRole('link', {name:/קנייה מ־.*לחם ביתי/}).click();
+  const source = page.url();
+  await expect(page.locator('.shopping-hero-money')).toHaveText('לא הוזן סכום מלא');
+  await page.locator('summary').filter({hasText:'פריטים שנקנו'}).click();
+  await expect(page.locator('details p')).toContainText('לחם ביתי · 1');
+  await page.getByRole('button',{name:'ליצור רשימה חדשה מהקנייה'}).click();
+  await page.getByRole('combobox').selectOption('purchased');
+  await page.getByRole('button',{name:'יצירת רשימה חדשה',exact:true}).click();
+  await expect(page).toHaveURL(/\/list$/);
+  await expect(page.getByRole('button',{name:'עריכת כמות לחם ביתי'})).toBeVisible();
+  await page.goto(source);
+  await expect(page.locator('.shopping-hero-money')).toHaveText('לא הוזן סכום מלא');
+
 });
 
 test('J07 a release switch invalidates a reviewed quote before guest confirmation', async ({ page }) => {
@@ -136,6 +155,32 @@ test(completePayment ? 'J10 two completed visits show ₪99 of reported payments
   await expect(page.getByText('סניף א׳', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('סניף ב׳', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('₪99', { exact: true })).toBeVisible();
+  await page.context().setOffline(false);
+  const trips = () => page.evaluate(async () => {
+    const sdk = '/api/sdk/v1/client.mjs';
+    const {openOfflineShopping} = await import(sdk);
+    const db = await openOfflineShopping({database:'mezol-v07:fixture:guest-shopping'});
+    try {
+      const device = await db.activate('guest:' + localStorage.getItem('mezol-v07:fixture:guest'));
+      return (await device.read('guest-trips-v1')).state.sessions;
+    } finally { db.close(); }
+  });
+  const before = await trips();
+  const original = Object.keys(before)[0];
+  await page.getByRole('button',{name:'ליצור רשימה חדשה מהקנייה'}).click();
+  await page.getByRole('button',{name:'יצירת רשימה חדשה',exact:true}).click();
+  await expect(page).toHaveURL(/\/list$/);
+  const after = await trips();
+  expect(after[original]).toEqual(before[original]);
+  const restored = after[Object.keys(after).find(id => !(id in before))!];
+  expect(restored.cart ?? []).toHaveLength(0);
+  expect(restored.receipts).toHaveLength(0);
+  expect(restored.remaining.lines).toHaveLength(6);
+  for (const line of restored.remaining.lines) {
+    expect(before[original].original.lines.map((row: {id:string}) => row.id)).not.toContain(line.id);
+    expect(line).toMatchObject({estimateCents:null,unitCents:null,storeId:null,sourceTimestamp:null});
+  }
+
 });
 
 }

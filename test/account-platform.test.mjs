@@ -88,7 +88,7 @@ test('private store/club scoping and offer evidence govern foreground notices; a
   await lists.write(user,'save-list',{listId:'week',name:'בבית',items:[item],revision:0,operationId:'list'});
   const check={scope:ownerScope(user),listId:'week',itemId:'milk',region:'region-a',storeId,releaseId:release};
   assert.equal((await account.offers(user,check)).state,'disabled');
-  await write('notifications',1,{settings:{kinds:['promotion','price-drop'],minDropCents:50}});
+  await write('notifications',1,{settings:{kinds:['promotion','price-drop'],minDropCents:200}});
   const timing={status:'fresh',source_timestamp:iso(appTime-1000)};
   const promotion={id:'p1',club_id:'same',eligibility:'club_quote',starts_at:iso(appTime-1000),ends_at:iso(appTime+60000),
     offer_total_cents:1200,minimum_basket_cents:null};
@@ -96,10 +96,19 @@ test('private store/club scoping and offer evidence govern foreground notices; a
     promotions:[promotion],promotion_freshness:timing};
   reply={release_id:release,schema_version:1,at:iso(appTime),shelf_fresh_hours:24,generated_at:iso(appTime-5000),currency:'ILS',lines:[
     {product_id:product,unit:'package',quantity:'2',stores:{[storeId]:cell}}]};
-  history={release_id:release,history_input_loaded:true,events:[
+  history={product_id:product,release_id:release,history_input_loaded:true,events:[
     {store_id:storeId,observed_at:iso(appTime-1000),before_cents:900,after_cents:700,same_basis:true}]};
   await write('loyalty',2,{retailerId:'different-chain',clubId:'same',membershipState:'declared'});
   assert.deepEqual((await account.offers(user,check)).candidates.map(c=>c.kind),['price-drop']);
+  const observed=history.events[0];
+  for (const variation of [{before_cents:800}, {same_basis:false}, {identity_transition:'entered'}]) {
+    history.events=[{...observed,...variation}];
+    assert.deepEqual((await account.offers(user,check)).candidates,[]);
+  }
+  history.events=[observed];
+  history.product_id='another-package';
+  assert.deepEqual((await account.offers(user,check)).candidates,[]);
+  history.product_id=product;
   await write('loyalty',3,{retailerId:'7290000000000',clubId:'same',membershipState:'declared'});
   const both=await account.offers(user,check);
   assert.deepEqual(both.candidates.map(c=>c.kind),['promotion','price-drop']);

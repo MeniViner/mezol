@@ -40,6 +40,10 @@ function ReadOnlyHistory({ device, contexts, storeName, readSession, restore }: 
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const id = splitPath(pathname)[1];
+  const [query, setQuery] = useState('');
+  const [matches, setMatches] = useState<Session[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const search = query.trim().normalize('NFKC').toLowerCase();
   const [history, setHistory] = useState<History>({ items: [], nextCursor: null });
   const [view, setView] = useState<Session | null>(null);
   function receiptStoreName(storeId: string | null) {
@@ -77,13 +81,51 @@ function ReadOnlyHistory({ device, contexts, storeName, readSession, restore }: 
     return () => { valid = false; };
   }, [device, id, history.items[0]?.sessionId, online]);
 
+  useEffect(() => {
+    setMatches(null);
+    setSearching(false);
+    setRestoreOpen(false);
+    if (!search || id || !device) return;
+    let cancelled = false;
+    setSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const found: Session[] = [];
+        const local = !identity ? (await readGuest(device)).sessions : null;
+        for (const {sessionId} of history.items) {
+          if (cancelled) return;
+          const record = local ? local[sessionId] : !online ? (await readRemote(device, sessionId)).session
+            : await api.read<Session>('purchases', 'session', { sessionId });
+          if (record && record.sessionId !== sessionId) throw new Error('התקבל מזהה קנייה שגוי.');
+          if (!record?.finished) continue;
+          const values = [localDate(record.finishedAt), ...record.receipts.flatMap(receipt => [
+            (receipt.storeId && contexts?.byId[sessionId]?.storeNames?.[receipt.storeId]) || storeName(receipt.storeId),
+            ...receipt.items.map(item => item.name),
+          ])];
+          if (values.some(value => value.normalize('NFKC').toLowerCase().includes(search))) found.push(record);
+        }
+        if (!cancelled) setMatches(found);
+      } catch (reason) {
+        if (!cancelled) setError(friendlyError(reason));
+      } finally { if (!cancelled) setSearching(false); }
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [search, id, device, history.items, online]);
   const completedStops = view?.receipts.filter(receipt => receipt.items.length) ?? [];
   const reportedStops = completedStops.filter(receipt => receipt.paidCents != null);
   return <Page className="shopping-page"><TopBar title="היסטוריית קניות" back={id ? '/history' : '/account'}/>
     <div className="shopping-stack">
       {error && <Notice tone="error">{error}</Notice>}
       {busy && <p role="status">טוענים את הקניות…</p>}
-      {view && <>
+      {!id && history.items.length > 0 && <label>חיפוש בקניות שנטענו
+        <input type="search" value={query} placeholder="מוצר, סניף או תאריך" onChange={event => setQuery(event.target.value)}/>
+      </label>}
+      {searching && <p role="status">חיפוש בקניות…</p>}
+      {matches && !matches.length && <p role="status">לא נמצאה התאמה בקניות שנטענו.</p>}
+      {matches?.map(record => <ButtonLink key={record.sessionId} to={'/history/' + encodeURIComponent(record.sessionId)}>
+        קנייה מ־{localDate(record.finishedAt)} · {record.receipts.flatMap(receipt => receipt.items.map(item => item.name)).join(', ')}
+      </ButtonLink>)}
+      {view && (!search || id) && <>
         <section className="shopping-editorial"><div className="shopping-between"><span>{localDate(view.finishedAt)}</span><span className="subtle">{view.totals.needs.fullyPurchased}/{view.totals.needs.requested} צרכים · {view.receipts.length} סניפים</span></div>
           <h1>קנייה {view.totals.needs.fullyPurchased === view.totals.needs.requested ? 'שהושלמה' : 'חלקית'}</h1>
           <div className="shopping-amount-label"><span className="shopping-hero-money">{view.totals.actualPaidCents == null ? 'לא הוזן סכום מלא' : <Money cents={view.totals.actualPaidCents}/>}</span>
@@ -93,11 +135,15 @@ function ReadOnlyHistory({ device, contexts, storeName, readSession, restore }: 
           {view.totals.receiptsWithoutAmount > 0 && view.totals.knownPaidCents != null && <p>סכום שדווח בחלק מהביקורים <Money cents={view.totals.knownPaidCents}/> · {reportedStops.length}/{completedStops.length} ביקורים</p>}
         </section>
         {view.receipts.length > 0 && <Receipts receipts={view.receipts} storeName={receiptStoreName}/>}
+        {view.receipts.map((receipt,i) => receipt.items.length > 0 && <details key={i}>
+          <summary>פריטים שנקנו · {receiptStoreName(receipt.storeId)}</summary>
+          {receipt.items.map(item => <p key={item.id}>{item.name} · {formatQuantity(item)}</p>)}
+        </details>)}
         {view.remainderSessionId && <ButtonLink to={shoppingPath('/shop', view.remainderSessionId)}>פתיחת הקנייה הבאה</ButtonLink>}
         <Button tone="secondary" onClick={() => setRestoreOpen(true)}>ליצור רשימה חדשה מהקנייה</Button>
         <p className="subtle">מעתיק צרכים וכמויות בלי המחירים או סימוני האיסוף הקודמים.</p>
       </>}
-      {!id && history.items.length > 0 && <section><h2>קניות קודמות</h2><div className="shopping-paper">
+      {!id && !search && history.items.length > 0 && <section><h2>קניות קודמות</h2><div className="shopping-paper">
         {history.items.filter(item => item.sessionId !== view?.sessionId).map(item => <button type="button" className="shopping-history-line shopping-line shopping-between" key={item.sessionId}
           onClick={() => navigate('/history/' + encodeURIComponent(item.sessionId))}>
           <div><strong>קנייה מ־{localDate(item.finishedAt)}</strong><div className="subtle">{identity && !online ? 'שמור במכשיר' : `${item.completedVisits} סניפים · ${item.remainingAllocations} צרכים נותרו`}</div></div><span aria-hidden="true">‹</span>
@@ -578,7 +624,7 @@ export default function ShoppingFeature() {
     </Notice>}
   </>;
 
-  if (page.startsWith('/history')) return <ReadOnlyHistory device={device} contexts={knownContexts} storeName={storeName} readSession={readSession} restore={restore}/>;
+  if (page.startsWith('/history')) return <ReadOnlyHistory key={actorKey + page} device={device} contexts={knownContexts} storeName={storeName} readSession={readSession} restore={restore}/>;
   if (page === '/offline') {
     const selected = session ? (openStores(session).includes(currentStore) ? currentStore : openStores(session)[0] ?? null) : null;
     const visit = session?.visits?.find(row => row.storeId === selected);

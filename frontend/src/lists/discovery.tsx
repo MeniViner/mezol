@@ -13,6 +13,54 @@ import { retailerForStore } from '../shopping/planning-quote';
 
 type S = components['schemas'];
 
+function PriceObservations({ history }: { history: S['HistoryReply'] }) {
+  const [from, setFrom] = useState('');
+  const [until, setUntil] = useState('');
+  const [branch, setBranch] = useState('');
+  const events = history.events.filter(event => {
+    const time = Date.parse(event.observed_at);
+    return Number.isFinite(time) && (!branch || event.store_id === branch) &&
+      (!from || time >= new Date(from + 'T00:00:00').getTime()) &&
+      (!until || time <= new Date(until + 'T23:59:59.999').getTime());
+  });
+  const stores = [...new Set(history.events.map(event => event.store_id))];
+  return <>
+    <label>סניף להשוואת מחירים<select value={branch} onChange={event => setBranch(event.target.value)}>
+      <option value="">כל הסניפים שנבחרו</option>
+      {stores.map(id => <option key={id} value={id}>{history.stores[id]?.name || id}</option>)}
+    </select></label>
+    <label>מתאריך<input type="date" value={from} max={until} onChange={event => setFrom(event.target.value)}/></label>
+    <label>עד תאריך<input type="date" value={until} min={from} onChange={event => setUntil(event.target.value)}/></label>
+    {!events.length && <p role="status">אין תצפיות בטווח שנבחר.</p>}
+    {Object.values(history.history_coverage ?? {}).includes('not_loaded') &&
+      <Notice tone="info">היסטוריה זמינה רק לחלק מהסניפים שנבחרו.</Notice>}
+    {stores.map(id => {
+      const points = events.filter(e => e.store_id === id && e.identity_transition !== 'left' && e.after_cents != null);
+      if (!points.length) return null;
+      const times = points.map(e => Date.parse(e.observed_at));
+      const low = Math.min(...times), span = Math.max(...times) - low;
+      const max = Math.max(1,...points.map(e => e.after_cents!));
+      const label = history.stores[id]?.name || 'סניף';
+      return <figure key={id}>
+        <figcaption>{label} · מחיר מדף מתועד בלבד · {toDate(new Date(low).toISOString())} עד {toDate(new Date(low+span).toISOString())}</figcaption>
+        <svg role="img" aria-label={'תצפיות מחיר לפי זמן · ' + label} viewBox="0 0 240 64" width="100%">
+          {points.map((point,i) => <circle key={i} fill="currentColor" r="3"
+            cx={span ? 4 + 232 * (times[i] - low) / span : 120} cy={60 - 56 * point.after_cents! / max}>
+            <title>{toDate(point.observed_at)} · ₪{(point.after_cents! / 100).toFixed(2)}</title>
+          </circle>)}
+        </svg>
+      </figure>;
+    })}
+    <div className="mz-hairline">{events.map((event, i) => <div className="mz-list-link" key={event.store_id + event.observed_at + i}>
+              <div className="grow mz-list-stack-4"><strong>{history.stores[event.store_id]?.name || 'סניף'}</strong>
+                <small className="subtle">{toDate(event.observed_at)}</small>
+                <HistoricalChange event={event} /></div>
+              {event.identity_transition === 'left' || event.after_cents == null
+                ? <span className="subtle">אין מחיר להשוואה</span> : <Money cents={event.after_cents} />}
+            </div>)}</div>
+  </>;
+}
+
 function HistoricalChange({ event }: { event: S['HistoryReply']['events'][number] }) {
   const { before_cents: before, after_cents: after } = event;
   if (event.identity_transition || event.same_basis !== true || before == null || after == null)
@@ -871,6 +919,11 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
           setInspection('המחירון או הסניפים השתנו. רעננו את פרטי המוצר.');
           return;
         }
+        if (!reply.history_input_loaded || reply.events.some(event => reply.history_coverage?.[event.store_id] === 'not_loaded') ||
+            area.selected.every(id => reply.history_coverage?.[id] === 'not_loaded')) {
+          setHistory({ ...reply, history_input_loaded: false, events: [], has_more: false, next_cursor: null });
+          return;
+        }
         setHistory(cursor && history ? { ...reply, stores: { ...history.stores, ...reply.stores },
           events: [...history.events, ...reply.events] } : reply);
       } else {
@@ -880,7 +933,12 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
         }, { signal: controller.signal });
         if (!controller.signal.aborted) setAlternatives(reply as unknown as S['AlternativesReply']);
       }
-    } catch (reason) { if (!controller.signal.aborted) setInspection(errorMessage(reason)); }
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        if (kind === 'history') setHistory(undefined);
+        setInspection(errorMessage(reason));
+      }
+    }
     finally { if (!controller.signal.aborted) setPending(false); }
   }
 
@@ -965,13 +1023,7 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
       {history && <Section title="היסטוריית מחיר">
         {!history.history_input_loaded ? <Notice tone="info">היסטוריית המחירים אינה זמינה בתחום הזה.</Notice>
           : !history.events.length ? <p className="subtle">לא נמצאו תצפיות מחיר בתחום.</p> :
-            <div className="mz-hairline">{history.events.map((event, i) => <div className="mz-list-link" key={event.store_id + event.observed_at + i}>
-              <div className="grow mz-list-stack-4"><strong>{history.stores[event.store_id]?.name || 'סניף'}</strong>
-                <small className="subtle">{toDate(event.observed_at)}</small>
-                <HistoricalChange event={event} /></div>
-              {event.identity_transition === 'left' || event.after_cents == null
-                ? <span className="subtle">אין מחיר להשוואה</span> : <Money cents={event.after_cents} />}
-            </div>)}</div>}
+            <PriceObservations history={history}/>}
         {history.has_more && history.next_cursor && <Button tone="quiet" disabled={pending}
           onClick={() => readSupplement('history', history.next_cursor!)}>טעינת מחירים נוספים</Button>}
       </Section>}

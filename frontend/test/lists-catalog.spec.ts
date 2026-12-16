@@ -241,10 +241,10 @@ test('branch price history pages stay within the selected release and stores', a
     const value = await response.json();
     calls++;
     expect(request.cursor).toBe(calls === 2 ? 'next' : undefined);
-    await route.fulfill({ response, json: { ...value, history_input_loaded: true,
+    await route.fulfill({ response, json: { ...value, history_input_loaded: calls !== 5, history_coverage: { [request.store_ids[0]]: calls === 5 ? 'not_loaded' : 'export_available' },
       release_id: calls === 3 ? 'a'.repeat(64) : value.release_id,
       has_more: calls === 1, next_cursor: calls === 1 ? 'next' : null,
-      events: [{ store_id: calls === 4 ? 'outside' : request.store_ids[0], observed_at: '2026-12-01T12:00:00Z',
+      events: [{ store_id: calls === 4 ? 'outside' : request.store_ids[0], observed_at: calls === 2 ? '2026-12-08T12:00:00Z' : '2026-12-01T12:00:00Z',
         before_cents: 100, after_cents: 1100 + calls, same_basis: calls !== 2 }] } });
   });
   await page.goto('/scan');
@@ -254,17 +254,27 @@ test('branch price history pages stay within the selected release and stores', a
   const history = page.getByRole('button', { name: 'היסטוריית מחיר' });
   await history.click();
   await page.getByRole('button', { name: 'טעינת מחירים נוספים' }).click();
-  await expect(page.getByText(/11\.01/)).toBeVisible();
-  await expect(page.getByText(/11\.02/)).toBeVisible();
+  await expect(page.locator('.mz-hairline').getByText(/11\.01/)).toBeVisible();
+  await expect(page.locator('.mz-hairline').getByText(/11\.02/)).toBeVisible();
   await expect(page.getByText(/עלייה של/)).toHaveCount(1);
   await expect(page.getByText(/עלייה של/)).toContainText('10.01');
   await expect(page.getByText('אין בסיס להשוואה לתצפית הקודמת')).toBeVisible();
+  const graph = page.getByRole('img',{name:/תצפיות מחיר לפי זמן/});
+  await expect(graph.locator('circle')).toHaveCount(2);
+  await page.getByLabel('מתאריך',{exact:true}).fill('2026-12-05');
+  await expect(graph.locator('circle')).toHaveCount(1);
+  await expect(page.locator('.mz-hairline').getByText(/11\.01/)).toHaveCount(0);
   for (const rejected of [3, 4]) {
     await history.click();
     await expect(page.getByText('המחירון או הסניפים השתנו. רעננו את פרטי המוצר.')).toBeVisible();
-    await expect(page.getByText(/11\.0[1-4]/)).toHaveCount(0);
+    await expect(page.locator('.mz-hairline').getByText(/11\.0[1-4]/)).toHaveCount(0);
     expect(calls).toBe(rejected);
   }
+  await history.click();
+  await expect(page.getByText('היסטוריית המחירים אינה זמינה בתחום הזה.')).toBeVisible();
+  await expect(graph).toHaveCount(0);
+  await expect(history).toBeEnabled();
+  await expect(page.locator('.mz-price-summary')).toBeVisible();
 });
 
 test('J02 a failed catalog lookup keeps unknown pasted needs and quantities after reload', async ({ page }) => {
