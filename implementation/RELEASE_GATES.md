@@ -5,7 +5,7 @@
 4. W02 accepts legacy and proposed W03 bytes on the actual pinned dependency. Replay failed partitions and rollback with original validity. Only then consider publisher activation under separate authorization.
 5. Check immutable purchases, guest persistence, offline recovery and privacy on joined build. Resolve remaining ACs by assertion. No live deployment, rules changes or data migrations in this wave.
 
-## Candidate a302439 with publisher 74ce152 — held
+## Candidate 7caf18e with publisher 03bb4e8 — held
 - Require green checks on both exact heads. Use the integrated candidate once. Keep W12 out. Capture the prior app image, reader pin, manifest digest, partition timestamps and recoverable data backup before any authorized change.
 - After approval, canary the compatible reader against the unchanged feed. Verify release IDs, branch totals, stale partitions and old clients. Keep aliases shadow-only and preserve existing IDs. Require a separate migration rehearsal and approval for any persistent changes.
 - Replay the candidate publisher offline first. Verify failed regions retain their original expiry and scheduler failures surface. After separate activation approval, start with one region. Compare manifest hashes, current price coverage and history before widening.
