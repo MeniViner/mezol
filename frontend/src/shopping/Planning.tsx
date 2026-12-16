@@ -433,9 +433,9 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
           {selected === null && selectedStores.length > 12 && <Notice>יש לבחור עד 12 סניפים.</Notice>}
           {selectedStores.length > 1 && <Button tone="quiet" onClick={() => { changeScope({stores: []}); }}>ניקוי הבחירה</Button>}
           {(directory?.stores ?? []).map(store => <label className="shopping-check-label" key={store.id}>
-            <input type="checkbox" checked={selectedStores.some(row => row.id === store.id)} disabled={excluded.includes(store.id) || active?.receipts.some(receipt => receipt.storeId === store.id)}
+            <input type="checkbox" checked={selectedStores.some(row => row.id === store.id)} disabled={active?.receipts.some(receipt => receipt.storeId === store.id)}
               onChange={event => { changeScope({ stores: event.target.checked ? [...selectedStores.map(row => row.id), store.id] : selectedStores.filter(row => row.id !== store.id).map(row => row.id) }); }}/>
-            <span>{store.name}{store.address && <small className="subtle"> · {store.address}</small>}{excluded.includes(store.id) && <small className="subtle"> · סניף מוחרג</small>}</span>
+            <span>{store.name}{store.address && <small className="subtle"> · {store.address}</small>}{excluded.includes(store.id) && <small className="subtle"> · סניף מוחרג · סימון מאשר הכללה בקנייה הזו בלבד</small>}</span>
           </label>)}
           {Boolean(directory?.unresolved) && <p className="subtle">כמה סניפים עדיין ממתינים לאימות זהות ולכן אינם זמינים לבחירה.</p>}
           {directory?.cursor && <Button tone="quiet" disabled={loading || quote.retryAfterSeconds > 0} onClick={() => void quote.moreStores()}>הצגת סניפים נוספים</Button>}

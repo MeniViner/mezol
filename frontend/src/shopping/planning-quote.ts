@@ -8,7 +8,7 @@ import type { Comparison, Need, Session, Store } from './model';
 import { excludedStores, readPolicy, reviewRequiredPreferences, scopedComparison, type Policy } from './preferences';
 
 type Settings = { max: number; charges: string; verifiedTerms: boolean; applyLoyalty: boolean };
-type Selection = { settings: Settings; regions: string[]; stores: string[] | null };
+type Selection = { exception?: { revision: number; ids: string[] }; settings: Settings; regions: string[]; stores: string[] | null };
 type Availability = components['schemas']['RetailerPartitionAvailability'];
 type Directory = { release: string; stores: Store[]; unresolved: number; cursor: string | null; coverageNotice: string };
 type DirectoryReply = { release_id: string; stores: { id: string | null; name?: string; address?: string; gln?: string | null; region: string }[];
@@ -66,7 +66,11 @@ function savedSelection(key: string, initial: Selection): Selection {
     const settings = stored?.settings;
     if (!settings || ![1,2,3].includes(settings.max) || typeof settings.charges !== 'string' || typeof settings.verifiedTerms !== 'boolean') return initial;
     const ids = (items: unknown) => Array.isArray(items) && items.every(value => typeof value === 'string' && value.length <= 150) ? items as string[] : null;
-    return { settings: { ...settings, applyLoyalty: settings.applyLoyalty === true }, regions: ids(stored?.regions)?.slice(0, 8) ?? initial.regions, stores: ids(stored?.stores)?.slice(0, 12) ?? null };
+    const consent = stored?.exception;
+    const confirmed = ids(consent?.ids);
+    const exception = consent && Number.isSafeInteger(consent.revision) && confirmed
+      ? { revision: consent.revision, ids: confirmed.slice(0,12) } : undefined;
+    return { exception, settings: { ...settings, applyLoyalty: settings.applyLoyalty === true }, regions: ids(stored?.regions)?.slice(0, 8) ?? initial.regions, stores: ids(stored?.stores)?.slice(0, 12) ?? null };
   } catch { return initial; }
 }
 
@@ -94,8 +98,15 @@ function mappedDirectory(reply: DirectoryReply, fixture: boolean): Directory {
   };
 }
 
+// Only explicitly checked branches within this purchase and policy revision.
+function blockedStores(policy: Policy | null, selection: Selection) {
+  const once = selection.exception;
+  return excludedStores(policy).filter(id => !once || once.revision !== policy?.revision ||
+    !selection.stores?.includes(id) || !once.ids.includes(id));
+}
+
 function chosenStores(directory: Directory | null, selection: Selection, policy: Policy | null, closed: readonly (string | null)[], preferred: { region: string; ids: string[] }) {
-  const excluded = new Set([...excludedStores(policy), ...closed]);
+  const excluded = new Set([...blockedStores(policy, selection), ...closed]);
   const stores = (directory?.stores ?? []).filter(store => !excluded.has(store.id));
   if (selection.stores) return stores.filter(store => selection.stores!.includes(store.id));
   if (preferred.ids.length && stores.some(store => store.region === preferred.region)) {
@@ -153,7 +164,7 @@ export function usePlanningQuote({ active, enabled = true, directoryOnly = false
   const max = mode === 'convenience' ? 1 : settings.max;
   const draftId = draft?.id;
   const items = useMemo(() => remaining ? remaining.lines.map(asChange) : (draft?.items ?? []).map(fromDraft), [remaining, draft?.items]);
-  const requestKey = JSON.stringify([contextKey, items, active?.revision, directoryOnly, selection.stores, preferredStores, locks, max, settings]);
+  const requestKey = JSON.stringify([contextKey, items, active?.revision, directoryOnly, selection.stores, selection.exception, preferredStores, locks, max, settings]);
   const [result, setResult] = useState<{ key: string; reply: Grouped }>();
   const [holds, setHolds] = useState<{ key: string; names: string[] }>();
   const [request, setRequest] = useState<RequestStatus>();
@@ -234,7 +245,7 @@ export function usePlanningQuote({ active, enabled = true, directoryOnly = false
         regions: queryRegions, store_ids: storeIds, lines: commercialLines(groups),
         max_stops: Math.min(max, storeIds.length), extra_stop_cost_cents: amount,
         ...(settings.verifiedTerms && { price_basis: 'verified_promotions' as const }),
-      }, excludedStores(ctx.policy));
+      }, blockedStores(ctx.policy, selection));
       if (!call) throw new Error('אחד הצרכים משויך לסניף מוחרג או לא זמין. יש לבדוק את בחירת הסניפים.');
       const reply = await api.catalog<Comparison>(call, { signal: controller.signal });
       if (controller.signal.aborted) return;
@@ -292,8 +303,12 @@ export function usePlanningQuote({ active, enabled = true, directoryOnly = false
     error, loading: Boolean(eligible && online && items.length && (request?.key !== requestKey || request.busy)),
     stale, grouped, retry, retryAfterSeconds: Math.max(0, Math.ceil((retryAfter - clock) / 1000)),
     setSettings: (settings: Settings) => update({ settings }),
-    setRegions: (regions: string[]) => update({ regions, stores: null }),
-    setStores: (stores: string[]) => update({ stores }),
+    setRegions: (regions: string[]) => update({ regions, stores: null, exception: undefined }),
+    setStores: (stores: string[]) => {
+      const policy = visible?.policy;
+      const ids = excludedStores(policy).filter(id => stores.includes(id));
+      update({ stores, exception: contextId && policy && ids.length ? { revision: policy.revision, ids } : undefined });
+    },
     moreStores,
   };
 }
