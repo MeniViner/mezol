@@ -59,7 +59,7 @@ function verifyLabel(product, expected) {
   }
   assert(!/בטעם|למאור|פורצלן|להדלקת/u.test(product.name));
 }
-async function run(n, varieties = null, unresolved = []) {
+async function run(n, varieties = null, unresolved = [], basket = bench) {
   let plan, input;
   const approved = new Map();
   const page = await browser.newPage();
@@ -90,7 +90,7 @@ async function run(n, varieties = null, unresolved = []) {
   try {
     await page.goto(base + '/add');
     await page.getByRole('textbox', { name: 'מה צריך לקנות?' }).fill(
-      varieties ? varieties.join(', ') : bench
+      varieties ? varieties.join(', ') : basket
         .slice(0, n)
         .map((q) => q.text)
         .join(', '),
@@ -142,8 +142,8 @@ async function run(n, varieties = null, unresolved = []) {
     assert.equal(input.release_id, release);
     assert.equal(input.lines.length, n);
     input.lines.forEach((line, i) => {
-      assert.equal(line.quantity, bench[i].quantity);
-      verifyLabel(approved.get(line.product_id), bench[i]);
+      assert.equal(line.quantity, basket[i].quantity);
+      verifyLabel(approved.get(line.product_id), basket[i]);
     });
     const quote = (
       await reader({
@@ -265,6 +265,20 @@ try {
   await run(pantry.length, pantry, [
     'חלב ללא לקטוז', 'חומוס גרגרים', 'בצל סגול', 'מלפפון', 'שיבולת שועל', 'חמאת בוטנים טבעית', 'משחת שיניים',
   ]);
+  const restock = [
+    ['3 פסטה פנה', 'פסטה', ['פנה'], 3],
+    ['שמן קנולה', 'שמן', ['קנולה']],
+    ['2 רסק עגבניות', 'רסק', ['עגבניות'], 2],
+    ['מיץ תפוזים', 'מיץ', ['תפוזים']],
+    ['חומץ תפוחים', 'חומץ', ['תפוחים']],
+    ['קמח תופח', 'קמח', ['תופח']],
+    ['2 טונה במים', 'טונה', ['במים'], 2],
+    ['שמן חמניות', 'שמן', ['חמניות']],
+    ['סוכר חום', 'סוכר', ['חום']],
+    ['טחינה מלאה', 'טחינה', ['מלאה']],
+    ['קפה שחור', 'קפה', ['שחור']],
+  ].map(([text, family, required, quantity = 1]) => ({ text, family, required, quantity }));
+  await run(restock.length, null, [], restock);
   for (const n of [6, 15, 30]) await run(n);
 } finally {
   await browser?.close();
