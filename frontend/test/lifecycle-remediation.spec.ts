@@ -149,7 +149,7 @@ test('completed summary, history and Home resume the same carried remainder afte
   await expect(page.getByRole('button', { name: 'סימון איסוף: לחם לקופה' })).toHaveCount(0);
 });
 
-test('moving a partial need keeps its collected quantity at the original visit', async ({ page }) => {
+for (const shelf of [false, true]) test(shelf ? 'EX-05/06 store-specific milk price follows only the collected carton' : 'moving a partial need keeps its collected quantity at the original visit', async ({ page }) => {
   test.skip(!process.env.MEZOL_E2E_FIXTURE_FILE, 'Requires the pinned price fixture.');
   await seedCanonicalBasket(page, await fixtureFile());
   await page.goto('/compare');
@@ -157,6 +157,20 @@ test('moving a partial need keeps its collected quantity at the original visit',
   await page.getByRole('link', { name: 'לעריכת התוכנית' }).click();
   await page.getByRole('button', { name: 'לסקירת התוכנית', exact: true }).click();
   await page.getByRole('button', { name: 'אישור ותחילת קנייה' }).click();
+  if (shelf) {
+    await page.getByRole('button', { name: 'פעולות עבור חלב 3% ליטר' }).click();
+    await page.getByRole('link', { name: 'עדכון מחיר מדף' }).click();
+    const price = page.getByPlaceholder('0.00 ₪');
+    await price.fill('0');
+    await page.getByRole('button', {name: 'שמירת מחיר מדף לקנייה זו'}).click();
+    await expect(page.getByText(/יש להזין מחיר חיובי/)).toBeVisible();
+    await price.fill('8.90');
+    for (const amount of ['17.8', '3.8', '99.8'])
+      await expect(page.getByText(new RegExp('₪' + amount.replace('.', '\\.') + '0?$'))).toBeVisible();
+    await page.getByRole('button', {name: 'שמירת מחיר מדף לקנייה זו'}).click();
+    await expect(page.locator('.shopping-progress')).toContainText('אומדן לסניף ₪69.8');
+    await page.reload();
+  }
   await page.getByRole('button', { name: 'פעולות עבור חלב 3% ליטר' }).click();
   await page.getByRole('button', { name: 'עדכון כמות' }).click();
   await page.getByRole('spinbutton', { name: /כמה נאסף/ }).fill('1');
@@ -166,14 +180,28 @@ test('moving a partial need keeps its collected quantity at the original visit',
   await page.getByRole('link', { name: 'המוצר חסר' }).click();
   await page.getByRole('radio', { name: /להעביר לסניף ב׳/ }).check();
   await page.getByRole('button', { name: 'לסקירת ההעברה' }).click();
+  await expect(page.getByRole('dialog').getByText(shelf ? /₪98\.90?$/ : /^₪97$/)).toBeVisible();
   await page.getByRole('button', { name: 'אישור יתרת הקנייה' }).click();
   await expect(page.getByRole('button', { name: 'החזרה למדף: חלב 3% ליטר' })).toBeVisible();
+  await expect(page.locator('.shopping-progress')).toContainText(shelf ? 'אומדן לסניף ₪60.9' : 'אומדן לסניף ₪59');
+  await expect(page.locator('.shopping-progress')).toContainText(shelf ? 'בעגלה ₪8.9' : 'בעגלה ₪7');
+  if (shelf) {
+    await page.getByRole('button', {name: 'פעולות עבור חלב 3% ליטר'}).click();
+    await page.getByRole('link', {name: 'עדכון מחיר מדף'}).click();
+    await page.getByPlaceholder('0.00 ₪').clear();
+    await page.getByRole('button', {name: 'הסרת תצפית מחיר המדף'}).click();
+    await expect(page.locator('.shopping-progress')).toContainText('בעגלה ₪7');
+    await expect(page.locator('.shopping-progress')).toContainText('אומדן לסניף ₪59');
+  }
   await page.getByRole('button', { name: 'אפשרויות קנייה' }).click();
   await page.getByRole('link', { name: 'סניפים ויתרה' }).click();
   await page.getByRole('button', { name: 'שינוי או דילוג' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'סניף ב׳', exact: true }).click();
   await page.getByRole('button', { name: 'פתיחת סניף ב׳' }).click();
   await expect(page.getByRole('button', { name: 'סימון איסוף: חלב 3% ליטר' })).toBeVisible();
+  await expect(page.locator('.shopping-progress')).toContainText('אומדן לסניף ₪38');
+  await page.getByRole('button', { name: 'סימון איסוף: חלב 3% ליטר' }).click();
+  await expect(page.locator('.shopping-progress')).toContainText('בעגלה ₪8');
 });
 
 test('lost checkout response retries the same operation without duplicating the payment', async ({ page }) => {
@@ -281,4 +309,36 @@ test('J08 visit preferences save department order and release an opted-in wake l
   await expect.poll(events).toEqual(['locked', 'vibrated']);
   await page.getByRole('link', { name: 'סיום בסניף', exact: true }).click();
   await expect.poll(events).toEqual(['locked', 'vibrated', 'released']);
+});
+
+test('SH-07 unclassified item moves without drag and survives offline reload without device APIs', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    for (const key of ['wakeLock','vibrate']) Object.defineProperty(navigator,key,{value:undefined});
+  });
+  const button = (name:string) => page.getByRole('button',{name,exact:true});
+  await page.goto('/add');
+  await page.getByRole('textbox',{name:'מה צריך לקנות?'}).fill('לחם ביתי\nמטליות מטבח');
+  await button('סקירת רשימת המוצרים').click();
+  await button('הוספת 2 פריטים לרשימה').click();
+  await expect(page.locator('.mz-item-row')).toHaveCount(2);
+  await page.goto('/compare');
+  await startManual(page);
+  await button('אפשרויות קנייה').click();
+  await expect(button('שמירת המסך דולק')).toHaveCount(0);
+  await expect(button('רטט קצר אחרי איסוף')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  const menu = button('פעולות עבור מטליות מטבח');
+  const section = (name:string) => page.locator('.shopping-department').filter({has:page.getByRole('heading',{name})});
+  await expect(section('טרם סווג').getByText('מטליות מטבח',{exact:true})).toBeVisible();
+  await menu.click();
+  await button('שינוי מחלקה').click();
+  await page.getByLabel('מחלקה',{exact:true}).selectOption('ניקיון וטואלטיקה');
+  await button('שמירת המחלקה').click();
+  await expect(menu).toBeFocused();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(section('ניקיון וטואלטיקה').getByText('מטליות מטבח',{exact:true})).toBeVisible();
+  await expect(button('סימון איסוף: לחם ביתי')).toBeVisible();
+  await button('סימון איסוף: מטליות מטבח').click();
+  await expect(button('החזרה למדף: מטליות מטבח')).toBeVisible();
 });

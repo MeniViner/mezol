@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../app';
 import { Button, Money, Notice, Sheet } from '../ui';
 import { formatQuantity, localDate } from './Planning';
@@ -8,6 +8,8 @@ type Adjustment = {
   id: string;
   storeId: string;
   sourceRef?: string;
+  thresholdCents?: number;
+  qualifyingCents?: number;
   shortfallCents?: number;
   missingPackages?: { productId: string; packages: number }[];
 };
@@ -15,13 +17,33 @@ type PublishedPromotion = { id: string; endsAt: string; validThrough?: number | 
 type Transfer = {
   promotionId: string; row: Line; storeId: string; quantity: number;
 };
-type Reason = { id: string; label: string; text: string; source?: string };
+type Reason = { id: string; label: string; text: string; shortfallCents?: number; source?: string };
 const amount = (estimate: Estimate) => estimate.lines ? estimate.totalCents ?? estimate.knownSubtotalCents : null;
 
 function readAdjustments(estimate: Estimate, storeId: string) {
   const rows = (estimate as Estimate & { basketAdjustments?: unknown }).basketAdjustments;
   return Array.isArray(rows) ? rows.filter((entry): entry is Adjustment =>
     entry && typeof entry.id === 'string' && entry.storeId === storeId) : [];
+}
+
+function promotionOf(line: Line) {
+  return (line as Line & { promotion?: PublishedPromotion | null }).promotion;
+}
+
+// Campaign end is exclusive, source freshness is inclusive (as in itemEstimate).
+export function nextPromotionBoundary(session: Session, storeId: Visit['storeId'], now: number) {
+  let boundary = Infinity;
+  if (session.finished || !storeId || session.receipts.some(row => row.storeId === storeId)) return boundary;
+  for (const line of session.remaining.lines) {
+    if (line.storeId !== storeId) continue;
+    const term = promotionOf(line);
+    if (!term) continue;
+    const end = Date.parse(term.endsAt);
+    if (end > now) boundary = Math.min(boundary, end);
+    if (Number.isSafeInteger(term.validThrough) && term.validThrough! >= now)
+      boundary = Math.min(boundary, term.validThrough! + 1);
+  }
+  return boundary;
 }
 
 export function promotionChanges(session: Session, visit: Visit, now: number) {
@@ -41,18 +63,21 @@ export function promotionChanges(session: Session, visit: Visit, now: number) {
     reasons.set(adjustment.id, {
       id: adjustment.id, label: 'תנאי המבצע טרם מתקיימים',
       text: threshold ? 'הסכום של הפריטים המזכים עדיין מתחת לסף.' : 'חלק מהאריזות הדרושות למבצע חסרות.',
+      ...(threshold && Number.isSafeInteger(adjustment.qualifyingCents) && adjustment.qualifyingCents! >= 0 &&
+        Number.isSafeInteger(adjustment.thresholdCents) && adjustment.thresholdCents! - adjustment.qualifyingCents! === shortfall &&
+        { shortfallCents: shortfall }),
       ...(typeof adjustment.sourceRef === 'string' && { source: adjustment.sourceRef }),
     });
   }
   for (const line of openLines) {
-    const term = (line as Line & { promotion?: PublishedPromotion | null }).promotion;
-    if (!term || typeof term.id !== 'string' || !Number.isFinite(Date.parse(term.endsAt))) continue;
+    const term = promotionOf(line);
+    if (!term || typeof term.id !== 'string') continue;
     const expiry = Date.parse(term.endsAt);
     const quantity = cart.find(row => row.id === line.id && row.storeId === storeId)?.quantity ?? 0;
     const observation = session.shelfObservations?.some(row => row.id === line.id && row.storeId === storeId);
     const source = line.sourceTimestamp ? localDate(line.sourceTimestamp) : undefined;
     const text = expiry <= now ? 'תוקף תנאי המבצע הסתיים ב־' + localDate(term.endsAt) + '.'
-      : term.validThrough != null && term.validThrough < now ? 'האימות האחרון של נתוני המבצע פג.'
+      : !Number.isFinite(expiry) || !Number.isSafeInteger(term.validThrough) || term.validThrough! < now ? 'האימות האחרון של נתוני המבצע פג.'
       : observation ? 'נרשמה תצפית מדף חדשה. התצפית אינה מאמתת את המבצע.'
       : quantity !== line.quantity ? 'הכמות שנאספה שונה מהכמות שנבדקה בתכנון.'
       : term.membershipRequired ? 'ההנחה מותנית בזכאות במועדון בזמן הקנייה.' : null;
@@ -83,8 +108,21 @@ export function PromotionReview({ session, visit, busy, onTransfer }: {
   const { online } = useApp();
   const [open, setOpen] = useState(false);
   const [accepted, setAccepted] = useState('');
-  const { reasons, transfers } = promotionChanges(session, visit, Date.now());
-  const identity = JSON.stringify([session.sessionId, session.revision, visit.storeId, reasons.map(row => [row.id, row.text])]);
+  const [, refresh] = useState(0);
+  const now = Date.now();
+  const boundary = nextPromotionBoundary(session, visit.storeId, now);
+  useEffect(() => {
+    if (!Number.isFinite(boundary)) return;
+    const wake = () => refresh(n => n + 1);
+    const timer = setTimeout(wake, Math.max(0, Math.min(2_147_483_647, boundary - Date.now())));
+    document.addEventListener('visibilitychange', wake);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', wake);
+    };
+  }, [boundary, now]);
+  const { reasons, transfers } = promotionChanges(session, visit, now);
+  const identity = JSON.stringify([session.sessionId, session.revision, visit.storeId, reasons.map(row => [row.id, row.text, row.shortfallCents])]);
   if (!reasons.length || accepted === identity) return null;
   return <>
     <Notice tone="warning">
@@ -97,6 +135,7 @@ export function PromotionReview({ session, visit, busy, onTransfer }: {
         {reasons.map(row => <div key={row.id}>
           <strong>{row.label}</strong>
           <p>{row.text}</p>
+          {row.shortfallCents != null && <p>חסרים לסף המבצע <Money cents={row.shortfallCents}/></p>}
           {row.source && <p className="subtle">מקור · {row.source}</p>}
         </div>)}
         <div className="shopping-paper">
@@ -106,7 +145,7 @@ export function PromotionReview({ session, visit, busy, onTransfer }: {
         </div>
         <p className="subtle">הסכומים מתייחסים לכמויות שונות. ביקורים שסגרתם ותשלומים שדיווחתם נשארים כפי שנרשמו.</p>
         {onTransfer && transfers.map(({ promotionId, row, storeId, quantity }) =>
-          <Button key={promotionId + ':' + row.id} tone="secondary" disabled={busy} onClick={async () => {
+          <Button key={promotionId + ':' + row.id} tone="secondary" disabled={busy || !online} onClick={async () => {
             if (await onTransfer(row, storeId, quantity)) setOpen(false);
           }}>בדיקת העברה של {row.name} · {formatQuantity({ ...row, quantity })}</Button>)}
         <Button disabled={busy} onClick={() => { setAccepted(identity); setOpen(false); }}>להמשיך בלי להסתמך על המבצע</Button>

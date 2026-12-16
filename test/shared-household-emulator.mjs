@@ -87,6 +87,10 @@ test('real household members share needs, assigned-shopper progress and revocati
   await expect(get(member,home),403);
   await expect(get(member,home+'/needs'),403);
   await expect(get(outside,grant(member.localId)),403);
+  const memberTrips='households/'+member.localId+'/trips';
+  const history=memberTrips+'/trip-private';
+  const receipt={schema:int(1),body:string('פרטי')};
+  await expect(put(member,history,receipt),200);
   await expect(accept(outside,member,firstGrant),403);
   await expect(accept(owner,member,firstGrant),403);
   await expect(accept(member,member,{...firstGrant,role:string('viewer')}),403);
@@ -94,6 +98,10 @@ test('real household members share needs, assigned-shopper progress and revocati
   await expect(accept(member,member,firstGrant),200);
   await expect(get(member,home),200);
   await expect(get(member,personal),403);
+  assert.deepEqual((await expect(get(member,history),200)).fields,receipt);
+  await expect(get(owner,history),403);
+  await expect(get(owner,memberTrips),403);
+  assert.equal((await expect(get(owner,home+'/members'),200)).documents.length,1);
   await expect(get(member,otherHome),403);
   await expect(get(member,'sharedHouseholds'),403);
   await expect(get(member,home+'/members'),403);

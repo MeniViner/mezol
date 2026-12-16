@@ -186,9 +186,31 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   const homeId='home-'+randomUUID(),listId='shared',sessionId='s',visitId='a';
   const bind=user=>householdClient({project,emulatorHost:firestore,getIdentity:async()=>({uid:user.localId,idToken:user.idToken})})(user.localId,homeId);
   const owner=bind(alice), member=bind(bob);
+  // A member joins with both a saved private list and an active personal shop.
+  const base=(await api('account/v1/profile',bob)).data;
+  const privateName='רשימת בוב פרטית';
+  assert.equal((await api('lists/v1/save-list',bob,{revision:base.revision,operationId:'private-save',
+    listId:'private',name:privateName,items:[{id:'milk',name:'חלב'}]})).status,200);
+  const basket={sessionId:'private-trip',revision:0,basket:{settings:{stores:[{id:'north',region:'demo'}]},
+    changes:[{id:'milk',name:'חלב',productId:null,quantity:2,unit:'package'}]}};
+  const previewTrip=await api('purchases/v1/preview',bob,basket);
+  assert.equal(previewTrip.status,200);
+  const confirmed=await api('purchases/v1/confirm',bob,{...basket,operationId:'private-start',token:previewTrip.data.token});
+  assert.equal(confirmed.status,200);
+  const privateSession='purchases/v1/session?sessionId=private-trip';
+  const beforeJoin=await api(privateSession,bob);
+  assert.equal(beforeJoin.status,200);
   await owner.createHome('קנייה משותפת');
   const invitation=await owner.invite(bob.localId,'member',new Date(Date.now()+600_000).toISOString());
   await member.accept(invitation.data.issuedAt);
+  const memberExport=(await api('account/v1/export',bob)).data;
+  assert.deepEqual(memberExport.lists.map(row=>row.name),[privateName]);
+  for (const secret of [alice.localId,alice.idToken,bob.idToken,'שבועי','emulator-only-integration'])
+    assert.ok(!JSON.stringify(memberExport).includes(secret));
+  assert.deepEqual(await api(privateSession,bob),beforeJoin);
+  assert.equal((await api(privateSession,alice)).status,404);
+  assert.equal((await api('lists/v1/list?id=private',alice)).status,404);
+  assert.deepEqual((await owner.ownedLists({size:10})).rows,[]);
   await owner.createList(listId,'בבית');
   await owner.putItem(listId,'milk',{name:'חלב',quantity:2,unit:'package',revision:0,operationId:'make-milk'});
   await owner.createSession(listId,sessionId);
@@ -204,7 +226,18 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
       const {openOfflineShopping}=await import('/api/sdk/v1/offline-shopping.mjs');
       const {householdClient}=await import('/api/sdk/v1/household.mjs');
       const {offlineVisit}=await import('/api/sdk/v1/visit-sync.mjs');
-      const auth=householdClient({project,emulatorHost:firestore,getIdentity:async()=>identity});
+      const auth=householdClient({project,emulatorHost:firestore,getIdentity:async()=>identity,
+        async fetcher(url,options) {
+          // The connection stays down through the immediate receipt lookup.
+          if (window.dropVisitAck===null) throw new TypeError('disconnected');
+          const response=await fetch(url,options);
+          if (window.dropVisitAck && response.ok && url.endsWith(':commit') &&
+              JSON.parse(options.body).writes.some(w=>w.update?.name.endsWith('/operations/'+window.dropVisitAck))) {
+            window.dropVisitAck=null;
+            throw new TypeError('lost visit acknowledgement');
+          }
+          return response;
+        }});
       const home=auth(identity.uid,homeId);
       const local=await (await openOfflineShopping()).activate(scope);
       window.probe=challenge=>auth(identity.uid).probe({challenge,device:local});
@@ -240,7 +273,19 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   await Promise.all([pick(first,'alice-two'),pick(second,'bob-two')]);
   await second.close();
   await context.setOffline(false);
+  assert.deepEqual(await first.evaluate(async()=>{
+    window.dropVisitAck='alice-two';
+    const result=await visit.synchronize();
+    const dropped=window.dropVisitAck;
+    delete window.dropVisitAck;
+    return [dropped,result.status,(await visit.read()).queue.length];
+  }),[null,'retryable',1]);
+  assert.equal((await remote.read()).data.revision,1);
   assert.equal((await first.evaluate(()=>visit.synchronize())).status,'synced');
+  assert.equal((await remote.read()).data.revision,1);
+  assert.equal((await remote.pick('milk')).data.quantity,2);
+  assert.deepEqual((await remote.activity(0)).operations.map(op=>op.operationId),['alice-two']);
+  assert.equal(await first.evaluate(async()=>(await visit.read()).queue.length),0);
   await secondBrowser.setOffline(false);
   second=await shopper(secondBrowser,bob);
   assert.equal((await second.evaluate(()=>visit.synchronize())).status,'conflict');

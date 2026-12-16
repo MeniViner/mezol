@@ -18,6 +18,67 @@ function normalized(value) {
   return typeof value === 'string' ? value.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu, ' ') : '';
 }
 
+// Preserve the original product. Regulatory notices and missing markers are
+// neither manufacturers nor brands, even when the source puts them in that field.
+export function reportedManufacturer(value) {
+  const name = normalized(value);
+  return unknownValues.has(name) || name === 'ללא מידע' ||
+    /^(?:(?:ה?פריט|ה?מוצר|ה?מחיר) )?בפיקוח(?: מחירים)?$/u.test(name) ? null : value.trim();
+}
+
+export function reportedCount(product) {
+  const raw = product.quantity_in_package;
+  if (product.quantity_in_package_raw || !['number', 'string'].includes(typeof raw) ||
+      !/^\d{1,9}(?:\.0{1,12})?$/u.test(String(raw))) return null;
+  const count = Number(raw);
+  return count > 0 && count <= 100_000_000 ? count : null;
+}
+
+const reportedUnits = new Map([
+  ...['מיליליטר', 'מל', 'ml'].map(key => [key, ['ml', 1]]),
+  ...['ליטר', 'ליטרים', 'ל', 'l', 'liter'].map(key => [key, ['ml', 1000]]),
+  ...['גרם', 'גרמים', 'גר', 'ג', 'g', 'gr', 'gram'].map(key => [key, ['g', 1]]),
+  ...['קג', 'קילו', 'קילוגרם', 'kg', 'kilogram'].map(key => [key, ['g', 1000]]),
+  ...['יחידה', 'יחידות', 'יח', 'יחי', 'unit', 'units'].map(key => [key, ['piece', 1]])
+]);
+const unitKey = unit => unit.replace(/["׳״']/gu, '');
+
+export function reportedSize(product) {
+  const unit = normalized(product.quantity_unit);
+  const quantity = Number(product.quantity);
+  const basis = reportedUnits.get(unitKey(unit));
+  return basis && (basis[0] !== 'piece' || Number.isInteger(quantity)) && ['number', 'string'].includes(typeof product.quantity) &&
+    /^\d{1,9}(?:\.\d{1,12})?$/u.test(String(product.quantity)) && quantity > 0 && quantity <= 100_000_000
+    ? { quantity, unit } : null;
+}
+
+function baseSize(product) {
+  const size = reportedSize(product);
+  if (!size) return null;
+  const [unit, multiplier] = reportedUnits.get(unitKey(size.unit));
+  const [whole, fraction = ''] = String(product.quantity).split('.');
+  const scale = 10n ** BigInt(fraction.length);
+  const base = BigInt(whole + fraction) * BigInt(multiplier);
+  return base % scale ? null : { unit, quantity: Number(base / scale) };
+}
+
+// Discovery can project only a declared size. For serving rows, ambiguous
+// package metadata must never satisfy a hard net-content requirement.
+export function comparableContent(product) {
+  const content = baseSize(product);
+  const scoped = 'weighted' in product || 'quantity_in_package' in product || 'identity_confidence' in product;
+  const title = String(product.name ?? '');
+  if (!content || product.quantity_in_package_raw ||
+      (scoped && (reportedCount(product) !== 1 || product.weighted !== false)) ||
+      /מארז|שישיי?ה|רביעיי?ה|שלישיי?ה|זוגייה|\d\s*(?:[x×*]|איקס)\s*\d/iu.test(title)) return null;
+  // A title may contradict a declaration. It can never fill a missing unit.
+  for (const match of title.matchAll(/(?:^|[\s(])(\d+(?:[.,]\d+)?)\s*([a-zא-ת"׳״']+)(?=[\s),;]|$)/giu)) {
+    const printed = baseSize({ quantity: match[1].replace(',', '.'), quantity_unit: match[2] });
+    if (printed && (printed.unit !== content.unit || printed.quantity !== content.quantity)) return null;
+  }
+  return content;
+}
+
 export function validateRequirements(requirements) {
   validateFields(requirements, [
     'manufacturer',
@@ -110,4 +171,8 @@ export function normalizeSelectionLookup(lookup) {
   )
     return { product_id: lookup.product_id, regions: [...regions] };
   invalid();
+}
+
+export function normalizePercentText(text) {
+  return text.replace(/(\d+(?:[.,]\d+)?)\s+אחוז(?:ים)?(?=\s|$)/gu, '$1%');
 }

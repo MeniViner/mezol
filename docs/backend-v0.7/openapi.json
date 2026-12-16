@@ -11,6 +11,25 @@
     }
   ],
   "paths": {
+    "/healthz": {
+      "get": {
+        "summary": "Read process liveness and optional runtime provenance",
+        "operationId": "get_healthz",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The HTTP process is alive. Downstream availability is not tested by this operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/serving/v1": {
       "post": {
         "summary": "Read a pinned regional release or compare a selected basket",
@@ -5495,6 +5514,36 @@
         "type": "string",
         "pattern": "^[a-f0-9]{64}$"
       },
+      "BuildSha": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{40}$",
+        "description": "Source commit supplied by the build or deployment provider."
+      },
+      "ImageDigest": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$",
+        "description": "Running image digest supplied by the deployment operator when verified."
+      },
+      "HealthReply": {
+        "type": "object",
+        "properties": {
+          "success": { "const": true },
+          "data": {
+            "type": "object",
+            "properties": {
+              "ok": { "const": true },
+              "build_sha": { "$ref": "#/components/schemas/BuildSha" },
+              "image_digest": { "$ref": "#/components/schemas/ImageDigest" },
+              "data_release": {
+                "$ref": "#/components/schemas/ReleaseId",
+                "description": "Currently available managed retailer publication, when known without downstream I/O."
+              }
+            },
+            "required": ["ok"]
+          }
+        },
+        "required": ["success", "data"]
+      },
       "SourceContext": {
         "type": "object",
         "properties": {
@@ -6259,6 +6308,12 @@
           },
           "source_context": {
             "$ref": "#/components/schemas/SourceContext"
+          },
+          "build_sha": { "$ref": "#/components/schemas/BuildSha" },
+          "image_digest": { "$ref": "#/components/schemas/ImageDigest" },
+          "data_release": {
+            "$ref": "#/components/schemas/ReleaseId",
+            "description": "When present on a quote, equals the release_id in this same response."
           },
           "generated_at": {
             "type": "string",
@@ -8201,7 +8256,17 @@
           "quote": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/BasketReply"
+                "allOf": [
+                  { "$ref": "#/components/schemas/BasketReply" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "schema_version": { "const": 1 },
+                      "release_id": { "$ref": "#/components/schemas/ReleaseId" }
+                    },
+                    "required": ["schema_version", "release_id"]
+                  }
+                ]
               },
               {
                 "type": "null"

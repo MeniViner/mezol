@@ -46,6 +46,7 @@ test('cloud routing gates serving and SDK, allows exact browser origin, and pins
   const port = portProbe.address().port;
   await new Promise(resolve => portProbe.close(resolve));
   const key = randomBytes(32).toString('base64url');
+  const buildSha = 'a'.repeat(40), imageDigest = 'sha256:' + 'b'.repeat(64);
   const app = new URL('../server.mjs', import.meta.url);
   let child;
   let diagnostics = '';
@@ -58,6 +59,7 @@ test('cloud routing gates serving and SDK, allows exact browser origin, and pins
         ...process.env, NODE_ENV: 'production', MEZOL_CLOUD_INTEGRATION: '1', MEZOL_PUBLIC_ORIGIN: origin,
         MEZOL_FIXTURE_ROOT: root, MEZOL_INTEGRATION_ORIGINS: browser, PORT: String(port),
         MEZOL_INTEGRATION_KEY: key, SESSION_SECRET: randomBytes(32).toString('base64url'),
+        MEZOL_IMAGE_REVISION: buildSha, MEZOL_RUNNING_IMAGE_DIGEST: imageDigest,
         MEZOL_SERVING_ROOT: reader, MEZOL_SERVING_PYTHON: python, IS_PULL_REQUEST: 'false',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -82,7 +84,9 @@ test('cloud routing gates serving and SDK, allows exact browser origin, and pins
       if (child.exitCode !== null) throw Error(diagnostics);
       await delay(75);
     }
-    assert.equal((await request('/healthz')).status, 200);
+    const health = await request('/healthz');
+    assert.equal(health.status, 200);
+    assert.deepEqual(await health.json(), { success: true, data: { ok: true, build_sha: buildSha, image_digest: imageDigest } });
     assert.equal((await request('/api/contract/v1/openapi.json')).status, 403);
     assert.equal((await request('/readyz', { headers: { 'x-mezol-integration-key': key, host: 'wrong.example.com' } })).status, 403);
     const access = { 'x-mezol-integration-key': key };
@@ -93,9 +97,13 @@ test('cloud routing gates serving and SDK, allows exact browser origin, and pins
     const status = await ready.json();
     assert.equal(status.durable, false);
     assert.match(status.release_id, /^[a-f0-9]{64}$/);
+    assert.equal(status.data_release, status.release_id);
+    assert.equal(status.revision, buildSha);
+    assert.equal(status.image_digest, imageDigest);
     const schema = await request('/api/contract/v1/openapi.json', { headers: access }).then(r => r.json());
     assert.equal(schema.servers[0].url, origin);
     assert.deepEqual(schema.paths['/api/serving/v1'].post.security, [{integrationKey:[]}]);
+    assert.deepEqual(schema.paths['/healthz'].get.security, []);
     assert.equal(schema.paths['/api/account/v1/private-data'], undefined);
     const preflight = await request('/api/serving/v1', {
       method: 'OPTIONS', headers: { origin: browser, 'access-control-request-method': 'POST',

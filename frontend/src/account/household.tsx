@@ -135,6 +135,7 @@ export function Household({ services, session }: { services: AccountServices; se
   const [note, setNote] = useState('');
   const [shareUrl, setShareUrl] = useState('');
   const [inviting, setInviting] = useState(false);
+  const creation = useRef<{ uid: string; name: string; id: string } | null>(null);
   const lock = useRef(false);
   const firebase = services.hostedFixture ? undefined : services.firebase;
   const uid = services.identity?.uid;
@@ -224,7 +225,7 @@ export function Household({ services, session }: { services: AccountServices; se
     </div> : !bind ? <Notice tone="info">משקי בית זמינים כששירות Firebase מחובר בסביבה הזו.</Notice> : <>
       <div className="ac-segment" role="group" aria-label="מרחב קנייה">
         <button type="button" aria-pressed={tab === 'private'} onClick={() => setTab('private')}>פרטי</button>
-        <button type="button" aria-pressed={tab === 'shared'} onClick={() => setTab('shared')}>{data?.home.name ?? 'משק בית'}</button>
+        <button type="button" aria-pressed={tab === 'shared'} onClick={() => setTab('shared')}>{data?.home.id === homeId ? data.home.name : 'משק בית'}</button>
       </div>
       {tab === 'private' ? <Section title="מרחב פרטי">
         <div className="ac-group">
@@ -245,14 +246,21 @@ export function Household({ services, session }: { services: AccountServices; se
           </Section>
           <form className="ac-form ac-inline-editor" onSubmit={e => {
             e.preventDefault();
-            const id = crypto.randomUUID();
+            const name = newHome.trim();
+            if (!uid || !name) return;
             void act(async () => {
-              await (bind(uid!, id) as unknown as HomeClient).createHome(newHome.trim());
+              // Reuse the document key when the first commit lost its acknowledgement.
+              if (creation.current?.uid !== uid || creation.current.name !== name)
+                creation.current = { uid, name, id: crypto.randomUUID() };
+              const { id } = creation.current;
+              await (bind(uid, id) as unknown as HomeClient).createHome(name);
+              creation.current = null;
+              setNewHome('');
               open({ home: id });
             });
           }}>
             <label>שם משק הבית<input value={newHome} onChange={e => setNewHome(e.target.value)} maxLength={80} required /></label>
-            <Button type="submit" disabled={busy}>יצירת משק בית</Button>
+            <Button type="submit" disabled={busy || !newHome.trim()}>יצירת משק בית</Button>
           </form>
           <form className="ac-form ac-inline-editor" onSubmit={e => { e.preventDefault(); open({ home: openHome.trim() }); }}>
             <label>קוד משק בית שקיבלת<input dir="ltr" value={openHome} pattern={idPattern} onChange={e => setOpenHome(e.target.value)} required /></label>
@@ -265,6 +273,7 @@ export function Household({ services, session }: { services: AccountServices; se
           {Date.parse(invitation.expiresAt.timestampValue) > Date.now()
             ? <Button disabled={busy} onClick={() => void act(async () => { await client!.accept(invitation.issuedAt); reload(); })}>אישור הצטרפות</Button>
             : <Notice tone="warning">תוקף ההזמנה פג. אפשר לבקש הזמנה חדשה ממנהל משק הבית.</Notice>}
+          <Button tone="quiet" onClick={() => open({})}>ביטול</Button>
         </Section>}
         {data && client && <>
           <div className="ac-inline-actions">
@@ -349,7 +358,12 @@ export function Household({ services, session }: { services: AccountServices; se
               </select></label>}
               <Button type="submit" tone="secondary" disabled={busy}>יצירת רשימה משותפת</Button>
             </form>}
-            {!data.owner && (<div className="ac-inline-actions">
+            {data.owner ? <div className="ac-inline-actions">
+              {confirm !== 'leave' ? <Button tone="quiet" onClick={() => setConfirm('leave')}>יציאה ממשק הבית</Button> :
+                <Notice tone="warning">לפני היציאה יש להעביר את ניהול משק הבית לחבר פעיל ולהמתין לאישורו.
+                  <Button tone="quiet" onClick={() => setConfirm(null)}>ביטול</Button>
+                </Notice>}
+            </div> : (<div className="ac-inline-actions">
               {confirm !== 'leave' ? <Button tone="quiet" onClick={() => setConfirm('leave')}>יציאה ממשק הבית</Button> :
                 <><Button tone="danger" disabled={busy} onClick={() => void act(async () => { await client.leave(); open({}); })}>אישור יציאה</Button>
                   <Button tone="quiet" onClick={() => setConfirm(null)}>ביטול</Button></>}
@@ -577,16 +591,26 @@ function SharedVisitPanel({ services, client, scope, homeId, listId, tripId, vis
     await synchronize();
   }
 
-  async function resolve(keep: boolean) {
+  const [actual, setActual] = useState('');
+  const [confirmedExtra, setConfirmedExtra] = useState(false);
+  const disputed = head?.action === 'pick' && conflict?.visit.state === 'open'
+    ? items.find(row => row.id === head.payload.needId && row.revision === head.payload.needRevision) : undefined;
+  const entered = Number(actual);
+  const validActual = disputed && actual !== '' && Number.isSafeInteger(entered) && entered >= 0 &&
+    entered <= 999999 && (entered <= disputed.quantity || confirmedExtra);
+
+  async function resolve(keep: boolean, manual = false) {
     if (!controller || !head || !cache || !conflict) return;
     const remoteRevision = conflict.visit.revision;
     const need = items.find(row => row.id === head.payload.needId && row.revision === head.payload.needRevision);
+    if (manual && !validActual) return;
     if (keep && (!need || head.action !== 'pick' || conflict.visit.state !== 'open')) {
       throw Object.assign(new Error('review_current_need'), { status: 409 });
     }
     const replacement: VisitCommand | null = keep && need ? {
       kind: 'pick', operationId: crypto.randomUUID(), revision: remoteRevision, needId: need.id,
-      needRevision: need.revision, quantity: Number(head.payload.quantity), excessConfirmed: head.payload.excessConfirmed === true,
+      needRevision: need.revision, quantity: manual ? entered : Number(head.payload.quantity),
+      excessConfirmed: manual ? confirmedExtra : head.payload.excessConfirmed === true,
     } : null;
     await controller.resolve({ localRevision: cache.localRevision, operationId: head.operationId, remoteRevision, replacement });
     setConflict(null);
@@ -603,6 +627,8 @@ function SharedVisitPanel({ services, client, scope, homeId, listId, tripId, vis
         <button className="ac-text-button" onClick={() => void session.run(synchronize)}>סנכרון עכשיו</button> :
         <button className="ac-text-button" onClick={() => void session.run(async () => {
           if (!controller) return;
+          setActual('');
+          setConfirmedExtra(false);
           setConflict(await controller.review());
         })}>סקירת גרסת הביקור בחשבון</button>}
       {conflict && <div className="ac-conflict">
@@ -611,6 +637,19 @@ function SharedVisitPanel({ services, client, scope, homeId, listId, tripId, vis
         <Button tone="secondary" onClick={() => void session.run(() => resolve(false))}>שמירת הגרסה בחשבון</Button>
         {conflict.visit.state === 'open' && head.action === 'pick' && items.some(row => row.id === head.payload.needId && row.revision === head.payload.needRevision) &&
           <Button onClick={() => void session.run(() => resolve(true))}>אישור מחדש של הכמות במכשיר</Button>}
+        {disputed && <div className="ac-form ac-inline-editor">
+          <label>כמות כוללת שנאספה בפועל · {disputed.name}
+            <input type="number" min={0} max={999999} step={1} value={actual}
+              onChange={event => { setActual(event.target.value); setConfirmedExtra(false); }}/>
+          </label>
+          {entered > disputed.quantity && <label className="ac-check">
+            <input type="checkbox" checked={confirmedExtra} onChange={event => setConfirmedExtra(event.target.checked)}/>
+            הכמות הכוללת גבוהה מהכמות המבוקשת
+          </label>}
+          <Button disabled={!validActual || session.busy} onClick={() => void session.run(() => resolve(true, true))}>
+            אישור הכמות הכוללת
+          </Button>
+        </div>}
       </div>}
     </Notice>}
     {current && <>

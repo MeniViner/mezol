@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { chooseNeed } from '../../../sdk/client.mjs';
+import { chooseNeed, promotionCondition } from '../../../sdk/client.mjs';
+import { reportedCount, reportedManufacturer, reportedSize } from '../../../sdk/catalog-requirements.mjs';
 import { useApp, type Need } from '../app';
 import type { components } from '../contract';
 import type { IScannerControls } from '@zxing/browser';
@@ -11,6 +12,62 @@ import { readPolicy } from '../shopping/preferences';
 import { retailerForStore } from '../shopping/planning-quote';
 
 type S = components['schemas'];
+
+function PriceObservations({ history }: { history: S['HistoryReply'] }) {
+  const [from, setFrom] = useState('');
+  const [until, setUntil] = useState('');
+  const [branch, setBranch] = useState('');
+  const events = history.events.filter(event => {
+    const time = Date.parse(event.observed_at);
+    return Number.isFinite(time) && (!branch || event.store_id === branch) &&
+      (!from || time >= new Date(from + 'T00:00:00').getTime()) &&
+      (!until || time <= new Date(until + 'T23:59:59.999').getTime());
+  });
+  const stores = [...new Set(history.events.map(event => event.store_id))];
+  return <>
+    <label>סניף להשוואת מחירים<select value={branch} onChange={event => setBranch(event.target.value)}>
+      <option value="">כל הסניפים שנבחרו</option>
+      {stores.map(id => <option key={id} value={id}>{history.stores[id]?.name || id}</option>)}
+    </select></label>
+    <label>מתאריך<input type="date" value={from} max={until} onChange={event => setFrom(event.target.value)}/></label>
+    <label>עד תאריך<input type="date" value={until} min={from} onChange={event => setUntil(event.target.value)}/></label>
+    {!events.length && <p role="status">אין תצפיות בטווח שנבחר.</p>}
+    {Object.values(history.history_coverage ?? {}).includes('not_loaded') &&
+      <Notice tone="info">היסטוריה זמינה רק לחלק מהסניפים שנבחרו.</Notice>}
+    {stores.map(id => {
+      const points = events.filter(e => e.store_id === id && e.identity_transition !== 'left' && e.after_cents != null);
+      if (!points.length) return null;
+      const times = points.map(e => Date.parse(e.observed_at));
+      const low = Math.min(...times), span = Math.max(...times) - low;
+      const max = Math.max(1,...points.map(e => e.after_cents!));
+      const label = history.stores[id]?.name || 'סניף';
+      return <figure key={id}>
+        <figcaption>{label} · מחיר מדף מתועד בלבד · {toDate(new Date(low).toISOString())} עד {toDate(new Date(low+span).toISOString())}</figcaption>
+        <svg role="img" aria-label={'תצפיות מחיר לפי זמן · ' + label} viewBox="0 0 240 64" width="100%">
+          {points.map((point,i) => <circle key={i} fill="currentColor" r="3"
+            cx={span ? 4 + 232 * (times[i] - low) / span : 120} cy={60 - 56 * point.after_cents! / max}>
+            <title>{toDate(point.observed_at)} · ₪{(point.after_cents! / 100).toFixed(2)}</title>
+          </circle>)}
+        </svg>
+      </figure>;
+    })}
+    <div className="mz-hairline">{events.map((event, i) => <div className="mz-list-link" key={event.store_id + event.observed_at + i}>
+              <div className="grow mz-list-stack-4"><strong>{history.stores[event.store_id]?.name || 'סניף'}</strong>
+                <small className="subtle">{toDate(event.observed_at)}</small>
+                <HistoricalChange event={event} /></div>
+              {event.identity_transition === 'left' || event.after_cents == null
+                ? <span className="subtle">אין מחיר להשוואה</span> : <Money cents={event.after_cents} />}
+            </div>)}</div>
+  </>;
+}
+
+function HistoricalChange({ event }: { event: S['HistoryReply']['events'][number] }) {
+  const { before_cents: before, after_cents: after } = event;
+  if (event.identity_transition || event.same_basis !== true || before == null || after == null)
+    return <small className="subtle">אין בסיס להשוואה לתצפית הקודמת</small>;
+  if (before === after) return <small className="subtle">ללא שינוי במחיר</small>;
+  return <small className="subtle">מחיר קודם <Money cents={before} /> · {after > before ? 'עלייה' : 'ירידה'} של <Money cents={Math.abs(after - before)} /></small>;
+}
 type Product = S['Product'];
 type Requirements = S['Requirement'];
 type ProductReply = { product: Product | null; state: 'found' | 'not_listed_in_regions'; listed_regions: string[] };
@@ -62,9 +119,13 @@ const toDate = (value?: string | null) => value && Number.isFinite(Date.parse(va
   ? new Intl.DateTimeFormat('he-IL', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : null;
 
 function packLabel(product: Product) {
-  const unit = product.quantity_unit;
-  const amount = product.quantity;
-  return [product.manufacturer, amount && unit ? `${amount} ${unit}` : null].filter(Boolean).join(' · ');
+  const size = reportedSize(product);
+  const count = reportedCount(product);
+  const store = product.identity_confidence === 'store_scoped' &&
+    product.store_id?.match(/^mezol:store:v1:(\d{13}):\d{1,6}:(\d{1,6})$/);
+  return [reportedManufacturer(product.manufacturer), size && `${size.quantity} ${size.unit}`,
+    count && count > 1 ? count + ' פריטים במארז' : null,
+    store && store[1] === product.retailer_gln ? 'סניף ' + store[2] : null].filter(Boolean).join(' · ');
 }
 
 function useArea(initialScope = '', initialSelected?: string[]) {
@@ -260,6 +321,7 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
   const [loading, setLoading] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState('');
+  const [visibleCount, setVisibleCount] = useState(12);
   const queryVersion = useRef(0);
   const knownRelease = useRef<string | undefined>(undefined);
   const [picker, setPicker] = useState(false);
@@ -281,7 +343,7 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
     const version = ++queryVersion.current;
     setLoading(true);
     setError('');
-    api.catalog({ operation: 'discover', text: submitted, limit: 12,
+    api.catalog({ operation: 'discover', text: submitted, limit: 60,
       ...(area.scope && { regions: [area.scope] }), ...(page && { cursor: page }),
       ...(inherited || selectedCount ? { requirements: { ...selected, ...inherited } } : {}),
     }, { signal: controller.signal, fallbackRelease: knownRelease.current }).then(value => {
@@ -327,6 +389,7 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
       return;
     }
     setPage('');
+    setVisibleCount(12);
     setResult(undefined);
     setSubmitted(query);
     setRefresh(i => i + 1);
@@ -394,12 +457,16 @@ export function Discovery({ target, needId, initial, announce }: SourceList & { 
         </div>)}</div>
       </Section>}
       {resultRows.length > 0 && <Section title="תוצאות בקטלוג">
-        <div className="mz-item-list">{resultRows.map(({ product, eligible_for_selection }) => {
+        <div className="mz-item-list">{resultRows.slice(0, visibleCount).map(({ product, eligible_for_selection }) => {
           const link = lookupLink(product, { target, needId, scope: area.scope, q: submitted, filters: selected, stores: area.selected });
           return <ResultProduct key={product.id} product={product} link={link} eligible={eligible_for_selection}
             action={eligible_for_selection && <ButtonLink tone="secondary" to={link} aria-label={'בחירת ' + product.name}><Icon name="add" /></ButtonLink>} />;
         })}</div>
-        {result?.has_more && result.next_cursor && <Button disabled={loading} tone="quiet" onClick={() => setPage(result.next_cursor ?? '')}>עוד תוצאות</Button>}
+        {(visibleCount < resultRows.length || (result?.has_more && result.next_cursor)) &&
+          <Button disabled={loading} tone="quiet" onClick={() => {
+            if (visibleCount >= resultRows.length && result?.next_cursor) setPage(result.next_cursor);
+            setVisibleCount(count => count + 12);
+          }}>עוד תוצאות</Button>}
       </Section>}
       {submitted === text.trim() && !loading && result && !resultRows.length && <Notice tone="info">לא נמצאו מוצרים מתאימים. אפשר לשנות את החיפוש או לשמור צורך פתוח.</Notice>}
       {!submitted && !text && <p className="subtle">חפשו מוצר לפי שם, או סרקו את הברקוד שעל האריזה.</p>}
@@ -642,14 +709,14 @@ export function Barcode({ target, needId, announce }: SourceList) {
     </Page>
     {variantsOpen && result?.lookup_state === 'ambiguous' && <Sheet title="בחירת אריזה" onClose={() => setVariantsOpen(false)}>
       <div className="stack">
-        <p>כמה אריזות חולקות את הברקוד <bdi dir="ltr">{code}</bdi>. בדקו את הכמות שעל האריזה לפני בחירה.</p>
+        <p>נמצאו כמה התאמות לברקוד <bdi dir="ltr">{code}</bdi>. בדקו את האריזה והסניף לפני הבחירה.</p>
         <fieldset className="stack">
           <legend>האריזות שנמצאו</legend>
           {result.products.map(product => <label className="mz-choice-check" key={product.id}>
             <input type="radio" name="barcode-variant" checked={variant === product.id} onChange={() => setVariant(product.id)} />
             <span className="mz-list-stack-4">
               <strong>{product.name}</strong>
-              <small className="subtle">{[packLabel(product), product.quantity_in_package == null ? null : product.quantity_in_package + ' פריטים במארז',
+              <small className="subtle">{[packLabel(product), reportedCount(product) === null ? 'מספר הפריטים במארז לא ידוע' : null,
                 product.identity_confidence === 'retailer_scoped' || product.identity_confidence === 'store_scoped'
                   ? product.retailer ?? 'זיהוי מקומי' : null].filter(Boolean).join(' · ') || 'תכולת האריזה לא דווחה'}</small>
             </span>
@@ -667,14 +734,33 @@ export function Barcode({ target, needId, announce }: SourceList) {
 type QuoteCell = { store: S['ScopedStore']; offer?: S['Offer'] };
 const freshLabels = { fresh: 'מחיר עדכני', aging: 'מחיר דורש רענון', stale: 'מחיר ישן', future: 'זמן המקור דורש בדיקה', unknown: 'מועד מקור לא ידוע' };
 
-function OfferRow({ row, memberships }: { row: QuoteCell; memberships: S['Membership'][] }) {
+function OfferRow({ row, memberships, quote, conditional }: {
+  row: QuoteCell; memberships: S['Membership'][]; quote: Result<S['BasketReply']>; conditional: boolean;
+}) {
+  const { online } = useApp();
+  const [, tick] = useState(0);
   const { store, offer } = row;
   const listed = offer?.price_status === 'listed' && offer.line_total_cents != null;
   const freshness = offer?.freshness.status || 'unknown';
   const stamp = toDate(offer?.freshness.source_timestamp);
-  const promo = offer?.promotions.find(entry => entry.eligibility === 'eligible' || entry.eligibility === 'club_quote' ||
-    entry.eligibility === 'membership_required' || entry.eligibility === 'basket_requirement');
+  const now = Date.now();
+  const deadline = Date.parse(quote.at) + 300001;
+  const boundary = Math.min(deadline, ...(offer?.promotions ?? []).flatMap(p =>
+    [Date.parse(p.starts_at ?? ''), Date.parse(p.ends_at ?? '')].filter(t => t > now)));
+  useEffect(() => {
+    if (!Number.isFinite(boundary) || boundary <= Date.now()) return;
+    const timer = setTimeout(() => tick(n => n + 1), boundary - Date.now() + 1);
+    return () => clearTimeout(timer);
+  }, [boundary]);
   const retailer = retailerForStore(store.id, store.gln);
+  const clubs = memberships.filter(m => m.retailerId === retailer && m.membershipState === 'declared').map(m => m.clubId);
+  const evaluated = online ? promotionCondition(quote, quote.lines[0]?.product_id, store.id, {clubIds:clubs, now}) : null;
+  const unknownClub = offer?.promotions.some(p => p.eligibility === 'club_quote' &&
+    !memberships.some(m => m.retailerId === retailer && m.clubId === p.club_id && m.membershipState !== 'unknown'));
+  const condition = evaluated?.state === 'true' ? 'true' : unknownClub ? 'unknown' : evaluated?.state ?? 'unknown';
+  const promo = offer?.promotions.find(entry => entry.id === evaluated?.promotion_id) ??
+    offer?.promotions.find(entry => entry.eligibility === 'eligible' || entry.eligibility === 'club_quote' ||
+    entry.eligibility === 'membership_required' || entry.eligibility === 'basket_requirement');
   const matching = promo?.club_id && promo.club_id !== '0' && retailer
     ? memberships.find(member => member.clubId === promo.club_id && member.retailerId === retailer)
     : undefined;
@@ -684,13 +770,15 @@ function OfferRow({ row, memberships }: { row: QuoteCell; memberships: S['Member
         {listed && <span className={'mz-tag ' + (freshness === 'fresh' ? 'mz-tag-green' : 'mz-tag-amber')}>{freshLabels[freshness]}</span>}
       </div>
       {stamp && <small className="subtle">מקור {stamp}</small>}
-      {promo && <details><summary className="mz-promo-label">{promo.eligibility === 'eligible' ? 'יש הצעת מבצע' : 'יש מבצע מותנה'}</summary>
+      {conditional && <small>{condition === 'true' ? 'התנאי מתקיים לכמות שנבחרה' :
+        condition === 'false' ? 'אין מבצע מתאים לכמות שנבחרה' : 'אין אימות לתנאי המבצע'}</small>}
+      {promo && <details><summary className="mz-promo-label">{condition === 'true' && promo.eligibility === 'eligible' ? 'יש הצעת מבצע' : 'יש מבצע מותנה'}</summary>
         <div className="mz-list-stack-4">
           {promo.description && <span>{promo.description}</span>}
-          {promo.eligibility === 'eligible' && promo.offer_total_cents !== null && freshness === 'fresh' &&
+          {condition === 'true' && promo.eligibility === 'eligible' && promo.offer_total_cents !== null && freshness === 'fresh' &&
             <span>אומדן מבצע לכמות שנבחרה <Money cents={promo.offer_total_cents} /></span>}
           {promo.eligibility !== 'eligible' && <>
-            {promo.eligibility === 'club_quote' && promo.offer_total_cents !== null && freshness === 'fresh' &&
+            {condition === 'true' && promo.eligibility === 'club_quote' && promo.offer_total_cents !== null && freshness === 'fresh' &&
               <span>אומדן מותנה לזכאים <Money cents={promo.offer_total_cents} /></span>}
             <small className="subtle">{matching?.membershipState === 'declared'
               ? 'הצהרתם על חברות במועדון. עדיין צריך לבדוק את תנאי הזכאות בקנייה.'
@@ -698,6 +786,7 @@ function OfferRow({ row, memberships }: { row: QuoteCell; memberships: S['Member
           </>}
         </div>
       </details>}
+      {promo && !conditional && condition === 'unknown' && <small className="subtle">תנאי המבצע לא אומתו. מוצג מחיר המחירון.</small>}
       {!listed && <small className="subtle">לא נמצא מחיר לכמות ולאריזה שנבחרו בסניף.</small>}
     </div>
     <div className="mz-list-stack-4 mz-price-cell">
@@ -731,7 +820,7 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
   const area = useArea(initialScope, params.has('stores') ? (params.get('stores') || '').split(',').filter(Boolean) : undefined);
   const navigate = useNavigate();
   const [productResult, setProductResult] = useState<Result<ProductReply>>();
-  const [loyalty, setLoyalty] = useState<{ scope: string; memberships: S['Membership'][] }>();
+  const [loyalty, setLoyalty] = useState<{ scope: string; quote: Result<S['BasketReply']>; memberships: S['Membership'][] }>();
   const product = productResult?.product ?? undefined;
   const [quote, setQuote] = useState<Result<S['BasketReply']>>();
   const [amount, setAmount] = useState<string | null>(null);
@@ -775,12 +864,22 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
     if (!signedIn || !scope || !online || !quote?.lines.some(line =>
       Object.values(line.stores).some(offer => offer.promotions.some(promo => promo.club_id && promo.club_id !== '0')))) return;
     const controller = new AbortController();
-    void readPolicy(api, scope, draft?.id, controller.signal).then(policy => {
-      if (!controller.signal.aborted) setLoyalty({ scope, memberships: policy.memberships });
-    }).catch(() => {
-      if (!controller.signal.aborted) setLoyalty(undefined);
-    });
-    return () => controller.abort();
+    let request = 0;
+    const refresh = () => {
+      const current = ++request;
+      setLoyalty(undefined);
+      void readPolicy(api, scope, draft?.id, controller.signal).then(policy => {
+        if (!controller.signal.aborted && current === request) {
+          setLoyalty({ scope, quote, memberships: policy.memberships });
+        }
+      }).catch(() => { /* Unknown membership does not qualify. */ });
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', refresh);
+    };
   }, [api, draft?.id, online, quote, scope, signedIn]);
 
   useEffect(() => {
@@ -834,7 +933,7 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
     row.offer.source.retained !== true && Number.isSafeInteger(row.offer.line_total_cents));
   const lowest = currentOffers.length ? Math.min(...currentOffers.map(row => row.offer!.line_total_cents!)) : null;
   const winners = lowest === null ? [] : currentOffers.filter(row => row.offer?.line_total_cents === lowest);
-  async function readSupplement(kind: 'history' | 'alternatives') {
+  async function readSupplement(kind: 'history' | 'alternatives', cursor?: string) {
     if (!product || !productResult || !area.scope || !area.selected.length || pending) return;
     lookupSelect.current?.abort();
     const controller = new AbortController();
@@ -843,8 +942,22 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
     setPending(true);
     try {
       if (kind === 'history') {
-        const reply = await api.catalog({ operation: 'history', ident: product.id, regions: [area.scope], store_ids: area.selected, limit: 40 }, { signal: controller.signal });
-        if (!controller.signal.aborted) setHistory(reply as unknown as S['HistoryReply']);
+        const reply = await api.catalog<Result<S['HistoryReply']>>({ operation: 'history', ident: product.id,
+          regions: [area.scope], store_ids: area.selected, limit: 40, ...(cursor && { cursor }) }, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        if (reply.release_id !== productResult.release_id || reply.product_id !== product.id ||
+            reply.events.some(event => !area.selected.includes(event.store_id))) {
+          setHistory(undefined);
+          setInspection('המחירון או הסניפים השתנו. רעננו את פרטי המוצר.');
+          return;
+        }
+        if (!reply.history_input_loaded || reply.events.some(event => reply.history_coverage?.[event.store_id] === 'not_loaded') ||
+            area.selected.every(id => reply.history_coverage?.[id] === 'not_loaded')) {
+          setHistory({ ...reply, history_input_loaded: false, events: [], has_more: false, next_cursor: null });
+          return;
+        }
+        setHistory(cursor && history ? { ...reply, stores: { ...history.stores, ...reply.stores },
+          events: [...history.events, ...reply.events] } : reply);
       } else {
         if (!alternativeTarget) return;
         const reply = await api.catalog({ operation: 'alternatives', release_id: productResult.release_id,
@@ -852,7 +965,12 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
         }, { signal: controller.signal });
         if (!controller.signal.aborted) setAlternatives(reply as unknown as S['AlternativesReply']);
       }
-    } catch (reason) { if (!controller.signal.aborted) setInspection(errorMessage(reason)); }
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        if (kind === 'history') setHistory(undefined);
+        setInspection(errorMessage(reason));
+      }
+    }
     finally { if (!controller.signal.aborted) setPending(false); }
   }
 
@@ -925,7 +1043,7 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
         <Icon name="storefront" /><span className="grow">בחירת סניפים{area.selected.length ? ' · ' + area.selected.length + ' סניפים' : ''}</span><Icon name="expand_more" />
       </Button>
       {quote && <Section title="הצעות בסניפים">
-        <div className="mz-item-list">{rows.map(row => <OfferRow key={row.store.id} row={row} memberships={online && loyalty?.scope === scope ? loyalty.memberships : []} />)}</div>
+        <div className="mz-item-list">{rows.map(row => <OfferRow key={row.store.id} row={row} quote={quote} conditional={oldIntent?.condition === 'promotion'} memberships={online && signedIn && loyalty?.quote === quote && loyalty.scope === scope ? loyalty.memberships : []} />)}</div>
         <small className="subtle">המחירים מבוססים על מחירוני הסניפים. מלאי פיזי בסניף לא ידוע.</small>
       </Section>}
       {product && area.selected.length > 0 && <div className="mz-choice-row">
@@ -937,11 +1055,9 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
       {history && <Section title="היסטוריית מחיר">
         {!history.history_input_loaded ? <Notice tone="info">היסטוריית המחירים אינה זמינה בתחום הזה.</Notice>
           : !history.events.length ? <p className="subtle">לא נמצאו תצפיות מחיר בתחום.</p> :
-            <div className="mz-hairline">{history.events.map((event, i) => <div className="mz-list-link" key={event.store_id + event.observed_at + i}>
-              <div className="grow mz-list-stack-4"><strong>{history.stores[event.store_id]?.name || 'סניף'}</strong>
-                <small className="subtle">{toDate(event.observed_at)}</small></div><Money cents={event.after_cents} />
-            </div>)}</div>}
-        {history.has_more && <small className="subtle">מוצגות עד 40 התצפיות בעמוד הראשון.</small>}
+            <PriceObservations history={history}/>}
+        {history.has_more && history.next_cursor && <Button tone="quiet" disabled={pending}
+          onClick={() => readSupplement('history', history.next_cursor!)}>טעינת מחירים נוספים</Button>}
       </Section>}
       {alternatives && <Section title="חלופות מאותה משפחה">
         {!alternatives.candidates.length && <Notice tone="info">לא נמצאו חלופות עם בסיס מאומת להשוואה בהקשר הזה.</Notice>}
@@ -953,7 +1069,8 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
           {needId ? 'בחירת המוצר וכמות' : 'הוספה לרשימה'} ({validAmount ? numericAmount : '…'} {unit === 'kg' ? 'ק״ג' : 'אריזות'})
         </Button>
       </div>}
-      {oldIntent?.condition && <Notice tone="warning">לפני בחירת מוצר לצורך מותנה, צריך לבדוק את התנאי ברשימה.</Notice>}
+      {oldIntent?.condition && <Notice tone="warning">לפני בחירת מוצר לצורך מותנה, צריך לבדוק את התנאי ברשימה.
+        <ButtonLink tone="secondary" to={targetPath('/clarify', target)}>חזרה לבדיקת התנאי</ButtonLink></Notice>}
     </Page>
     {picker && <StorePicker area={area} close={() => setPicker(false)} />}
     {identity && product && <Sheet title="פרטי זיהוי" onClose={() => setIdentity(false)}>

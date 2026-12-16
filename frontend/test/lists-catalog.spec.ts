@@ -61,6 +61,37 @@ test('J03 closing the scanner during denied camera access preserves manual entry
   await expect(page.getByRole('alert')).toContainText('לא הצלחנו לפתוח את המצלמה');
 });
 
+test('J04 identical titles keep pack choices distinct and missing counts stay unknown', async ({ page }) => {
+  test.skip(!process.env.MEZOL_E2E_FIXTURE_FILE, 'Requires the paired fixture reader.');
+  const code = '07290004131074';
+  await page.route('**/api/serving/v1', async route => {
+    if (route.request().postDataJSON().operation !== 'barcode') return route.continue();
+    const products = ['4', '6', '0'].map(count => ({
+      name: 'חלב 3%', id: count.repeat(32), gtin: code, weighted: false, manufacturer: 'הפריט בפיקוח',
+      quantity_in_package: count, quantity: '1', quantity_unit: 'ליטר', identity_confidence: 'store_scoped',
+      retailer_gln: '9900000000004', store_id: 'mezol:store:v1:9900000000004:1:1' + count
+    }));
+    const response = await route.fetch();
+    const reply = await response.json();
+    expect(reply.query_gtin).toBe(code);
+    return route.fulfill({ response, json: { ...reply, lookup_state: 'ambiguous', products } });
+  });
+  await page.goto('/scan');
+  const input = page.getByRole('textbox', { name: 'הזנת מספר ברקוד' });
+  await input.fill(code);
+  await page.getByRole('button', { name: 'בדיקת הקוד' }).click();
+  const choices = page.getByRole('dialog', { name: 'בחירת אריזה' });
+  await expect(choices.getByRole('radio')).toHaveCount(3);
+  await expect(choices.getByRole('radio', { name: /4 פריטים במארז/ })).toBeVisible();
+  await expect(choices.getByRole('radio', { name: /6 פריטים במארז/ })).toBeVisible();
+  await expect(choices.getByRole('radio', { name: /סניף 10.*מספר הפריטים במארז לא ידוע/ })).toBeVisible();
+  await expect(choices).not.toContainText('0 פריטים במארז');
+  await expect(choices).not.toContainText('הפריט בפיקוח');
+  await expect(choices.getByRole('button', { name: 'בדיקת האריזה שנבחרה' })).toBeDisabled();
+  await choices.getByRole('button', { name: 'חזרה לברקוד' }).click();
+  await expect(input).toHaveValue(code);
+});
+
 test('J02 saving a fixed list and composing a new purchase leaves its source unchanged (MZ-01-03/04/09)', async ({ page }) => {
   await page.goto('/lists');
   await page.getByRole('button', { name: 'רשימה חדשה' }).click();
@@ -197,4 +228,66 @@ test('J02 Sally Copy imports unchecked lines without reopening collected items (
   await expect(page.getByRole('button', { name: 'עריכת כמות חלות' })).toHaveText('2 יח׳');
   await expect(page.getByRole('button', { name: 'עריכת כמות מלפפונים' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'עריכת כמות קוטג׳' })).toHaveCount(0);
+});
+
+test('branch price history pages stay within the selected release and stores', async ({ page }) => {
+  test.skip(!process.env.MEZOL_E2E_FIXTURE_FILE, 'Requires the pinned local fixture map.');
+  const fixture = await fixtureFile();
+  let calls = 0;
+  await page.route('**/api/serving/v1', async route => {
+    const request = route.request().postDataJSON();
+    if (request.operation !== 'history') return route.continue();
+    const response = await route.fetch({ postData: { ...request, cursor: undefined } });
+    const value = await response.json();
+    calls++;
+    expect(request.cursor).toBe(calls === 2 ? 'next' : undefined);
+    await route.fulfill({ response, json: { ...value, history_input_loaded: calls !== 5, history_coverage: { [request.store_ids[0]]: calls === 5 ? 'not_loaded' : 'export_available' },
+      release_id: calls === 3 ? 'a'.repeat(64) : value.release_id,
+      has_more: calls === 1, next_cursor: calls === 1 ? 'next' : null,
+      events: [{ store_id: calls === 4 ? 'outside' : request.store_ids[0], observed_at: calls === 2 ? '2026-12-08T12:00:00Z' : '2026-12-01T12:00:00Z',
+        before_cents: 100, after_cents: 1100 + calls, same_basis: calls !== 2 }] } });
+  });
+  await page.goto('/scan');
+  await page.getByRole('textbox', { name: 'הזנת מספר ברקוד' }).fill(fixture.products.milk.gtin!);
+  await page.getByRole('button', { name: 'בדיקת הקוד' }).click();
+  await page.getByRole('link', { name: 'פרטים', exact: true }).click();
+  const history = page.getByRole('button', { name: 'היסטוריית מחיר' });
+  await history.click();
+  await page.getByRole('button', { name: 'טעינת מחירים נוספים' }).click();
+  await expect(page.locator('.mz-hairline').getByText(/11\.01/)).toBeVisible();
+  await expect(page.locator('.mz-hairline').getByText(/11\.02/)).toBeVisible();
+  await expect(page.getByText(/עלייה של/)).toHaveCount(1);
+  await expect(page.getByText(/עלייה של/)).toContainText('10.01');
+  await expect(page.getByText('אין בסיס להשוואה לתצפית הקודמת')).toBeVisible();
+  const graph = page.getByRole('img',{name:/תצפיות מחיר לפי זמן/});
+  await expect(graph.locator('circle')).toHaveCount(2);
+  await page.getByLabel('מתאריך',{exact:true}).fill('2026-12-05');
+  await expect(graph.locator('circle')).toHaveCount(1);
+  await expect(page.locator('.mz-hairline').getByText(/11\.01/)).toHaveCount(0);
+  for (const rejected of [3, 4]) {
+    await history.click();
+    await expect(page.getByText('המחירון או הסניפים השתנו. רעננו את פרטי המוצר.')).toBeVisible();
+    await expect(page.locator('.mz-hairline').getByText(/11\.0[1-4]/)).toHaveCount(0);
+    expect(calls).toBe(rejected);
+  }
+  await history.click();
+  await expect(page.getByText('היסטוריית המחירים אינה זמינה בתחום הזה.')).toBeVisible();
+  await expect(graph).toHaveCount(0);
+  await expect(history).toBeEnabled();
+  await expect(page.locator('.mz-price-summary')).toBeVisible();
+});
+
+test('J02 a failed catalog lookup keeps unknown pasted needs and quantities after reload', async ({ page }) => {
+  await page.route('**/api/serving/v1', route => route.abort());
+  await page.goto('/add');
+  const draft = '2 שמן זית, 3 תבלינזול';
+  const input = page.getByRole('textbox', { name: 'מה צריך לקנות?' });
+  await input.fill(draft);
+  await page.getByRole('button', { name: 'סקירת רשימת המוצרים' }).click();
+  await expect(input).toHaveValue(draft);
+  await page.getByRole('button', { name: 'הוספת 2 פריטים לרשימה' }).click();
+  await expect(page.getByRole('button', { name: 'עריכת כמות תבלינזול' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'עריכת כמות תבלינזול' })).toHaveText('3 יח׳');
+  await expect(page.getByRole('button', { name: 'עריכת כמות שמן זית' })).toHaveText('2 יח׳');
 });

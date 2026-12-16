@@ -1,0 +1,5022 @@
+{
+ "date": "2026-12-16",
+ "verified": 65,
+ "streams": [
+  {
+   "id": "W01",
+   "owner": "W01 Runtime provenance",
+   "repository": "MeniViner/mezol",
+   "scope": "Add optional build and release metadata to health and quote responses. Validate response schemas and release mismatch handling. Preserve old clients.",
+   "base": "79b0df906eee1a1025111766be451b4674528021",
+   "commit": "fb805bb2864e4349be92c7e00d104c45b78306b9",
+   "depends": [],
+   "spec": [
+    "MZ-00-04",
+    "MZ-03-01",
+    "MZ-00-03",
+    "MZ-00-08",
+    "MZ-05-01",
+    "MZ-05-05"
+   ],
+   "criteria": [
+    "AC-5",
+    "AC-6",
+    "AC-7",
+    "AC-8",
+    "AC-9",
+    "AC-10",
+    "AC-18",
+    "AC-19",
+    "AC-77",
+    "AC-78",
+    "AC-79",
+    "AC-80",
+    "AC-136",
+    "AC-143",
+    "AC-144",
+    "AC-304",
+    "AC-306",
+    "AC-314",
+    "AC-319",
+    "AC-355"
+   ],
+   "status": "draft open",
+   "testPlan": "Contract tests for old and new clients, mismatched releases and health with downstream unavailable.",
+   "evidence": "W01.md",
+   "pr": "https://github.com/MeniViner/mezol/pull/7",
+   "verdict": "partial",
+   "blocker": "Running image attestation",
+   "next": "Running image attestation",
+   "tests": "40/40 Node tests",
+   "review": "W01-REVIEW.md"
+  },
+  {
+   "id": "W02",
+   "owner": "W02 Identity and units",
+   "repository": "MeniViner/mezol",
+   "scope": "Separate GTIN, store SKU, brand, manufacturer, net content and pack count. Retain raw source and aliases. Reject conflicting merges. Version identity mappings without rewriting closed purchases.",
+   "base": "79b0df906eee1a1025111766be451b4674528021",
+   "commit": "ce4af313ca67eff9f3a0c802cb7a7318542f8c94",
+   "depends": [],
+   "spec": [
+    "MZ-02-01",
+    "MZ-02-02",
+    "MZ-02-03",
+    "MZ-02-04",
+    "MZ-03-03",
+    "MZ-02-09"
+   ],
+   "criteria": [
+    "AC-48",
+    "AC-49",
+    "AC-50",
+    "AC-51",
+    "AC-52",
+    "AC-53",
+    "AC-54",
+    "AC-55",
+    "AC-56",
+    "AC-57",
+    "AC-67",
+    "AC-68",
+    "AC-83",
+    "AC-84",
+    "AC-211",
+    "AC-212",
+    "AC-213",
+    "AC-214",
+    "AC-215",
+    "AC-216",
+    "AC-217",
+    "AC-290",
+    "AC-291",
+    "AC-293",
+    "AC-298",
+    "AC-304",
+    "AC-305",
+    "AC-307",
+    "AC-310",
+    "AC-316",
+    "AC-327"
+   ],
+   "status": "draft open",
+   "testPlan": "Cross-store same GTIN, conflicting pack, missing units, regulatory manufacturer and historical alias fixtures.",
+   "evidence": "W02.md",
+   "pr": "https://github.com/MeniViner/mezol/pull/8",
+   "verdict": "partial",
+   "blocker": "Verified cross-store alias coverage",
+   "next": "Verified cross-store alias coverage",
+   "tests": "34/34 Node plus 7/7 identity tests",
+   "review": "W02-REVIEW.md"
+  },
+  {
+   "id": "W03",
+   "owner": "W03 Feed reliability and freshness",
+   "repository": "MeniViner/mezol-retailer-prices",
+   "scope": "Record per-partition last direct success, validity and failure reason. Report partial success explicitly and retain original timestamps. Version release manifests and history retention.",
+   "base": "63896b4875c929bcdbd325d05361f8bc5f152cac",
+   "commit": "b037021bed044be98be2eae2e045a1fbf34c5477",
+   "depends": [],
+   "spec": [
+    "MZ-03-01",
+    "MZ-00-04",
+    "MZ-00-01"
+   ],
+   "criteria": [
+    "AC-1",
+    "AC-2",
+    "AC-8",
+    "AC-9",
+    "AC-10",
+    "AC-77",
+    "AC-78",
+    "AC-79",
+    "AC-80",
+    "AC-304",
+    "AC-306",
+    "AC-314",
+    "AC-319",
+    "AC-355"
+   ],
+   "status": "draft open",
+   "testPlan": "Failed partition with successful aggregate, expired retained data, missing history, recovery and rollback.",
+   "evidence": "W03.md",
+   "pr": "https://github.com/MeniViner/mezol-retailer-prices/pull/14",
+   "verdict": "partial",
+   "blocker": "Expired retailer sources and live scheduler verification",
+   "next": "Expired retailer sources and live scheduler verification",
+   "tests": "10/10 pytest cases",
+   "review": "W03-REVIEW.md"
+  },
+  {
+   "id": "W04",
+   "owner": "W04 Hebrew intent and discovery",
+   "repository": "MeniViner/mezol",
+   "scope": "Extract embedded quantities and commodity while retaining raw input and qualifiers. Rank product family before substring matches. Ask for ambiguous constraints and preserve manual correction.",
+   "base": "79b0df906eee1a1025111766be451b4674528021",
+   "commit": "ce4af313ca67eff9f3a0c802cb7a7318542f8c94",
+   "depends": [
+    "W02"
+   ],
+   "spec": [
+    "MZ-02-06",
+    "MZ-02-07",
+    "MZ-02-08",
+    "MZ-02-05",
+    "MZ-07-07",
+    "MZ-01-05",
+    "MZ-02-10"
+   ],
+   "criteria": [
+    "AC-29",
+    "AC-30",
+    "AC-31",
+    "AC-58",
+    "AC-59",
+    "AC-60",
+    "AC-61",
+    "AC-62",
+    "AC-63",
+    "AC-64",
+    "AC-65",
+    "AC-66",
+    "AC-69",
+    "AC-70",
+    "AC-187",
+    "AC-188",
+    "AC-204",
+    "AC-205",
+    "AC-206",
+    "AC-207",
+    "AC-208",
+    "AC-209",
+    "AC-210",
+    "AC-281",
+    "AC-282",
+    "AC-283",
+    "AC-284",
+    "AC-285",
+    "AC-286",
+    "AC-287",
+    "AC-288",
+    "AC-289",
+    "AC-290",
+    "AC-292",
+    "AC-296",
+    "AC-297",
+    "AC-299",
+    "AC-300",
+    "AC-302",
+    "AC-317",
+    "AC-352",
+    "AC-390",
+    "AC-405",
+    "AC-420"
+   ],
+   "status": "draft open",
+   "testPlan": "Embedded 2, leading 2, kg, percentages, multiple lines, milk precision and unknown queries.",
+   "evidence": null,
+   "pr": "https://github.com/MeniViner/mezol/pull/8",
+   "verdict": "partial",
+   "blocker": "Broader Hebrew intent and brand matching",
+   "next": "Broader Hebrew intent and brand matching"
+  },
+  {
+   "id": "W05",
+   "owner": "W05 Branch scope and price history",
+   "repository": "MeniViner/mezol",
+   "scope": "Define shared store selection with explicit route overrides. Return per-store quote exclusion reasons and history coverage. Preserve source dates and distinguish missing history from error.",
+   "base": "6704709d3c4a3ba98004fab4248a096067419dc4",
+   "commit": "7ff0ae408796cd3a2badea4852c39d966ca2df0b",
+   "depends": [
+    "W01",
+    "W02",
+    "W03"
+   ],
+   "spec": [
+    "MZ-02-11",
+    "MZ-03-01",
+    "MZ-07-04",
+    "MZ-02-12"
+   ],
+   "criteria": [
+    "AC-71",
+    "AC-72",
+    "AC-73",
+    "AC-74",
+    "AC-77",
+    "AC-78",
+    "AC-79",
+    "AC-80",
+    "AC-181",
+    "AC-182",
+    "AC-296",
+    "AC-304",
+    "AC-306",
+    "AC-308",
+    "AC-309",
+    "AC-311",
+    "AC-314",
+    "AC-319",
+    "AC-320",
+    "AC-355",
+    "AC-390",
+    "AC-407",
+    "AC-416"
+   ],
+   "status": "draft open",
+   "testPlan": "Select four stores, navigate search and compare, reload, change scope, history empty and stale cases.",
+   "evidence": null,
+   "pr": "https://github.com/MeniViner/mezol/pull/10",
+   "verdict": "partial",
+   "blocker": "Live branch history coverage",
+   "next": "Live branch history coverage"
+  },
+  {
+   "id": "W06",
+   "owner": "W06 Basket optimization",
+   "repository": "MeniViner/mezol",
+   "scope": "Compute equal-coverage plans with stop limits and inconvenience costs. Explain uncovered needs and objective. Validate against an independent oracle on 6, 15 and 30 line cases.",
+   "base": null,
+   "commit": null,
+   "depends": [
+    "W04",
+    "W05"
+   ],
+   "spec": [
+    "MZ-03-04",
+    "MZ-03-05",
+    "MZ-03-06",
+    "MZ-03-08",
+    "MZ-03-13",
+    "MZ-03-02",
+    "MZ-03-09",
+    "MZ-03-10",
+    "MZ-03-12"
+   ],
+   "criteria": [
+    "AC-81",
+    "AC-82",
+    "AC-85",
+    "AC-86",
+    "AC-87",
+    "AC-88",
+    "AC-89",
+    "AC-90",
+    "AC-91",
+    "AC-95",
+    "AC-96",
+    "AC-97",
+    "AC-98",
+    "AC-99",
+    "AC-100",
+    "AC-101",
+    "AC-104",
+    "AC-105",
+    "AC-106",
+    "AC-107",
+    "AC-108",
+    "AC-218",
+    "AC-219",
+    "AC-220",
+    "AC-221",
+    "AC-222",
+    "AC-223",
+    "AC-224",
+    "AC-225",
+    "AC-226",
+    "AC-227",
+    "AC-307",
+    "AC-313",
+    "AC-314",
+    "AC-315",
+    "AC-316",
+    "AC-317",
+    "AC-318",
+    "AC-321",
+    "AC-322",
+    "AC-323",
+    "AC-324",
+    "AC-325",
+    "AC-326",
+    "AC-327",
+    "AC-328",
+    "AC-329",
+    "AC-330",
+    "AC-331",
+    "AC-332",
+    "AC-333",
+    "AC-336",
+    "AC-338",
+    "AC-343",
+    "AC-349",
+    "AC-360",
+    "AC-361",
+    "AC-362",
+    "AC-368",
+    "AC-377",
+    "AC-379",
+    "AC-403",
+    "AC-406",
+    "AC-421"
+   ],
+   "status": "partial in application PR #11",
+   "testPlan": "Exact, flexible, mixed, stale and multi-store fixtures with cost thresholds and partial coverage.",
+   "evidence": null,
+   "pr": null,
+   "verdict": "pending",
+   "blocker": "W04, W05",
+   "next": "Complete dependent functional acceptance"
+  },
+  {
+   "id": "W07",
+   "owner": "W07 Plan and visit lifecycle",
+   "repository": "MeniViner/mezol",
+   "scope": "Persist confirmed snapshots, stable completion keys and carryover origin. Reconcile retries and duplicate actions. Keep shelf estimates and paid totals separate.",
+   "base": "79b0df906eee1a1025111766be451b4674528021",
+   "commit": "a4c9384a863e6694089e2fe987c39d37322e1b07",
+   "depends": [
+    "W06"
+   ],
+   "spec": [
+    "MZ-03-11",
+    "MZ-04-03",
+    "MZ-04-08",
+    "MZ-04-11",
+    "MZ-05-04",
+    "MZ-04-01",
+    "MZ-04-02",
+    "MZ-04-04",
+    "MZ-04-05",
+    "MZ-04-06",
+    "MZ-04-07",
+    "MZ-04-09",
+    "MZ-04-10",
+    "MZ-04-13",
+    "MZ-04-14"
+   ],
+   "criteria": [
+    "AC-102",
+    "AC-103",
+    "AC-109",
+    "AC-110",
+    "AC-111",
+    "AC-112",
+    "AC-113",
+    "AC-114",
+    "AC-115",
+    "AC-116",
+    "AC-117",
+    "AC-118",
+    "AC-119",
+    "AC-120",
+    "AC-121",
+    "AC-122",
+    "AC-123",
+    "AC-124",
+    "AC-125",
+    "AC-126",
+    "AC-127",
+    "AC-128",
+    "AC-129",
+    "AC-132",
+    "AC-133",
+    "AC-134",
+    "AC-135",
+    "AC-141",
+    "AC-142",
+    "AC-228",
+    "AC-229",
+    "AC-230",
+    "AC-231",
+    "AC-232",
+    "AC-233",
+    "AC-300",
+    "AC-334",
+    "AC-335",
+    "AC-336",
+    "AC-337",
+    "AC-338",
+    "AC-339",
+    "AC-340",
+    "AC-341",
+    "AC-342",
+    "AC-343",
+    "AC-344",
+    "AC-345",
+    "AC-346",
+    "AC-347",
+    "AC-348",
+    "AC-349",
+    "AC-350",
+    "AC-351",
+    "AC-352",
+    "AC-353",
+    "AC-355",
+    "AC-356",
+    "AC-357",
+    "AC-358",
+    "AC-359",
+    "AC-360",
+    "AC-361",
+    "AC-362",
+    "AC-363",
+    "AC-364",
+    "AC-365",
+    "AC-367",
+    "AC-368",
+    "AC-369",
+    "AC-370",
+    "AC-373",
+    "AC-374",
+    "AC-375",
+    "AC-376",
+    "AC-377",
+    "AC-378",
+    "AC-379",
+    "AC-380",
+    "AC-381",
+    "AC-382",
+    "AC-383",
+    "AC-384",
+    "AC-385",
+    "AC-386",
+    "AC-387",
+    "AC-394",
+    "AC-409",
+    "AC-419",
+    "AC-427",
+    "AC-436",
+    "AC-439",
+    "AC-440",
+    "AC-441",
+    "AC-442"
+   ],
+   "status": "draft open",
+   "testPlan": "Double close, reload, back, offline retry, missing item and next-store transitions.",
+   "evidence": null,
+   "pr": "https://github.com/MeniViner/mezol/pull/9",
+   "verdict": "partial",
+   "blocker": "Real basket replanning and checkout",
+   "next": "Real basket replanning and checkout"
+  },
+  {
+   "id": "W08",
+   "owner": "W08 List and offline durability",
+   "repository": "MeniViner/mezol",
+   "scope": "Preserve drafts, templates and pending changes across reload. Resolve conflicting edits explicitly and distinguish offline shell from cached data.",
+   "base": "79b0df906eee1a1025111766be451b4674528021",
+   "commit": "a4c9384a863e6694089e2fe987c39d37322e1b07",
+   "depends": [
+    "W07"
+   ],
+   "spec": [
+    "MZ-01-10",
+    "MZ-01-11",
+    "MZ-05-06",
+    "MZ-01-03",
+    "MZ-01-04",
+    "MZ-01-06",
+    "MZ-01-07",
+    "MZ-01-08",
+    "MZ-01-09",
+    "MZ-01-12",
+    "MZ-04-12"
+   ],
+   "criteria": [
+    "AC-24",
+    "AC-25",
+    "AC-26",
+    "AC-27",
+    "AC-28",
+    "AC-32",
+    "AC-33",
+    "AC-34",
+    "AC-35",
+    "AC-36",
+    "AC-37",
+    "AC-38",
+    "AC-39",
+    "AC-40",
+    "AC-41",
+    "AC-42",
+    "AC-43",
+    "AC-44",
+    "AC-45",
+    "AC-46",
+    "AC-47",
+    "AC-130",
+    "AC-131",
+    "AC-145",
+    "AC-146",
+    "AC-272",
+    "AC-273",
+    "AC-274",
+    "AC-275",
+    "AC-276",
+    "AC-277",
+    "AC-278",
+    "AC-279",
+    "AC-280",
+    "AC-289",
+    "AC-291",
+    "AC-292",
+    "AC-294",
+    "AC-299",
+    "AC-301",
+    "AC-309",
+    "AC-325",
+    "AC-330",
+    "AC-339",
+    "AC-340",
+    "AC-341",
+    "AC-346",
+    "AC-354",
+    "AC-356",
+    "AC-357",
+    "AC-370",
+    "AC-371",
+    "AC-381",
+    "AC-384",
+    "AC-385",
+    "AC-388",
+    "AC-389",
+    "AC-392",
+    "AC-402",
+    "AC-413",
+    "AC-424",
+    "AC-430",
+    "AC-433",
+    "AC-435",
+    "AC-444"
+   ],
+   "status": "draft open",
+   "testPlan": "Offline edit, reconnect, migration and duplicate action tests.",
+   "evidence": null,
+   "pr": "https://github.com/MeniViner/mezol/pull/9",
+   "verdict": "partial",
+   "blocker": "Offline synchronization acceptance",
+   "next": "Offline synchronization acceptance"
+  },
+  {
+   "id": "W09",
+   "owner": "W09 Account and household privacy",
+   "repository": "MeniViner/mezol",
+   "scope": "Enforce scoped grants and revocation, guest migration and export. Separate consent and account deletion stages. Test in emulators with two synthetic identities.",
+   "base": null,
+   "commit": null,
+   "depends": [
+    "W07",
+    "W08"
+   ],
+   "spec": [
+    "MZ-06-01",
+    "MZ-06-08",
+    "MZ-06-09",
+    "MZ-06-10",
+    "MZ-06-11",
+    "MZ-06-12"
+   ],
+   "criteria": [
+    "AC-149",
+    "AC-150",
+    "AC-165",
+    "AC-166",
+    "AC-167",
+    "AC-168",
+    "AC-169",
+    "AC-170",
+    "AC-171",
+    "AC-172",
+    "AC-173",
+    "AC-174",
+    "AC-372",
+    "AC-391",
+    "AC-392",
+    "AC-393",
+    "AC-394",
+    "AC-395",
+    "AC-396",
+    "AC-397",
+    "AC-398",
+    "AC-399",
+    "AC-400",
+    "AC-412",
+    "AC-414",
+    "AC-418",
+    "AC-423",
+    "AC-424",
+    "AC-425",
+    "AC-426",
+    "AC-427",
+    "AC-428",
+    "AC-429",
+    "AC-430",
+    "AC-431",
+    "AC-432",
+    "AC-433",
+    "AC-434",
+    "AC-435",
+    "AC-436",
+    "AC-437",
+    "AC-438",
+    "AC-439",
+    "AC-440",
+    "AC-441",
+    "AC-442",
+    "AC-443",
+    "AC-444",
+    "AC-445"
+   ],
+   "status": "partial in application PR #11",
+   "testPlan": "Cross-house denial, revoke, conflict, export and deletion recovery.",
+   "evidence": null,
+   "pr": null,
+   "verdict": "pending",
+   "blocker": "W07, W08",
+   "next": "Complete dependent functional acceptance"
+  },
+  {
+   "id": "W10",
+   "owner": "W10 Preferences and learning",
+   "repository": "MeniViner/mezol",
+   "scope": "Separate mandatory, preferred and flexible constraints. Apply user-scoped club eligibility. Learn only after consent and provide correction and reset.",
+   "base": null,
+   "commit": null,
+   "depends": [
+    "W09"
+   ],
+   "spec": [
+    "MZ-06-02",
+    "MZ-06-03",
+    "MZ-06-04",
+    "MZ-06-05",
+    "MZ-06-06",
+    "MZ-06-07"
+   ],
+   "criteria": [
+    "AC-151",
+    "AC-152",
+    "AC-153",
+    "AC-154",
+    "AC-155",
+    "AC-156",
+    "AC-157",
+    "AC-158",
+    "AC-159",
+    "AC-160",
+    "AC-161",
+    "AC-162",
+    "AC-163",
+    "AC-164",
+    "AC-234",
+    "AC-235",
+    "AC-236",
+    "AC-237",
+    "AC-238",
+    "AC-239",
+    "AC-396",
+    "AC-398",
+    "AC-401",
+    "AC-402",
+    "AC-403",
+    "AC-404",
+    "AC-405",
+    "AC-406",
+    "AC-407",
+    "AC-408",
+    "AC-409",
+    "AC-410",
+    "AC-411",
+    "AC-412",
+    "AC-413",
+    "AC-414",
+    "AC-415",
+    "AC-422",
+    "AC-423",
+    "AC-440"
+   ],
+   "status": "partial in application PR #11",
+   "testPlan": "Preference scope, opt-out, unknown eligibility and suggestion dismissal.",
+   "evidence": null,
+   "pr": null,
+   "verdict": "pending",
+   "blocker": "W09",
+   "next": "Complete dependent functional acceptance"
+  },
+  {
+   "id": "W11",
+   "owner": "W11 Promotions and advanced history",
+   "repository": "MeniViner/mezol",
+   "scope": "Model verified promotion conditions and history. Deduplicate discounts and notifications. Preserve personal permissions and original purchase snapshots.",
+   "base": null,
+   "commit": null,
+   "depends": [
+    "W06",
+    "W09",
+    "W10"
+   ],
+   "spec": [
+    "MZ-07-01",
+    "MZ-07-02",
+    "MZ-07-03",
+    "MZ-07-05",
+    "MZ-07-06",
+    "MZ-07-08",
+    "MZ-07-09",
+    "MZ-07-10",
+    "MZ-03-07"
+   ],
+   "criteria": [
+    "AC-92",
+    "AC-93",
+    "AC-94",
+    "AC-175",
+    "AC-176",
+    "AC-177",
+    "AC-178",
+    "AC-179",
+    "AC-180",
+    "AC-183",
+    "AC-184",
+    "AC-185",
+    "AC-186",
+    "AC-189",
+    "AC-190",
+    "AC-191",
+    "AC-192",
+    "AC-193",
+    "AC-305",
+    "AC-318",
+    "AC-328",
+    "AC-337",
+    "AC-365",
+    "AC-366",
+    "AC-386",
+    "AC-408",
+    "AC-416",
+    "AC-417",
+    "AC-418",
+    "AC-419",
+    "AC-420",
+    "AC-421",
+    "AC-423"
+   ],
+   "status": "partial in application PR #11",
+   "testPlan": "Expiry, bundles, missing membership, conditional need, history restore and opt-out.",
+   "evidence": null,
+   "pr": null,
+   "verdict": "pending",
+   "blocker": "W06, W09, W10",
+   "next": "Complete dependent functional acceptance"
+  },
+  {
+   "id": "W12",
+   "owner": "W12 Design and accessibility",
+   "repository": "MeniViner/mezol",
+   "scope": "Audit RTL, focus, narrow layouts and Hebrew pluralization. Submit design direction and usability evidence for approval. Keep changes in presentation components.",
+   "base": "79b0df906eee1a1025111766be451b4674528021",
+   "commit": "475b2b3fe2a2e801f6d70d42cecdb5539e383c97",
+   "depends": [],
+   "spec": [
+    "MZ-00-02",
+    "MZ-00-05",
+    "MZ-00-06",
+    "MZ-00-07",
+    "MZ-08-04",
+    "MZ-08-05",
+    "MZ-01-01",
+    "MZ-01-02",
+    "MZ-05-02",
+    "MZ-05-03"
+   ],
+   "criteria": [
+    "AC-3",
+    "AC-4",
+    "AC-11",
+    "AC-12",
+    "AC-13",
+    "AC-14",
+    "AC-15",
+    "AC-16",
+    "AC-17",
+    "AC-20",
+    "AC-21",
+    "AC-22",
+    "AC-23",
+    "AC-137",
+    "AC-138",
+    "AC-139",
+    "AC-140",
+    "AC-200",
+    "AC-201",
+    "AC-202",
+    "AC-203",
+    "AC-256",
+    "AC-257",
+    "AC-258",
+    "AC-259",
+    "AC-260",
+    "AC-261",
+    "AC-262",
+    "AC-263",
+    "AC-264",
+    "AC-265",
+    "AC-266",
+    "AC-267",
+    "AC-268",
+    "AC-269",
+    "AC-270",
+    "AC-271",
+    "AC-294",
+    "AC-295",
+    "AC-297",
+    "AC-301",
+    "AC-303",
+    "AC-309",
+    "AC-310",
+    "AC-312",
+    "AC-313",
+    "AC-319",
+    "AC-320",
+    "AC-321",
+    "AC-329",
+    "AC-332",
+    "AC-341",
+    "AC-344",
+    "AC-351",
+    "AC-353",
+    "AC-358",
+    "AC-371",
+    "AC-373",
+    "AC-383",
+    "AC-387",
+    "AC-389",
+    "AC-401",
+    "AC-422",
+    "AC-445",
+    "AC-446",
+    "AC-447",
+    "AC-448",
+    "AC-449",
+    "AC-450",
+    "AC-451",
+    "AC-452",
+    "AC-453",
+    "AC-454",
+    "AC-455",
+    "AC-456",
+    "AC-457",
+    "AC-458",
+    "AC-459",
+    "AC-460",
+    "AC-461"
+   ],
+   "status": "frozen",
+   "testPlan": "Keyboard, screen reader, 320px viewport, contrast and one-handed shopping.",
+   "evidence": "W12.md",
+   "pr": "https://github.com/MeniViner/mezol/pull/6",
+   "verdict": "excluded",
+   "blocker": "Explicit owner reauthorization required",
+   "next": "Preserve PR #6 unchanged.",
+   "tests": "14/14 Vitest cases",
+   "review": "W12-REVIEW.md"
+  },
+  {
+   "id": "W13",
+   "owner": "W13 Scale and travel",
+   "repository": "MeniViner/mezol",
+   "scope": "Measure cold and warm reads, bounded search and memory. Add optional verified travel inputs and consented department order. Preserve manual fallback.",
+   "base": null,
+   "commit": null,
+   "depends": [
+    "W06",
+    "W09"
+   ],
+   "spec": [
+    "MZ-08-01",
+    "MZ-08-02",
+    "MZ-08-03",
+    "MZ-02-13",
+    "MZ-05-07"
+   ],
+   "criteria": [
+    "AC-75",
+    "AC-76",
+    "AC-147",
+    "AC-148",
+    "AC-194",
+    "AC-195",
+    "AC-196",
+    "AC-197",
+    "AC-198",
+    "AC-199",
+    "AC-240",
+    "AC-241",
+    "AC-242",
+    "AC-243",
+    "AC-244",
+    "AC-245",
+    "AC-246",
+    "AC-247",
+    "AC-248",
+    "AC-249",
+    "AC-250",
+    "AC-251",
+    "AC-252",
+    "AC-253",
+    "AC-254",
+    "AC-255",
+    "AC-293",
+    "AC-295",
+    "AC-298",
+    "AC-302",
+    "AC-303",
+    "AC-308",
+    "AC-312"
+   ],
+   "status": "partial in application PR #11",
+   "testPlan": "Load, stale cache, no travel data and undo learned ordering.",
+   "evidence": null,
+   "pr": null,
+   "verdict": "pending",
+   "blocker": "W06, W09",
+   "next": "Complete dependent functional acceptance"
+  }
+ ],
+ "criterionColumns": [
+  "id",
+  "V4 evidence",
+  "linked streams",
+  "wave acceptance"
+ ],
+ "criteria": [
+  [
+   "AC-1",
+   "Unverified",
+   [
+    "W03"
+   ],
+   "open"
+  ],
+  [
+   "AC-2",
+   "Unverified",
+   [
+    "W03"
+   ],
+   "open"
+  ],
+  [
+   "AC-3",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-4",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-5",
+   "Unverified",
+   [
+    "W01"
+   ],
+   "open"
+  ],
+  [
+   "AC-6",
+   "Unverified",
+   [
+    "W01"
+   ],
+   "open"
+  ],
+  [
+   "AC-7",
+   "Unverified",
+   [
+    "W01"
+   ],
+   "open"
+  ],
+  [
+   "AC-8",
+   "Unverified",
+   [
+    "W01",
+    "W03"
+   ],
+   "open"
+  ],
+  [
+   "AC-9",
+   "Unverified",
+   [
+    "W01",
+    "W03"
+   ],
+   "open"
+  ],
+  [
+   "AC-10",
+   "Unverified",
+   [
+    "W01",
+    "W03"
+   ],
+   "open"
+  ],
+  [
+   "AC-11",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-12",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-13",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-14",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-15",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-16",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-17",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-18",
+   "Unverified",
+   [
+    "W01"
+   ],
+   "open"
+  ],
+  [
+   "AC-19",
+   "Unverified",
+   [
+    "W01"
+   ],
+   "open"
+  ],
+  [
+   "AC-20",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-21",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-22",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-23",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-24",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-25",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-26",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-27",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-28",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-29",
+   "Partial",
+   [
+    "W04"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-30",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-31",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-32",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-33",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-34",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-35",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-36",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-37",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-38",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-39",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-40",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-41",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-42",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-43",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-44",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-45",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-46",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-47",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-48",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-49",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-50",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-51",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-52",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-53",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-54",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-55",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-56",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-57",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-58",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-59",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-60",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-61",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-62",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-63",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-64",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-65",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-66",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-67",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-68",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-69",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-70",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-71",
+   "Unverified",
+   [
+    "W05"
+   ],
+   "open"
+  ],
+  [
+   "AC-72",
+   "Related source test passed",
+   [
+    "W05"
+   ],
+   "open"
+  ],
+  [
+   "AC-73",
+   "Unverified",
+   [
+    "W05"
+   ],
+   "open"
+  ],
+  [
+   "AC-74",
+   "Unverified",
+   [
+    "W05"
+   ],
+   "open"
+  ],
+  [
+   "AC-75",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-76",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-77",
+   "Related source test passed",
+   [
+    "W01",
+    "W03",
+    "W05"
+   ],
+   "open"
+  ],
+  [
+   "AC-78",
+   "Related source test passed",
+   [
+    "W01",
+    "W03",
+    "W05"
+   ],
+   "open"
+  ],
+  [
+   "AC-79",
+   "Unverified",
+   [
+    "W01",
+    "W03",
+    "W05"
+   ],
+   "open"
+  ],
+  [
+   "AC-80",
+   "Unverified",
+   [
+    "W01",
+    "W03",
+    "W05"
+   ],
+   "open"
+  ],
+  [
+   "AC-81",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-82",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-83",
+   "Related source test passed",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-84",
+   "Related source test passed",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-85",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-86",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-87",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-88",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-89",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-90",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-91",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-92",
+   "Related source test passed",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-93",
+   "Related source test passed",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-94",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-95",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-96",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-97",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-98",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-99",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-100",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-101",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-102",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-103",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-104",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-105",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-106",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-107",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-108",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-109",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-110",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-111",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-112",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-113",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-114",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-115",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-116",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-117",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-118",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-119",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-120",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-121",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-122",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-123",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-124",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-125",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-126",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-127",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-128",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-129",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-130",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-131",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-132",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-133",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-134",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-135",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-136",
+   "Unverified",
+   [
+    "W01"
+   ],
+   "open"
+  ],
+  [
+   "AC-137",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-138",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-139",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-140",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-141",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-142",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-143",
+   "Unverified",
+   [
+    "W01"
+   ],
+   "open"
+  ],
+  [
+   "AC-144",
+   "Unverified",
+   [
+    "W01"
+   ],
+   "open"
+  ],
+  [
+   "AC-145",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-146",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-147",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-148",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-149",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-150",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-151",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-152",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-153",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-154",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-155",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-156",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-157",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-158",
+   "Related source test passed",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-159",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-160",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-161",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-162",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-163",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-164",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-165",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-166",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-167",
+   "Related source test passed",
+   [
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-168",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-169",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-170",
+   "Related source test passed",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-171",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-172",
+   "Related source test passed",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-173",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-174",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-175",
+   "Related source test passed",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-176",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-177",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-178",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-179",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-180",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-181",
+   "Unverified",
+   [
+    "W05"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-182",
+   "Unverified",
+   [
+    "W05"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-183",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-184",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-185",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-186",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-187",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-188",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-189",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-190",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-191",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-192",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-193",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-194",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-195",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-196",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-197",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-198",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-199",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-200",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-201",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-202",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-203",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-204",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-205",
+   "Related source test passed",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-206",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-207",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-208",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-209",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-210",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-211",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-212",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-213",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-214",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-215",
+   "Related source test passed",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-216",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-217",
+   "Unverified",
+   [
+    "W02"
+   ],
+   "open"
+  ],
+  [
+   "AC-218",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-219",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-220",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-221",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-222",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-223",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-224",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-225",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-226",
+   "Unverified",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-227",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-228",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-229",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-230",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-231",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-232",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-233",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-234",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-235",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-236",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-237",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-238",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-239",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-240",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-241",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-242",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-243",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-244",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-245",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-246",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-247",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-248",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-249",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-250",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-251",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-252",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-253",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-254",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-255",
+   "Unverified",
+   [
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-256",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-257",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-258",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-259",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-260",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-261",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-262",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-263",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-264",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-265",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-266",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-267",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-268",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-269",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-270",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-271",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-272",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-273",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-274",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-275",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-276",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-277",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-278",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-279",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-280",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-281",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-282",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-283",
+   "Related source test passed",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-284",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-285",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-286",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-287",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-288",
+   "Unverified",
+   [
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-289",
+   "Unverified",
+   [
+    "W04",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-290",
+   "Unverified",
+   [
+    "W02",
+    "W04"
+   ],
+   "open"
+  ],
+  [
+   "AC-291",
+   "Unverified",
+   [
+    "W02",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-292",
+   "Unverified",
+   [
+    "W04",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-293",
+   "Unverified",
+   [
+    "W02",
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-294",
+   "Unverified",
+   [
+    "W08",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-295",
+   "Unverified",
+   [
+    "W12",
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-296",
+   "Unverified",
+   [
+    "W04",
+    "W05"
+   ],
+   "open"
+  ],
+  [
+   "AC-297",
+   "Unverified",
+   [
+    "W04",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-298",
+   "Unverified",
+   [
+    "W02",
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-299",
+   "Unverified",
+   [
+    "W04",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-300",
+   "Related source test passed",
+   [
+    "W04",
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-301",
+   "Unverified",
+   [
+    "W08",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-302",
+   "Unverified",
+   [
+    "W04",
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-303",
+   "Unverified",
+   [
+    "W12",
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-304",
+   "Related source test passed",
+   [
+    "W01",
+    "W02",
+    "W03",
+    "W05"
+   ],
+   "open"
+  ],
+  [
+   "AC-305",
+   "Related source test passed",
+   [
+    "W02",
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-306",
+   "Related source test passed",
+   [
+    "W01",
+    "W03",
+    "W05"
+   ],
+   "open"
+  ],
+  [
+   "AC-307",
+   "Related source test passed",
+   [
+    "W02",
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-308",
+   "Unverified",
+   [
+    "W05",
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-309",
+   "Related source test passed",
+   [
+    "W05",
+    "W08",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-310",
+   "Unverified",
+   [
+    "W02",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-311",
+   "Unverified",
+   [
+    "W05"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-312",
+   "Unverified",
+   [
+    "W12",
+    "W13"
+   ],
+   "open"
+  ],
+  [
+   "AC-313",
+   "Unverified",
+   [
+    "W06",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-314",
+   "Unverified",
+   [
+    "W01",
+    "W03",
+    "W05",
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-315",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-316",
+   "Related source test passed",
+   [
+    "W02",
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-317",
+   "Unverified",
+   [
+    "W04",
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-318",
+   "Related source test passed",
+   [
+    "W06",
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-319",
+   "Related source test passed",
+   [
+    "W01",
+    "W03",
+    "W05",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-320",
+   "Unverified",
+   [
+    "W05",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-321",
+   "Unverified",
+   [
+    "W06",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-322",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-323",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-324",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-325",
+   "Unverified",
+   [
+    "W06",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-326",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-327",
+   "Related source test passed",
+   [
+    "W02",
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-328",
+   "Related source test passed",
+   [
+    "W06",
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-329",
+   "Unverified",
+   [
+    "W06",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-330",
+   "Related source test passed",
+   [
+    "W06",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-331",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-332",
+   "Unverified",
+   [
+    "W06",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-333",
+   "Related source test passed",
+   [
+    "W06"
+   ],
+   "open"
+  ],
+  [
+   "AC-334",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-335",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-336",
+   "Related source test passed",
+   [
+    "W06",
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-337",
+   "Related source test passed",
+   [
+    "W07",
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-338",
+   "Unverified",
+   [
+    "W06",
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-339",
+   "Related source test passed",
+   [
+    "W07",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-340",
+   "Unverified",
+   [
+    "W07",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-341",
+   "Related source test passed",
+   [
+    "W07",
+    "W08",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-342",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-343",
+   "Related source test passed",
+   [
+    "W06",
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-344",
+   "Unverified",
+   [
+    "W07",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-345",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-346",
+   "Unverified",
+   [
+    "W07",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-347",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-348",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-349",
+   "Related source test passed",
+   [
+    "W06",
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-350",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-351",
+   "Unverified",
+   [
+    "W07",
+    "W12"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-352",
+   "Unverified",
+   [
+    "W04",
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-353",
+   "Unverified",
+   [
+    "W07",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-354",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-355",
+   "Related source test passed",
+   [
+    "W01",
+    "W03",
+    "W05",
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-356",
+   "Related source test passed",
+   [
+    "W07",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-357",
+   "Related source test passed",
+   [
+    "W07",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-358",
+   "Unverified",
+   [
+    "W07",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-359",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-360",
+   "Unverified",
+   [
+    "W06",
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-361",
+   "Related source test passed",
+   [
+    "W06",
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-362",
+   "Unverified",
+   [
+    "W06",
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-363",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-364",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-365",
+   "Related source test passed",
+   [
+    "W07",
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-366",
+   "Unverified",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-367",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-368",
+   "Related source test passed",
+   [
+    "W06",
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-369",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-370",
+   "Unverified",
+   [
+    "W07",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-371",
+   "Unverified",
+   [
+    "W08",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-372",
+   "Related source test passed",
+   [
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-373",
+   "Unverified",
+   [
+    "W07",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-374",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-375",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-376",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-377",
+   "Related source test passed",
+   [
+    "W06",
+    "W07"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-378",
+   "Unverified",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-379",
+   "Related source test passed",
+   [
+    "W06",
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-380",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-381",
+   "Related source test passed",
+   [
+    "W07",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-382",
+   "Related source test passed",
+   [
+    "W07"
+   ],
+   "open"
+  ],
+  [
+   "AC-383",
+   "Related source test passed",
+   [
+    "W07",
+    "W12"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-384",
+   "Related source test passed",
+   [
+    "W07",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-385",
+   "Related source test passed",
+   [
+    "W07",
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-386",
+   "Related source test passed",
+   [
+    "W07",
+    "W11"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-387",
+   "Unverified",
+   [
+    "W07",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-388",
+   "Unverified",
+   [
+    "W08"
+   ],
+   "open"
+  ],
+  [
+   "AC-389",
+   "Unverified",
+   [
+    "W08",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-390",
+   "Unverified",
+   [
+    "W04",
+    "W05"
+   ],
+   "open"
+  ],
+  [
+   "AC-391",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-392",
+   "Unverified",
+   [
+    "W08",
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-393",
+   "Related source test passed",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-394",
+   "Related source test passed",
+   [
+    "W07",
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-395",
+   "Related source test passed",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-396",
+   "Unverified",
+   [
+    "W09",
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-397",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-398",
+   "Unverified",
+   [
+    "W09",
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-399",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-400",
+   "Related source test passed",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-401",
+   "Unverified",
+   [
+    "W10",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-402",
+   "Unverified",
+   [
+    "W08",
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-403",
+   "Unverified",
+   [
+    "W06",
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-404",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-405",
+   "Unverified",
+   [
+    "W04",
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-406",
+   "Related source test passed",
+   [
+    "W06",
+    "W10"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-407",
+   "Unverified",
+   [
+    "W05",
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-408",
+   "Related source test passed",
+   [
+    "W10",
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-409",
+   "Related source test passed",
+   [
+    "W07",
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-410",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-411",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-412",
+   "Unverified",
+   [
+    "W09",
+    "W10"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-413",
+   "Unverified",
+   [
+    "W08",
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-414",
+   "Related source test passed",
+   [
+    "W09",
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-415",
+   "Unverified",
+   [
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-416",
+   "Unverified",
+   [
+    "W05",
+    "W11"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-417",
+   "Related source test passed",
+   [
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-418",
+   "Unverified",
+   [
+    "W09",
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-419",
+   "Related source test passed",
+   [
+    "W07",
+    "W11"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-420",
+   "Unverified",
+   [
+    "W04",
+    "W11"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-421",
+   "Related source test passed",
+   [
+    "W06",
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-422",
+   "Unverified",
+   [
+    "W10",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-423",
+   "Unverified",
+   [
+    "W09",
+    "W10",
+    "W11"
+   ],
+   "open"
+  ],
+  [
+   "AC-424",
+   "Unverified",
+   [
+    "W08",
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-425",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-426",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-427",
+   "Related source test passed",
+   [
+    "W07",
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-428",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-429",
+   "Related source test passed",
+   [
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-430",
+   "Unverified",
+   [
+    "W08",
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-431",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-432",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-433",
+   "Unverified",
+   [
+    "W08",
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-434",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-435",
+   "Related source test passed",
+   [
+    "W08",
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-436",
+   "Related source test passed",
+   [
+    "W07",
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-437",
+   "Related source test passed",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-438",
+   "Unverified",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-439",
+   "Related source test passed",
+   [
+    "W07",
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-440",
+   "Related source test passed",
+   [
+    "W07",
+    "W09",
+    "W10"
+   ],
+   "open"
+  ],
+  [
+   "AC-441",
+   "Related source test passed",
+   [
+    "W07",
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-442",
+   "Related source test passed",
+   [
+    "W07",
+    "W09"
+   ],
+   "verified locally"
+  ],
+  [
+   "AC-443",
+   "Related source test passed",
+   [
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-444",
+   "Unverified",
+   [
+    "W08",
+    "W09"
+   ],
+   "open"
+  ],
+  [
+   "AC-445",
+   "Related source test passed",
+   [
+    "W09",
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-446",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-447",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-448",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-449",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-450",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-451",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-452",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-453",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-454",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-455",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-456",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-457",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-458",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-459",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-460",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ],
+  [
+   "AC-461",
+   "Unverified",
+   [
+    "W12"
+   ],
+   "open"
+  ]
+ ],
+ "candidate": {
+  "application": "7caf18ecd5bd1dd8c9d2b85d4a40d63e2b8ef141",
+  "retailer": "03bb4e876da8cecf4969e062bc395d3cf5a6140c",
+  "production": "not released",
+  "acceptanceEvidence": {
+   "frontend/test/lists-catalog.spec.ts J02 + test/draft-resolution.test.mjs (paste, source, quantities and unresolved persistence)": [
+    29,
+    30
+   ],
+   "test/identity-shadow.py (conflict isolation and evidence gates, shadow only)": [
+    49,
+    50
+   ],
+   "frontend/test/canonical-ui.spec.ts + backend-fixture.spec.ts + test/basket-plan.test.mjs (identical quantities, incomplete branch C excluded from full ranking)": [
+    85,
+    87
+   ],
+   "frontend/test/backend-fixture.spec.ts (729 assignments, both orders) + frontend/test/canonical-ui.spec.ts": [
+    322
+   ],
+   "frontend/test/route-costs.spec.ts + canonical-ui.spec.ts (shelf totals, stop penalty, split retention, travel removal)": [
+    323,
+    324
+   ],
+   "frontend/test/shopping.spec.ts + frontend/test/lifecycle-remediation.spec.ts (partial and excess picks, offline recovery, hide/undo, unpriced item, split transfer)": [
+    115,
+    347,
+    348,
+    349,
+    350,
+    355,
+    359
+   ],
+   "frontend/test/shopping.spec.ts (complete and partial payment scopes, invalid and confirmed zero)": [
+    376,
+    377,
+    383
+   ],
+   "frontend/test/account-recurring.spec.ts (favorite lifecycle and delayed response after cross-tab opt-out)": [
+    411,
+    412
+   ],
+   "frontend/test/household.spec.ts J14 and HH-T13 + test/guest-account-emulator.mjs (offline conflicts, interrupted receipt and explicit total)": [
+    167,
+    372,
+    435,
+    436
+   ],
+   "test/shared-visit-emulator.mjs (limited list and invitation access at service boundary)": [
+    428
+   ],
+   "test/identity-shadow.py + serving/backfill_identity.py (product identity fields only, shadow replay a968bc19, no accepted cross-retailer aliases)": [
+    48
+   ],
+   "frontend/test/branch-exception.spec.ts + route-costs.spec.ts (signed-in branch exception and request scope, 1/2/3 stops, manual travel and shelf totals)": [
+    90,
+    91,
+    406
+   ],
+   "frontend/test/lifecycle-remediation.spec.ts EX-05/06 + shopping.spec.ts (known units, private observation, partial transfer and undo)": [
+    114,
+    120,
+    121,
+    363,
+    364
+   ],
+   "frontend/test/household.spec.ts + offline.spec.ts and test/{shared-household,shared-visit,guest-account}-emulator.mjs (isolated households, invites, private data, replays, ownership and closed payments)": [
+    165,
+    166,
+    399,
+    424,
+    425,
+    426,
+    427,
+    429,
+    430,
+    431,
+    432,
+    442
+   ],
+   "frontend/test/lifecycle-remediation.spec.ts (manual department order, reclassification, offline recovery, device API fallback)": [
+    132,
+    133,
+    351
+   ],
+   "frontend/test/lists-catalog.spec.ts + test/account-platform.test.mjs (scoped observations, period, missing history and threshold)": [
+    181,
+    182,
+    311,
+    416
+   ],
+   "frontend/test/shopping.spec.ts + test/account-platform.test.mjs (purchase search, personal history, unknown payment, fresh restore IDs)": [
+    183,
+    184,
+    386,
+    419
+   ],
+   "frontend/test/accessibility-remediation.spec.ts + conditional-promotion.spec.ts (simulated dictation, correction, merged quantity preview, permission fallback)": [
+    187,
+    188
+   ],
+   "frontend/test/conditional-promotion.spec.ts + branch-exception.spec.ts (conditional draft, scoped eligibility, offline withholding and explicit decision)": [
+    189,
+    420
+   ],
+   "frontend/test/route-costs.spec.ts (consented order, undo, synthetic route comparison and manual fallback)": [
+    194,
+    195,
+    197
+   ]
+  },
+  "openMeaning": "Partial or unverified. No implication of failure or production acceptance."
+ },
+ "taskAcceptance": {
+  "MZ-00-01": "0/2 linked criteria verified locally",
+  "MZ-00-02": "0/2 linked criteria verified locally",
+  "MZ-00-03": "0/3 linked criteria verified locally",
+  "MZ-00-04": "0/3 linked criteria verified locally",
+  "MZ-00-05": "0/11 linked criteria verified locally",
+  "MZ-00-06": "0/18 linked criteria verified locally",
+  "MZ-00-07": "0/2 linked criteria verified locally",
+  "MZ-00-08": "0/2 linked criteria verified locally",
+  "MZ-01-01": "0/2 linked criteria verified locally",
+  "MZ-01-02": "0/12 linked criteria verified locally",
+  "MZ-01-03": "0/12 linked criteria verified locally",
+  "MZ-01-04": "1/6 linked criteria verified locally",
+  "MZ-01-05": "2/18 linked criteria verified locally",
+  "MZ-01-06": "0/3 linked criteria verified locally",
+  "MZ-01-07": "0/2 linked criteria verified locally",
+  "MZ-01-08": "0/9 linked criteria verified locally",
+  "MZ-01-09": "0/1 linked criteria verified locally",
+  "MZ-01-10": "1/15 linked criteria verified locally",
+  "MZ-01-11": "1/7 linked criteria verified locally",
+  "MZ-01-12": "0/2 linked criteria verified locally",
+  "MZ-02-01": "3/6 linked criteria verified locally",
+  "MZ-02-02": "0/3 linked criteria verified locally",
+  "MZ-02-03": "0/2 linked criteria verified locally",
+  "MZ-02-04": "0/12 linked criteria verified locally",
+  "MZ-02-05": "0/5 linked criteria verified locally",
+  "MZ-02-06": "0/6 linked criteria verified locally",
+  "MZ-02-07": "0/2 linked criteria verified locally",
+  "MZ-02-08": "0/2 linked criteria verified locally",
+  "MZ-02-09": "0/3 linked criteria verified locally",
+  "MZ-02-10": "0/8 linked criteria verified locally",
+  "MZ-02-11": "0/6 linked criteria verified locally",
+  "MZ-02-12": "0/6 linked criteria verified locally",
+  "MZ-02-13": "0/9 linked criteria verified locally",
+  "MZ-03-01": "1/9 linked criteria verified locally",
+  "MZ-03-02": "0/8 linked criteria verified locally",
+  "MZ-03-03": "0/7 linked criteria verified locally",
+  "MZ-03-04": "2/18 linked criteria verified locally",
+  "MZ-03-05": "1/5 linked criteria verified locally",
+  "MZ-03-06": "5/5 linked criteria verified locally",
+  "MZ-03-07": "0/9 linked criteria verified locally",
+  "MZ-03-08": "1/6 linked criteria verified locally",
+  "MZ-03-09": "0/10 linked criteria verified locally",
+  "MZ-03-10": "0/3 linked criteria verified locally",
+  "MZ-03-11": "1/13 linked criteria verified locally",
+  "MZ-03-12": "3/14 linked criteria verified locally",
+  "MZ-03-13": "1/6 linked criteria verified locally",
+  "MZ-04-01": "0/11 linked criteria verified locally",
+  "MZ-04-02": "3/6 linked criteria verified locally",
+  "MZ-04-03": "3/16 linked criteria verified locally",
+  "MZ-04-04": "6/6 linked criteria verified locally",
+  "MZ-04-05": "1/7 linked criteria verified locally",
+  "MZ-04-06": "0/6 linked criteria verified locally",
+  "MZ-04-07": "4/4 linked criteria verified locally",
+  "MZ-04-08": "2/11 linked criteria verified locally",
+  "MZ-04-09": "0/5 linked criteria verified locally",
+  "MZ-04-10": "4/13 linked criteria verified locally",
+  "MZ-04-11": "3/10 linked criteria verified locally",
+  "MZ-04-12": "0/12 linked criteria verified locally",
+  "MZ-04-13": "3/3 linked criteria verified locally",
+  "MZ-04-14": "0/6 linked criteria verified locally",
+  "MZ-05-01": "0/1 linked criteria verified locally",
+  "MZ-05-02": "1/15 linked criteria verified locally",
+  "MZ-05-03": "1/13 linked criteria verified locally",
+  "MZ-05-04": "1/4 linked criteria verified locally",
+  "MZ-05-05": "0/2 linked criteria verified locally",
+  "MZ-05-06": "0/2 linked criteria verified locally",
+  "MZ-05-07": "0/18 linked criteria verified locally",
+  "MZ-06-01": "0/6 linked criteria verified locally",
+  "MZ-06-02": "0/5 linked criteria verified locally",
+  "MZ-06-03": "1/7 linked criteria verified locally",
+  "MZ-06-04": "1/4 linked criteria verified locally",
+  "MZ-06-05": "0/5 linked criteria verified locally",
+  "MZ-06-06": "2/13 linked criteria verified locally",
+  "MZ-06-07": "0/7 linked criteria verified locally",
+  "MZ-06-08": "12/12 linked criteria verified locally",
+  "MZ-06-09": "7/16 linked criteria verified locally",
+  "MZ-06-10": "2/8 linked criteria verified locally",
+  "MZ-06-11": "4/13 linked criteria verified locally",
+  "MZ-06-12": "1/7 linked criteria verified locally",
+  "MZ-07-01": "0/3 linked criteria verified locally",
+  "MZ-07-02": "0/3 linked criteria verified locally",
+  "MZ-07-03": "0/3 linked criteria verified locally",
+  "MZ-07-04": "4/4 linked criteria verified locally",
+  "MZ-07-05": "4/4 linked criteria verified locally",
+  "MZ-07-06": "1/5 linked criteria verified locally",
+  "MZ-07-07": "3/3 linked criteria verified locally",
+  "MZ-07-08": "2/2 linked criteria verified locally",
+  "MZ-07-09": "0/3 linked criteria verified locally",
+  "MZ-07-10": "0/3 linked criteria verified locally",
+  "MZ-08-01": "2/2 linked criteria verified locally",
+  "MZ-08-02": "1/2 linked criteria verified locally",
+  "MZ-08-03": "0/2 linked criteria verified locally",
+  "MZ-08-04": "0/3 linked criteria verified locally",
+  "MZ-08-05": "0/2 linked criteria verified locally"
+ }
+}

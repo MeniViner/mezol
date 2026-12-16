@@ -1,8 +1,10 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { activeSallyItems } from '../../../hosting/sally-items.js';
 import { chooseNeed, clarificationQueue, parseShoppingText } from '../../../sdk/client.mjs';
-import type { Need } from '../app';
+import { useApp, type Need } from '../app';
+import { approveDraft, proposeDraft } from './resolve-draft.mjs';
+import { excludedStores, readPolicy, reviewRequiredPreferences } from '../shopping/preferences';
 import { Button, ButtonLink, Icon, Notice, Page, Sheet, TopBar } from '../ui';
 import { ItemEditor, makeNeed, Section, targetPath, useListTarget, useWrite, type Announce } from './lists';
 import { needStatuses, normalizeLabel, readQuantity, units } from './model';
@@ -16,7 +18,8 @@ type Intent = {
   reference?: 'usual' | null;
   approximate?: boolean;
 };
-type PreviewRow = { need: Need; action: 'add' | 'exclude' | 'merge' | 'remove'; targetId?: string };
+type Proposal = { policyKey: string; product: { id: string }; pricedStores: string[]; release: string; regions: string[]; label: string };
+type PreviewRow = { proposal?: Proposal; declined?: boolean; need: Need; action: 'add' | 'exclude' | 'merge' | 'remove'; targetId?: string };
 const readIntent = (need: Need): Intent => need.intent as Intent;
 
 function parse(raw: string): PreviewRow[] {
@@ -29,7 +32,7 @@ function parse(raw: string): PreviewRow[] {
 
 function duplicateOf(need: Need, existing: Need[]) {
   const intent = readIntent(need);
-  if (intent.condition || intent.reference || intent.status !== 'open') return;
+  if (need.productId || need.note || intent.action !== 'add' || intent.condition || intent.reference || intent.status !== 'open') return;
   return existing.find(row => !row.productId && !row.note && row.unit === need.unit &&
     normalizeLabel(row.name) === normalizeLabel(need.name) &&
     readIntent(row)?.action === 'add' && readIntent(row)?.status === 'open' &&
@@ -57,6 +60,7 @@ function applyRows(rows: PreviewRow[], existing: Need[]) {
     if (action === 'remove') {
       result = result.filter(item => item.id !== targetId);
     } else {
+      if (!duplicateOf(need, [current])) throw new Error('Merge basis changed');
       const sum = Math.round((current.quantity + need.quantity) * 1000) / 1000;
       const quantity = readQuantity(String(sum), current.unit);
       if (quantity === null) throw new Error('Invalid merged quantity');
@@ -64,6 +68,17 @@ function applyRows(rows: PreviewRow[], existing: Need[]) {
     }
   }
   return result;
+}
+
+function combinedQuantity(existing: Need, rows: PreviewRow[]) {
+  const changes = rows.filter(row => row.targetId === existing.id && row.action === 'merge');
+  try {
+    const [result] = applyRows(changes, [existing]);
+    const parts = [existing.quantity, ...changes.map(row => row.need.quantity)];
+    return <small className="subtle">כמות לאחר איחוד · <bdi dir="ltr">{parts.join(' + ')} = {result.quantity}</bdi> {units[result.unit]}</small>;
+  } catch {
+    return <small>יש לבדוק את הכמות לפני האיחוד.</small>;
+  }
 }
 
 function describe(row: Need) {
@@ -99,7 +114,52 @@ export function Composer({ initial, target, announce }: { initial: string; targe
   const selected = rows.some(row => row.action !== 'exclude');
   const title = destination?.name ?? 'קנייה שבועית';
 
+  const { api, regions, online, preferredStores, identity, scope, actorKey } = useApp();
+  const [resolving, setResolving] = useState(false);
+  const lookup = useRef<AbortController | null>(null);
+  const context = JSON.stringify([actorKey, regions, preferredStores, target, online]);
+  useEffect(() => {
+    setRows(current => current.map(row => ({ ...row, proposal: undefined })));
+    setResolving(false);
+    return () => lookup.current?.abort();
+  }, [context]);
+
+  async function suggest(preview: PreviewRow[]) {
+    if (!online || !regions.length || sallySource || !preview.length || preview.length > 50) return;
+    const controller = new AbortController();
+    lookup.current?.abort();
+    lookup.current = controller;
+    const { signal } = controller;
+    setResolving(true);
+    const timer = setTimeout(() => {
+      if (signal.aborted) return;
+      controller.abort();
+      setResolving(false);
+      setError('בדיקת המחירים התעכבה. אפשר לשמור את הצרכים ללא התאמה.');
+    }, 30000);
+    try {
+      if (identity && !scope) return;
+      const policy = identity && scope ? await readPolicy(api, scope, destination?.id, signal) : null;
+      const required = policy?.preferences.filter(p => p.kind === 'required') ?? [];
+      const review = required.length ? async (needs: Parameters<typeof reviewRequiredPreferences>[2], release: string) =>
+        (await reviewRequiredPreferences(api, policy, needs, release, regions, signal)).rows : undefined;
+      const preferred = policy?.preferences.filter(p => p.kind === 'preferred' && p.targetKind === 'sku').map(p => p.targetId);
+      const selectedStores = regions.includes(preferredStores.region) ? preferredStores.ids : [];
+      const suggestions = await proposeDraft(preview.map(row => row.need), api.catalog, regions,
+        selectedStores, signal, preferred, excludedStores(policy), review);
+      if (!signal.aborted) setRows(prior => prior.map((row,i) => row.need === preview[i]?.need && suggestions[i]
+        ? { ...row, proposal: { ...suggestions[i], policyKey: JSON.stringify(required) } } : row));
+    } catch {
+      if (!signal.aborted) setError('התאמת המוצרים אינה זמינה כרגע. אפשר לשמור את הצרכים כפי שנכתבו.');
+    } finally {
+      clearTimeout(timer);
+      if (controller === lookup.current) setResolving(false);
+    }
+  }
+
   function updateText(value: string) {
+    lookup.current?.abort();
+    setResolving(false);
     setText(value);
     setRows([]);
     setError('');
@@ -114,6 +174,7 @@ export function Composer({ initial, target, announce }: { initial: string; targe
       }
       const preview = parse(sallySource ? activeSallyItems(text) : text);
       setRows(preview);
+      void suggest(preview);
       setError(preview.length ? '' : 'לא נמצאו פריטים בטקסט. אפשר לערוך ולנסות שוב.');
     } catch {
       setError('לא הצלחנו להכין תצוגה מקדימה. נסו עד 100 שורות, או הוסיפו פריט ידנית.');
@@ -128,6 +189,31 @@ export function Composer({ initial, target, announce }: { initial: string; targe
       return;
     }
     const result = await write.run(async () => {
+      const proposed = new Map(rows.flatMap(row => row.proposal && !row.declined && row.action === 'add'
+        ? [[row.need.id, row.proposal] as const] : []));
+      if (proposed.size) {
+        const controller = new AbortController();
+        lookup.current = controller;
+        const deadline = setTimeout(() => controller.abort(), 30000);
+        try {
+          if (identity) {
+            if (!scope) throw new Error('scope_changed');
+            const policy = await readPolicy(api, scope, destination?.id, controller.signal);
+            const blocked = new Set(excludedStores(policy));
+            const policyKey = JSON.stringify(policy.preferences.filter(p => p.kind === 'required'));
+            if ([...proposed.values()].some(p => p.policyKey !== policyKey) ||
+                [...proposed.values()].some(p => p.pricedStores.every(id => blocked.has(id))))
+              throw new Error('review_policy');
+          }
+          next = await approveDraft(next, proposed, api.catalog, controller.signal) as Need[];
+          controller.signal.throwIfAborted();
+        } catch {
+          setRows(current => current.map(row => ({ ...row, proposal: undefined })));
+          throw new Error('לא ניתן לאמת את ההתאמות. אפשר לשמור ללא בחירת מוצרים או לבצע סקירה מחדש.');
+        } finally {
+          clearTimeout(deadline);
+        }
+      }
       await save(next);
       navigate(returnTo);
     }, 'הרשימה עודכנה');
@@ -206,7 +292,7 @@ export function Composer({ initial, target, announce }: { initial: string; targe
       {(error || write.error) && <Notice tone="error">{error || write.error}</Notice>}
       {!!rows.length && <Section title="טיוטת פענוח" aside={<small className="subtle">{count} להוספה · {removals} להסרה{pending ? ' · ' + pending + ' לבירור' : ''}</small>}>
         <div className="mz-hairline">
-          {rows.map(({ need, action, targetId }) => {
+          {rows.map(({ need, action, targetId, proposal, declined }) => {
             const intent = readIntent(need);
             const duplicate = duplicateOf(need, existing);
             const removals = intent.action === 'remove' ? removalOptions(need, existing) : [];
@@ -215,6 +301,7 @@ export function Composer({ initial, target, announce }: { initial: string; targe
                 <div className="mz-list-stack-4">
                   <strong>{need.name} {duplicate && <small className="mz-tag mz-tag-amber">כבר ברשימה</small>}</strong>
                   <span className="subtle">{describe(need)}</span>
+                  {action === 'merge' && duplicate && targetId === duplicate.id && combinedQuantity(duplicate, rows)}
                 </div>
                 <div className="row">
                   <button type="button" className="mz-list-icon-button" aria-label={'עריכת ' + need.name} onClick={() => setEditing(need)}><Icon name="edit" /></button>
@@ -225,6 +312,11 @@ export function Composer({ initial, target, announce }: { initial: string; targe
                   </button>
                 </div>
               </div>
+              {proposal && action === 'add' && <label className="row">
+                <input type="checkbox" checked={!declined} disabled={write.busy}
+                  onChange={event => patch(need.id, { declined: !event.target.checked })}/>
+                <span>בחירת {proposal.label}</span>
+              </label>}
               {duplicate && action !== 'exclude' && <div className="mz-choice-row">
                 <button type="button" aria-pressed={action === 'add'} onClick={() => patch(need.id, { action: 'add', targetId: undefined })}>פריט נפרד</button>
                 <button type="button" aria-pressed={action === 'merge'} onClick={() => patch(need.id, { action: 'merge', targetId: duplicate.id })}>הוספה לכמות הקיימת</button>
@@ -250,20 +342,21 @@ export function Composer({ initial, target, announce }: { initial: string; targe
           <div className="mz-choice-row">
             <Button tone="secondary" onClick={() => setEditing(row)}>עריכת הצורך</Button>
             <Button tone="quiet" onClick={() => {
-              patch(row.id, { need: chooseNeed(row, 'defer') as Need });
+              patch(row.id, { proposal: undefined, need: chooseNeed(row, 'defer') as Need });
             }}>אחליט בהמשך</Button>
           </div>
         </div>)}</div>
       </Section>}
       {!!rows.length && <div className="action-bar mz-list-actions">
-        <Button disabled={!selected || missing || write.busy} onClick={commit}>
-          {removals && count ? 'אישור הוספות והסרות' : removals ? 'אישור הסרת פריטים' : 'הוספת ' + count + ' פריטים לרשימה'}
+        {resolving && <Button tone="quiet" onClick={() => { lookup.current?.abort(); setResolving(false); }}>המשך בלי התאמות</Button>}
+        <Button disabled={resolving || !selected || missing || write.busy} onClick={commit}>
+          {resolving ? 'בודקים התאמה בסניפים…' : removals && count ? 'אישור הוספות והסרות' : removals ? 'אישור הסרת פריטים' : 'הוספת ' + count + ' פריטים לרשימה'}
         </Button>
       </div>}
     </Page>
     {editing && <Sheet title="עריכת שורה בטיוטה" onClose={() => setEditing(undefined)}>
       <ItemEditor key={editing.id} row={editing} busy={false} onSave={row => {
-        patch(editing.id, { need: row, action: readIntent(row).action === 'add' ? 'add' : 'exclude', targetId: undefined });
+        patch(editing.id, { proposal: undefined, need: row, action: readIntent(row).action === 'add' ? 'add' : 'exclude', targetId: undefined });
         setEditing(undefined);
       }} />
     </Sheet>}
@@ -278,7 +371,14 @@ export function Clarifications({ target }: { target?: string }) {
   const { target: destination, save, returnTo, missing } = useListTarget(target);
   const write = useWrite();
   const items = destination?.items ?? [];
-  const open = items.filter(row => !row.productId && !['deferred', 'flexible'].includes(readIntent(row)?.status));
+  const [review, setReview] = useState<Need>();
+  const open = items.filter(row => !row.productId && (readIntent(row)?.condition || !['deferred', 'flexible'].includes(readIntent(row)?.status)));
+  async function confirmChange() {
+    if (!review || !items.includes(review)) return;
+    const updated: Need = { ...review, condition: null, kind: 'unresolved',
+      intent: { ...readIntent(review), condition: null, status: 'open' } };
+    if (await write.run(async () => { await save(items.map(item => item === review ? updated : item)); })) setReview(undefined);
+  }
   async function decide(row: Need, decision: 'defer' | 'flexible') {
     await write.run(async () => {
       const input = row.intent ? row : { ...row, intent: { raw: row.name, status: 'open', action: 'add' } };
@@ -293,17 +393,25 @@ export function Clarifications({ target }: { target?: string }) {
           {!open.length && <p className="mz-empty">אין פריטים פתוחים לבירור.</p>}
           {open.map(row => <article className="mz-preview-row" key={row.id}>
             <div className="mz-list-stack-4"><strong>{row.name}</strong>
-              <span className="subtle">{readIntent(row)?.condition ? 'הצורך מותנה, ונדרש מידע על המבצע לפני השוואה.' : 'לבחור אריזה מדויקת או להשאיר את הבחירה להמשך?'}</span>
+              <span className="subtle">{readIntent(row)?.condition ? (readIntent(row).status === 'deferred' ? 'התנאי נדחה או אינו מתקיים. מחוץ לתוכנית.' : readIntent(row).condition === 'promotion' ? 'הצורך מותנה, ונדרש מידע על המבצע לפני השוואה.' : 'התנאי לא אומת. מחוץ לתוכנית.') : 'לבחור אריזה מדויקת או להשאיר את הבחירה להמשך?'}</span>
             </div>
             <div className="mz-choice-row">
+              {readIntent(row)?.condition === 'promotion' && <ButtonLink tone="secondary" to={targetPath('/search', destination?.id, { q: row.name, need: row.id })}>בדיקת מבצעים בסניפים</ButtonLink>}
               {!readIntent(row)?.condition && <ButtonLink tone="secondary" to={targetPath('/search', destination?.id, { q: row.name, need: row.id })}>חיפוש מוצר</ButtonLink>}
               {!readIntent(row)?.condition && !readIntent(row)?.reference && <Button tone="secondary" disabled={write.busy} onClick={() => decide(row, 'flexible')}>גמיש</Button>}
-              <Button tone="quiet" disabled={write.busy} onClick={() => decide(row, 'defer')}>אחליט בהמשך</Button>
+              {readIntent(row)?.condition && readIntent(row).action === 'add' && <Button tone="secondary" disabled={write.busy} onClick={() => setReview(row)}>בדקתי שהתנאי מתקיים</Button>}
+              {readIntent(row)?.status !== 'deferred' && <Button tone="quiet" disabled={write.busy} onClick={() => decide(row, 'defer')}>{readIntent(row)?.condition ? 'התנאי לא מתקיים' : 'אחליט בהמשך'}</Button>}
             </div>
           </article>)}
         </div>
       </Section>}
       {write.error && <Notice tone="error">{write.error}</Notice>}
+      {review && <Sheet title="אישור שינוי התנאי" onClose={() => setReview(undefined)}>
+        <p>{readIntent(review).raw}</p>
+        <p>האישור יסיר את התנאי מהרשימה ויכלול את {review.name} כצורך רגיל. אין כאן אימות של הנחה או סימון איסוף.</p>
+        <Button disabled={write.busy || !items.includes(review)} onClick={() => void confirmChange()}>אישור הסרת התנאי</Button>
+        <Button tone="quiet" onClick={() => setReview(undefined)}>ביטול</Button>
+      </Sheet>}
       <ButtonLink tone="primary" to={returnTo}>חזרה לרשימה</ButtonLink>
     </Page>
   </>;

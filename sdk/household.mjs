@@ -172,14 +172,14 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
         // rebuilding the commit. Firestore may abort both competing writes.
         const actorGrantAt=Object.hasOwn(command,'actorGrantAt') ? command.actorGrantAt : await grantAt();
         for (let attempt=0; ;attempt++) {
-          try { return await applyMutation({...command,actorGrantAt}); }
+          try { return await applyMutation({...command,actorGrantAt},attempt>0); }
           catch(error) {
             if (error.status!==409 || error.code!=='ABORTED' || attempt>=2) throw error;
             await new Promise(resolve=>setTimeout(resolve,40*(attempt+1)+Math.random()*80));
           }
         }
       }
-      async function applyMutation(command) {
+      async function applyMutation(command,contended) {
         const {operationId,revision}=command;
         check(Number.isSafeInteger(revision) && revision>=0);
         const opPath=path+'/operations/'+identifier(operationId);
@@ -235,10 +235,16 @@ export function householdClient({project,getIdentity,emulatorHost,fetcher=fetch}
           if (await reconcile()) return ack();
           if (error.status===403 && error.code==='PERMISSION_DENIED') {
             // A rule can reject the stale batch before the winning revision is
-            // visible to the first read. Recheck evidence once without repeating
+            // visible to initial reads. Recheck evidence without repeating
             // the write or overriding a denial from a changed membership.
-            await new Promise(resolve=>setTimeout(resolve,150));
-            if (await reconcile()) return ack();
+            // After ABORTED the competing commit may itself be waiting for
+            // a transaction lock and then retrying. Only extend the read
+            // window for that case. A denial never triggers another write.
+            const delays=contended ? [75,150,300,600,1200,2400] : [75,150,300,600];
+            for (const delay of delays) {
+              await new Promise(resolve=>setTimeout(resolve,delay));
+              if (await reconcile()) return ack();
+            }
           }
           throw error;
         }

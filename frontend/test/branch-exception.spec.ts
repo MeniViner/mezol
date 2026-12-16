@@ -1,0 +1,92 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function signedBasket(page: Page) {
+  test.skip(!process.env.MEZOL_E2E_AUTH || !process.env.MEZOL_E2E_FIXTURE_FILE);
+  const button = (name: string | RegExp) => page.getByRole('button', {name, exact: typeof name === 'string'});
+  await page.goto('/account/sign-in');
+  await button('יצירת חשבון חדש').click();
+  await page.getByLabel('דוא״ל').fill(crypto.randomUUID()+'@example.test');
+  await page.getByLabel('סיסמה').fill(crypto.randomUUID());
+  await button('יצירת חשבון').click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.goto('/search');
+  await page.getByRole('searchbox', {name:'חיפוש לפי שם המוצר'}).fill('חלב 3% ליטר');
+  await button('חיפוש').click();
+  await page.getByRole('link',{name:'בחירת חלב 3% ליטר'}).click();
+  await button(/הוספה לרשימה \(/).click();
+  await page.getByRole('dialog').getByRole('button',{name:'הוספה לרשימה',exact:true}).click();
+  await expect(button('השוואת הקנייה')).toBeVisible();
+  await page.goto('/account/stores');
+  return button;
+}
+
+test('PE-T05 excluded branch needs an explicit choice scoped to one shopping draft', async ({page}) => {
+  const button = await signedBasket(page);
+  await button('הוספת סניף').click();
+  const stores = page.getByRole('combobox',{name:'סניף',exact:true});
+  await expect(stores.locator('option').nth(1)).toBeAttached();
+  await stores.selectOption({index:1});
+  const id = await stores.inputValue();
+  const plans: string[][] = [];
+  page.on('request', r => {
+    if (!r.url().includes('/api/serving/v1') || r.method() !== 'POST') return;
+    const data = r.postDataJSON();
+    if (data.operation === 'plan_basket') plans.push(data.store_ids);
+  });
+  await page.getByRole('combobox',{name:'תפקיד הסניף'}).selectOption('excluded');
+  await button('שמירת סניף').click();
+  await expect(button(/מוחרג/)).toBeVisible();
+  await page.goto('/compare');
+  await button(/פיצול/).click();
+  await button('בחירת סניפים').click();
+  const excluded = page.getByRole('checkbox',{name:/סניף מוחרג/});
+  await expect(excluded).not.toBeChecked();
+  await expect.poll(() => plans.length).toBeGreaterThan(0);
+  expect(plans.flat()).not.toContain(id);
+  const filter = page.getByRole('searchbox',{name:'חיפוש בסניפים שנטענו'});
+  await filter.fill('לא קיים');
+  await expect(excluded).toHaveCount(0);
+  await filter.fill('סניף א');
+  await expect(excluded).toBeVisible();
+  await excluded.check();
+  await expect.poll(() => plans.at(-1)).toContain(id);
+  await button('לבדיקת הסניפים').click();
+  await page.reload();
+  await button('בחירת סניפים').click();
+  await expect(excluded).toBeChecked();
+  await excluded.uncheck();
+  await expect.poll(() => plans.at(-1)).not.toContain(id);
+  await button('לבדיקת הסניפים').click();
+  await page.reload();
+  await button('בחירת סניפים').click();
+  await expect(excluded).not.toBeChecked();
+});
+
+test('loyalty needs a fresh decision after changing branches or membership', async ({page}) => {
+  const button = await signedBasket(page);
+  const toggle = page.getByRole('checkbox',{name:/לבדוק מבצעים לפי החברות/});
+  await button('הוספת מועדון').click();
+  await page.getByRole('combobox',{name:'רשת',exact:true}).selectOption({index:1});
+  await page.getByLabel('מזהה מועדון מתוך תנאי המבצע').fill('club-9');
+  await button('שמירת חברות').click();
+  await expect(button(/club-9.*חברות הוצהרה/)).toBeVisible();
+  await page.goto('/compare');
+  await button('בחירת סניפים').click();
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await page.getByRole('checkbox',{name:/סניף א׳/}).uncheck();
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await button('לבדיקת הסניפים').click();
+  await page.goto('/account/stores');
+  await button(/club-9/).click();
+  await page.getByRole('combobox',{name:'חברות',exact:true}).selectOption('unknown');
+  await button('שמירת חברות').click();
+  await expect(button(/club-9.*חברות לא ידועה/)).toBeVisible();
+  await page.goto('/compare');
+  await button('בחירת סניפים').click();
+  await expect(page.getByRole('checkbox',{name:/סניף ב׳/})).toBeVisible();
+  await expect(toggle).toBeDisabled();
+  await expect(toggle).not.toBeChecked();
+});

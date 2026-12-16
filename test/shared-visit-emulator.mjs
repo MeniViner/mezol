@@ -60,6 +60,14 @@ test('scoped list access, concurrent offline picks, explicit overage and immutab
   await assert.rejects(g.preferences(),denied);
   await assert.rejects(m.setPreference('another',homePreference),denied);
   await assert.rejects(g.readList('other'),denied);
+  const limited=await actor();
+  const scoped=limited.bind(limited.uid,home);
+  const expiry=new Date(Date.now()+600_000).toISOString();
+  await scoped.accept((await o.invite(limited.uid,'limited',expiry)).data.issuedAt);
+  await o.grantList(list,limited.uid,'read');
+  assert.equal((await scoped.readList(list)).data.name,'קניות');
+  await assert.rejects(scoped.readList('other'),denied);
+  await assert.rejects(scoped.invite(outside.uid,'member',expiry),denied);
   await assert.rejects(x.readList(list),denied);
   const base={name:'חלב',quantity:2,unit:'package',revision:0,operationId:'need-1'};
   await assert.rejects(g.putItem(list,'milk',base),denied);
@@ -81,7 +89,7 @@ test('scoped list access, concurrent offline picks, explicit overage and immutab
     {status:result.reason?.status,code:result.reason?.code,message:result.reason?.message});
   assert.equal(both.filter(r=>r.status==='fulfilled').length,1,JSON.stringify(outcomes));
   assert.ok(owner.didAbort() || member.didAbort(), 'At least one contender retried an aborted commit');
-  assert.equal(both.find(r=>r.status==='rejected').reason.status,409);
+  assert.equal(both.find(r=>r.status==='rejected').reason.status,409,JSON.stringify(outcomes));
   const winner=both[0].status==='fulfilled'?[ov,first]:[mv,second];
   assert.equal((await winner[0].mutate(winner[1])).revision,1);
   assert.equal((await ov.pick('milk')).data.quantity,2);
@@ -91,7 +99,9 @@ test('scoped list access, concurrent offline picks, explicit overage and immutab
   assert.equal((await ov.read()).data.collectedLines,1);
   await ov.mutate(pick('count-two',2,2));
   await ov.mutate({kind:'close',operationId:'paid',revision:3,paidCents:1500});
-  await assert.rejects(mv.mutate(pick('late',0,2)),conflict);
+  await assert.rejects(mv.mutate(pick('late',0,1)),conflict);
+  assert.equal((await mv.pick('milk')).data.quantity,2);
+  assert.equal((await mv.read()).data.revision,4);
   assert.equal((await ov.read()).data.paidCents,1500);
   // Use the owner's authenticated document endpoint directly to exercise the stored rule boundary.
   const root='http://'+firestore+'/v1/projects/'+project+'/databases/(default)/documents/sharedHouseholds/'+home+
@@ -184,23 +194,25 @@ test('the isolated policy permits only the approved pair, including direct Fires
   await freshHome(c);
 });
 
-test('a still-authorized offline pick distinguishes a concurrent commit from a permission denial',async()=>{
+for (const [abort,after] of [[false,2],[true,5],[true,0]]) {
+test('offline pick reconciles only observed conflicts, abort='+abort+', winner after reads='+after,async()=>{
   const home='home-'+randomUUID(), list='shared', session='weekly', visitId='store-a';
   const pick=(operationId)=>({kind:'pick',operationId,revision:0,quantity:1,needId:'milk',needRevision:1});
   const owner=await actor();
   const o=owner.bind(owner.uid,home);
   const ov=o.visit(list,session,visitId);
-  let denied=false, sentStaleRead=false;
-  const member=await actor(null,async (url,options)=>{
+  let denied=false, staleReads=0, deniedWrites=0;
+  const member=await actor(abort?'queued-member':null,async (url,options)=>{
     if (url.endsWith(':commit') && JSON.parse(options.body).writes.some(write=>
         write.update?.name.endsWith('/operations/queued-member'))) {
+      deniedWrites++;
       denied=true;
       return Response.json({error:{status:'PERMISSION_DENIED'}},{status:403});
     }
-    if (denied && !sentStaleRead && url.endsWith('/visits/'+visitId)) {
-      sentStaleRead=true;
+    if (denied && staleReads<after && url.endsWith('/visits/'+visitId)) {
+      staleReads++;
       const stale=await fetch(url,options);
-      await ov.mutate(pick('owner-winner'));
+      if (staleReads===after) await ov.mutate(pick('owner-winner'));
       return stale;
     }
     return fetch(url,options);
@@ -216,8 +228,16 @@ test('a still-authorized offline pick distinguishes a concurrent commit from a p
   await ov.create('store-a');
   await ov.assign(member.uid);
   await assert.rejects(m.visit(list,session,visitId).mutate(pick('queued-member')),
-    error=>error.status===409 && error.code==='visit_changed');
-  assert.ok(denied && sentStaleRead);
+    error=>after ? error.status===409 && error.code==='visit_changed' :
+      error.status===403 && error.code==='PERMISSION_DENIED');
+  assert.equal(member.didAbort(),abort);
+  assert.ok(denied && staleReads===after);
+  assert.equal(deniedWrites,1);
+  if (!after) {
+    assert.equal((await ov.read()).data.revision,0);
+    return;
+  }
   assert.equal((await ov.read()).data.revision,1);
   assert.equal((await ov.pick('milk')).data.quantity,1);
 });
+}

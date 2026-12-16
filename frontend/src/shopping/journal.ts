@@ -44,16 +44,28 @@ export function scopedLines(session: Session, storeId: string | null) {
   });
 }
 
-// For a guest, changing quantity or reporting a shelf price can invalidate
-// the evidence from the original route. Price affected lines only when a
-// current observed unit price is available and retain the approved snapshot.
+// A partial pick can reuse the original shelf rate only for an individually
+// priced line with a verified basis. Never prorate a group or promotion.
 function estimatedPick(row: Line, pick: Pick, observations?: Shelf[]): Line {
   const observation = observations?.find(value => pick.id === value.id && pick.storeId === value.storeId);
   const basis = row.unit === 'g' || row.unit === 'ml' ? 1000 : 1;
+  const quotedRate = row.unitCents;
+  const amount = (rate: number, quantity: number) =>
+    Number((2n * BigInt(rate) * BigInt(quantity) + BigInt(basis)) / (2n * BigInt(basis)));
+  const safeRate = row.storeId !== null && row.storeId === pick.storeId && row.sourceTimestamp &&
+    (row.unit === 'package' || row.unit === 'g') && quotedRate != null && Number.isSafeInteger(quotedRate) &&
+    quotedRate > 0 && amount(quotedRate, row.quantity) === row.estimateCents ? quotedRate : null;
   const estimateCents = observation?.unitCents != null
-    ? Number((2n * BigInt(observation.unitCents) * BigInt(pick.quantity) + BigInt(basis)) / (2n * BigInt(basis)))
-    : row.quantity === pick.quantity && row.storeId === pick.storeId ? row.estimateCents : null;
+    ? amount(observation.unitCents, pick.quantity)
+    : row.quantity === pick.quantity && row.storeId === pick.storeId ? row.estimateCents
+    : safeRate != null ? amount(safeRate, pick.quantity) : null;
   return { ...row, storeId: pick.storeId, quantity: pick.quantity, estimateCents };
+}
+
+// Keep the quoted lines immutable. A shelf observation belongs to one
+// allocation at one branch, even when its remainder moves elsewhere.
+export function shelfLine(row: Line, observations?: Shelf[]): Line {
+  return estimatedPick(row, { id: row.id, quantity: row.quantity, storeId: row.storeId }, observations);
 }
 
 export function unpaidLines(session: Session) {
@@ -125,7 +137,7 @@ function guestView(session: Session) {
     const quantity = purchasedQuantity.get(id) ?? 0;
     return quantity > 0 && quantity < row.quantity;
   }).length;
-  const remaining = aggregateEstimate(session.remaining.lines);
+  const remaining = aggregateEstimate(session.remaining.lines.map(row => shelfLine(row, session.shelfObservations)));
   const actualPaidCents = reported.length === completed.length ? knownPaidCents : null;
   return {
     ...session,
@@ -201,12 +213,23 @@ export async function writeGuest(
       return !next || next.productId !== previous.productId || next.unit !== previous.unit ||
         next.quantity !== (transfer ? pick.quantity : previous.quantity) || next.storeId !== (transfer ? pick.storeId : previous.storeId);
     })) throw new Error('יש לסגור את הסניף או להחזיר את הפריטים לפני שינוי הקצאת מוצרים שבעגלה.');
-    const observations = held ? prior?.shelfObservations?.flatMap(observation =>
-      quote.plan.lines.filter(line => line.productId === prior.remaining.lines.find(row => row.id === observation.id)?.productId &&
+    const observations = prior?.shelfObservations?.flatMap(observation => {
+      const before = prior.remaining.lines.find(row => row.id === observation.id);
+      if (!before) return [];
+      return quote.plan.lines.filter(line => line.productId === before.productId && line.unit === before.unit &&
         line.storeId === observation.storeId
-        && (line.id === observation.id || held.some(pick => pick.id === line.id && pick.fromAllocationId === observation.id)))
-        .map(line => ({ ...observation, id: line.id }))) : prior?.shelfObservations;
-    session = prior ? { ...prior, remaining: quote.plan, shelfObservations: observations,
+        && (line.id === observation.id || held?.some(pick => pick.id === line.id && pick.fromAllocationId === observation.id)))
+        .map(line => ({ ...observation, id: line.id }));
+    });
+    // The preview includes shelf overrides. Persist the underlying quote
+    // separately so clearing the observation after a split restores its rate.
+    const remaining = held && prior ? { ...quote.plan, lines: quote.plan.lines.map(line => {
+      const transfer = held.find(pick => pick.id === line.id);
+      if (!transfer) return line;
+      const previous = prior.remaining.lines.find(row => row.id === (transfer.fromAllocationId ?? transfer.id))!;
+      return { ...line, estimateCents: estimatedPick(previous, transfer).estimateCents };
+    }) } : quote.plan;
+    session = prior ? { ...prior, remaining, shelfObservations: observations,
       cart: held?.map(({ id, storeId, quantity }) => ({ id, storeId, quantity })) ?? prior.cart }
       : emptySession(id, quote.plan, quote.estimate);
   } else if (command.action === 'restore') {
@@ -255,7 +278,7 @@ export async function writeGuest(
         return pick ? [estimatedPick(row, pick, session.shelfObservations)] : [];
       });
       if (!items.length && paidCents) throw new Error('אין פריטים בעגלה לרישום הסכום.');
-      const receipt: Receipt = { storeId, paidCents, items, closedAt: date(), estimate: aggregateEstimate(items) };
+      const receipt: Receipt = { storeId, paidCents, paymentScope: paidCents === null ? 'unknown' : command.stop.paymentScope ?? 'unknown', items, closedAt: date(), estimate: aggregateEstimate(items) };
       const lines = session.remaining.lines.flatMap(row => {
         const quantity = row.quantity - (picks.get(row.id)?.quantity ?? 0);
         if (quantity <= 0) return [];

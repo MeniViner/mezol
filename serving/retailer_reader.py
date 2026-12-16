@@ -10,6 +10,7 @@ from audit import strict_json
 from serving import model
 from serving.model import MANIFEST, inflate
 from serving.query import MAX_LINES, DirectoryReader, Engine, IntegrityError
+from product_identity import compatible
 
 CACHE_BYTES = 6_000_000
 CACHE_OBJECTS = 192
@@ -17,6 +18,16 @@ CATALOG = re.compile(r"serving/mezol/v1/catalog/(search|barcode|products)/[0-9a-
 REGION_PATH = re.compile(r"(?:serving/mezol/v1/regions|history/mezol/v1)/([^/]+)/")
 PRICE_PATH = re.compile(r"serving/mezol/v1/regions/[^/]+/prices/([0-9a-f]{2})\.json\.gz")
 PROMO_PATH = re.compile(r"serving/mezol/v1/regions/[^/]+/promotions/([^/]+)(?:/[0-9a-f]{2})?\.json\.gz")
+
+
+def partition_provenance(manifest):
+    """Read W03's optional sidecar without interpreting it as an eligibility claim."""
+    if "partition_provenance_v1" not in manifest:
+        return None
+    value = manifest["partition_provenance_v1"]
+    if not isinstance(value, dict):
+        raise IntegrityError("Invalid partition provenance object")
+    return value
 
 
 def retained_bytes(root):
@@ -70,6 +81,24 @@ class DecodedEngine(Engine):
         # Keep a single cache for this immutable released data. Retaining the
         # inflated JSON alongside its object graph would use memory twice.
         super().__init__(reader, cache_bytes=0, cache_objects=0)
+        self.partition_provenance_v1 = partition_provenance(self.manifest)
+
+    def identity_rows(self):
+        """Offline shadow backfill only. Read original offers, never a joined catalog."""
+        for region in sorted(self.manifest["regions"]):
+            if not model.REGION.fullmatch(region):
+                raise IntegrityError("Invalid source region")
+            stores = self._read(model.store_path(region), required=True)["stores"]
+            for index in range(self.manifest["buckets"]):
+                shard = self._read(model.price_path(region, index))
+                for ident, row in (shard or {}).items():
+                    product = row["product"]
+                    if not model.PRODUCT.fullmatch(ident) or ident != product["id"] or model.bucket(ident) != index:
+                        raise IntegrityError("Misbound source product")
+                    for store_id, offer in row["stores"].items():
+                        if store_id not in stores or product.get("store_id") not in (None, store_id):
+                            raise IntegrityError("Misbound source store")
+                        yield region, store_id, stores[store_id], product, offer
 
     def _decoded(self, key, read, compressed):
         if key in self.decoded:
@@ -89,6 +118,9 @@ class DecodedEngine(Engine):
         return value
 
     def _remember(self, key, value):
+        previous = self.decoded.pop(key, None)
+        if previous is not None:
+            self.cached_bytes -= previous[1]
         size = retained_bytes(value) + retained_bytes(key) + 128
         if size <= CACHE_BYTES:
             while self.decoded and (self.cached_bytes + size > CACHE_BYTES or len(self.decoded) >= CACHE_OBJECTS):
@@ -100,7 +132,7 @@ class DecodedEngine(Engine):
     def _selected_records(self, path, ids, project=None, *, partition=None):
         found, pending = {}, []
         file = (partition, path) if partition else path
-        for ident in ids:
+        for ident in dict.fromkeys(ids):
             key = (file, ident)
             if key in self.decoded:
                 self.decoded.move_to_end(key)
@@ -143,8 +175,12 @@ class RegionalReader:
     def pin(self, sources):
         self.sources = {key: DirectoryReader(meta["directory"]) for key, meta in sorted(sources.items())}
         self.markets, self.store_partitions, self.source_regions = {}, {}, {}
+        self.provenance_by_partition = {}
         for key in self.sources:
             meta = sources[key]
+            provenance = partition_provenance(meta)
+            if provenance is not None:
+                self.provenance_by_partition[key] = provenance
             self.markets.setdefault(meta["region"], []).append(key)
             self.source_regions[key] = meta["region"]
             for store in meta["store_ids"]:
@@ -160,6 +196,11 @@ class RegionalReader:
 class RegionalEngine(DecodedEngine):
     price_selection = None
     history_selection = None
+
+    def identity_rows(self):
+        # Each partition can carry different raw labels for one source ID.
+        for source in self.reader.reader.sources.values():
+            yield from DecodedEngine(source).identity_rows()
 
     def pin(self, sources):
         if not isinstance(sources, dict) or any(
@@ -210,7 +251,15 @@ class RegionalEngine(DecodedEngine):
             self.history_selection = None
 
     def _partition(self, key, path):
-        return self._decoded((key, path), lambda: self.reader.read_partition(key, path), True)
+        # Optional catalog buckets are sparse in small regional partitions.
+        # Cache a confirmed miss only within the immutable pin. Read errors
+        # propagate, and required price and store objects never use this path
+        # for negative caching.
+        cache_key = (key, path)
+        value = self._decoded(cache_key, lambda: self.reader.read_partition(key, path), True)
+        if value is None and cache_key not in self.decoded and CATALOG.fullmatch(path):
+            self._remember(cache_key, None)
+        return value
 
     def _catalog(self, path, kind):
         found = {}
@@ -220,12 +269,16 @@ class RegionalEngine(DecodedEngine):
             entries = self._partition(key, path)
             if kind == "products":
                 for ident, row in (entries or {}).items():
+                    if ident in found and not compatible(found[ident], row):
+                        raise IntegrityError("Conflicting product metadata")
                     found.setdefault(ident, row)
                 continue
             for row in entries or []:
                 existing = found.get(row["id"])
                 if existing is None:
                     found[row["id"]] = {**row, "listed_regions": [region]} if kind == "search" else row
+                elif not compatible(existing, row, posting=True):
+                    raise IntegrityError("Conflicting catalog entries")
                 elif kind == "search" and region not in existing["listed_regions"]:
                     existing["listed_regions"].append(region)
         return found if kind == "products" else [found[key] for key in sorted(found)]
@@ -241,9 +294,8 @@ class RegionalEngine(DecodedEngine):
                 if existing is None:
                     found[ident] = row
                 else:
-                    if not existing["stores"].keys().isdisjoint(row["stores"]) or any(
-                        existing["product"].get(field) != row["product"].get(field) for field in ("gtin", "weighted")
-                    ):
+                    if (not existing["stores"].keys().isdisjoint(row["stores"])
+                            or not compatible(existing["product"], row["product"])):
                         raise IntegrityError("Conflicting records for one basket product")
                     found[ident] = {**existing, "stores": existing["stores"] | row["stores"]}
         return found

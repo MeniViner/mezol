@@ -136,6 +136,40 @@ test('SDK caches immutable identity results only for an explicit matching releas
   await assert.rejects(() => client.catalog(q, { fallbackRelease: release }));
 });
 
+test('SDK accepts legacy and versioned quote metadata and rejects inconsistent release attribution', async () => {
+  const release_id = 'a'.repeat(64);
+  const old = 'b'.repeat(64);
+  const legacy = { schema_version: 1, release_id, state: 'complete' };
+  const provenance = { build_sha: 'c'.repeat(40), image_digest: 'sha256:' + 'd'.repeat(64), data_release: release_id };
+  let reply = legacy;
+  let calls = 0;
+  const client = createMeZolClient({
+    origin: 'http://localhost',
+    fetcher: async () => {
+      calls++;
+      return Response.json(reply);
+    },
+  });
+  const request = { operation: 'plan_basket', release_id };
+  assert.equal((await client.catalog(request)).release_id, release_id);
+  reply = { ...legacy, ...provenance };
+  assert.deepEqual(await client.catalog(request), { ...reply, delivery: { mode: 'server' } });
+  for (const bad of [
+    { data_release: old }, { build_sha: 'branch-name' }, { image_digest: null },
+    { release_id: old, data_release: old },
+  ]) {
+    reply = { ...legacy, ...provenance, ...bad };
+    const before = calls;
+    await assert.rejects(client.catalog(request), { status: 502, code: 'incompatible_contract' });
+    assert.equal(calls, before + 1);
+  }
+  reply = { ...legacy, ...provenance, state: 'review_release', recommended: null, savings: null };
+  assert.equal((await client.catalog({ ...request, release_id: old })).state, 'review_release');
+  reply = { ...legacy, quote: { schema_version: 1, release_id: old } };
+  await assert.rejects(client.catalog({ operation: 'resolve_intent', approval: { release_id } }),
+    { status: 502, code: 'incompatible_contract' });
+});
+
 test('conditional promotion and notices require verified evidence, consent, scope, clock and distinct offer', () => {
   const now = Date.parse('2026-12-08T10:00:00Z');
   const offer = {
@@ -244,4 +278,22 @@ test('a reviewed product attribute evicts earlier cache entries and requires onl
     client.catalog(request, { fallbackRelease: release }),
     (e) => e.code === 'network_unavailable'
   );
+});
+
+test('Hebrew discovery ranks the product ahead of flavored foods and accessories without collapsing packages', async () => {
+  const products = ['פריכיות אורז שוקולד','אורז אדום 500 גרם','אורז','אורז אדום 1 קג']
+    .map((name, i) => ({ id: String(i).repeat(32), name }));
+  const result = await discover({operation:'discover', text:'אורז'}, async () => ({status:200,data:{products}}));
+  assert.deepEqual(result.data.candidates.map(row => row.product.id[0]), ['2','1','3','0']);
+  assert.equal(result.data.open_need.product_id, null);
+});
+
+test('grocery queries demote non-food uses without hiding explicit requests', async () => {
+  const names = ['שמן זית למאור','שמן זית כתית','חטיף בטעם שמן זית'];
+  const execute = async () => ({ status: 200, data: { products: names.map(name => ({name})) } });
+  for (const [text, first] of [['שמן זית',1],['שמן זית למאור',0]]) {
+    const result = await discover({operation:'discover',text}, execute);
+    assert.equal(result.data.candidates[0].product.name,names[first]);
+    assert.equal(result.data.candidates.length,3);
+  }
 });

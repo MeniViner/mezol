@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { aggregateEstimate, commercialLines, groupNeeds, guestPlan, moneyInput, unpriced } from './model';
 import { readGuest, scopedLines, writeGuest, type Device } from './journal';
-import { reviewRequiredPreferences, scopedComparison, type Policy } from './preferences';
+import { checkPriorMemberships, reviewRequiredPreferences, scopedComparison, type Policy } from './preferences';
 import type { Api } from '../api';
 import type { Need, Plan } from './model';
 
@@ -104,4 +104,47 @@ test('required account scope holds unverified products, and excluded locks requi
   };
   expect(scopedComparison(scope, ['branch-a'])).toMatchObject({ store_ids: ['branch-b'], max_stops: 1 });
   expect(scopedComparison({ ...scope, lines: [{ ...scope.lines[0], locked_store_id: 'branch-a' }] }, ['branch-a'])).toBeNull();
+});
+
+test('mandatory variants require fresh explicit evidence and cannot override the original constraint', async () => {
+  const productId = 'a'.repeat(32);
+  const release = 'b'.repeat(64);
+  const catalog = vi.fn().mockResolvedValue({ state: 'confirmed', release_id: release, selected_product_id: productId });
+  const api = {catalog} as unknown as Api;
+  const policy: Policy = {
+    scope: 'owner', revision: 1, consentRevision: 0, contextRef: null, memberships: [], stores: [],
+    preferences: [{id: 'p', targetKind: 'sku', targetId: productId, attribute: 'variant', value: '3% שומן', kind: 'required'}],
+  };
+  const review = (requirements = {}) => reviewRequiredPreferences(api, policy,
+    [{...planned[0], productId, requirements}, planned[1]], release, ['region']);
+  expect((await review()).rows[0].requirements).toEqual({fat_percent: 3});
+  expect((await review({fat_percent: 1})).held).toEqual(['חלב']);
+  expect(catalog).toHaveBeenCalledTimes(1);
+  catalog.mockResolvedValueOnce({state: 'confirmed', release_id: release, selected_product_id: productId, delivery: {mode: 'cached'}});
+  expect((await review()).held).toEqual(['חלב']);
+  policy.preferences[0].value = 'במים';
+  expect((await review()).rows[0].requirements).toEqual({tuna_medium: 'water'});
+  expect((await review({tuna_medium: 'oil'})).held).toEqual(['חלב']);
+});
+
+test('grouped guest lines preserve whole agorot without sharing a conditional discount', () => {
+  const changes = ['first','second'].map(id => ({...planned[0], id, quantity: 500, unit: 'g' as const, productId: 'b'.repeat(32)}));
+  const plan = (estimate_cents: number) => guestPlan({changes}, undefined, {
+    assignments: [{line_index: 0, store_id: 'a', unit_price_cents: 999, shelf_cents: 999, estimate_cents, source_timestamp: '2026-12-01T12:00:00Z'}],
+  } as import('./model').Route);
+  expect(plan(999).lines.map(line => line.estimateCents)).toEqual([500,499]);
+  expect(plan(899).lines.map(line => line.estimateCents)).toEqual([null,null]);
+});
+
+test('replanning never carries a revoked club or another chain into the remaining visit', () => {
+  const policy: Policy = {scope:'owner',revision:3,consentRevision:1,contextRef:null,preferences:[],stores:[],
+    memberships:[{retailerId:'7290027600007',clubId:'11',membershipState:'declared'}]};
+  const saved = [{storeId:'mezol:store:v1:7290027600007:2:14',clubId:'11'}];
+  expect(() => checkPriorMemberships(policy,saved)).not.toThrow();
+  expect(() => checkPriorMemberships(policy,[{...saved[0],storeId:'mezol:store:v1:7290058140886:1:56'}])).toThrow();
+  for (const state of ['unknown','notDeclared'] as const) {
+    policy.memberships[0].membershipState = state;
+    expect(() => checkPriorMemberships(policy,saved)).toThrow(/יתרת הקנייה/);
+  }
+  expect(() => checkPriorMemberships(policy,[])).not.toThrow();
 });

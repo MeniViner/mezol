@@ -1,4 +1,4 @@
-import { normalizeSelectionLookup, validateRequirements } from './catalog-requirements.mjs';
+import { normalizePercentText, normalizeSelectionLookup, validateRequirements } from './catalog-requirements.mjs';
 
 // Runs in a browser or Node. A preview never mutates a list or selects a SKU.
 const numbers = new Map(
@@ -8,6 +8,7 @@ const numbers = new Map(
     שני: 2,
     שתי: 2,
     שניים: 2,
+    שתיים: 2,
     שלוש: 3,
     שלושה: 3,
     ארבע: 4,
@@ -17,8 +18,11 @@ const numbers = new Map(
     שש: 6,
     שישה: 6,
     שבע: 7,
+    שבעה: 7,
     שמונה: 8,
     תשע: 9,
+    תשעה: 9,
+    עשרה: 10,
     עשר: 10,
     חצי: 0.5,
     רבע: 0.25
@@ -62,7 +66,7 @@ const units = new Map(
   })
 );
 const startsItem =
-  /^(?:חלב|קולה|ביצים|עגבניות|לחם|מלפפונים|פסטה|טונה|גבינה|יוגורט|נייר טואלט|שישיות מים|מים|אורז)(?:\s|$)/u;
+  /^(?:חלב|קולה|ביצים|עגבניות|לחם|תפוחים|תפוחי אדמה|בננות|מלפפונים|פסטה|טונה|גבינה|יוגורט|נייר טואלט|שישיות מים|מים|אורז|חמאה|קוטג[׳']?|שמן|קמח|שמנת|מלח|סוכר|טחינה|דבש|קפה|תה|שוקולד|גבינת|פתיתים|קוסקוס|במבה|ביסלי|רסק עגבניות|מיץ|קוקה|מיונז|קטשופ|קורנפלקס|עדשים)(?:\s|$)/u;
 const reference =
   /(?:^|\s)(?:הרגיל(?:ה|ים|ות)?|כרגיל|כמו בפעם שעברה|שקניתי (?:בפעם|בשבוע|שבוע) שעבר[ה]?)(?=\s|$)/u;
 function bad(message) {
@@ -77,6 +81,7 @@ function word(text) {
 function amount(text) {
   if (numbers.has(text)) return numbers.get(text);
   if (text === '1/2') return 0.5;
+  if (text === '3/4') return 0.75;
   if (text === '1/4') return 0.25;
   return /^\d+(?:[.,]\d{1,3})?$/u.test(text) ? Number(text.replace(',', '.')) : null;
 }
@@ -87,7 +92,12 @@ function pieces(text) {
       const result = [];
       for (const clause of part.trim().split(/\s+(?=ו\S)/u)) {
         if (!result.length) result.push(clause);
-        else if (startsItem.test(clause.slice(1))) result.push(clause.slice(1));
+        // In "קילו וחצי עגבניות" the conjunction belongs to the
+        // measurement. Keep the original wording in intent.raw.
+        else if (/^ו(?:חצי|רבע)\s/u.test(clause) &&
+          /^(?:(?:\d+|שני|שתי|שלושה|שלוש)\s+)?(?:קילו|ק["״]?ג|ליטר|ליטרים)$/u.test(result.at(-1)))
+          result[result.length - 1] += ' ' + clause;
+        else if (startsItem.test(clause.slice(1).replace(/^(?:[0-9]+|שני|שתי|שניים|שתיים|שלוש|שלושה|ארבע|ארבעה|חצי)\s+(?:(?:ליטר|קילו|ק״ג|גרם|חבילות|בקבוקי|בקבוקים)\s+)?/u, ''))) result.push(clause.slice(1));
         else result[result.length - 1] += ' ' + clause;
       }
       return result;
@@ -151,10 +161,10 @@ export function normalizeStoredIntent(value) {
 
 function parseLine(raw) {
   if (raw.length > 400) bad('Shopping line exceeds 400 characters');
-  let name = raw
-    .replace(/^\s*[-•]\s*/u, '')
-    .replace(/(\d+(?:[.,]\d+)?)\s+אחוז(?:ים)?(?=\s|$)/gu, '$1%')
-    .trim();
+  let name = normalizePercentText(raw.replace(/^\s*[-•]\s*/u, '')).trim();
+  name = name.replace(/^(?:(?:אני |אנחנו )?(?:צריך|צריכה|צריכים|רוצה|רוצים|תביאי?|תקנה|תקני|תוסיף|תוסיפי|להוסיף)(?: לקנות)?|לקנות)(?: בבקשה)?\s+/u, '')
+    .replace(/\s+בבקשה$/u, '')
+    .replace(/^(\d+(?:[.,]\d+)?)(ק["״]?ג|גרם|מ["״]?ל|ליטר)\s+/u, '$1 $2 ');
   let action = 'add',
     status = 'open',
     condition = null,
@@ -192,6 +202,7 @@ function parseLine(raw) {
     approximate = true;
     name = name.replace(/(?:^|\s)בערך(?=\s|$)|(?:^|\s)כ[-־](?=\d)/u, ' ').trim();
   }
+  name = name.replace(/^שלושת רבעי (?=קילו|ק["״]?ג|ליטר)/u, '3/4 ');
   const words = name.split(/\s+/u);
   let quantity = 1,
     unit = 'piece',
@@ -226,6 +237,10 @@ function parseLine(raw) {
         if (n !== null) words.pop();
       }
     }
+  }
+  if (['kg', 'l'].includes(unit) && words.length > 1 && Number.isInteger(quantity) &&
+      ['וחצי', 'ורבע'].includes(words[0])) {
+    quantity += words.shift() === 'וחצי' ? 0.5 : 0.25;
   }
   if (
     quantity <= 0 ||

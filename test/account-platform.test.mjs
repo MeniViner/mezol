@@ -88,7 +88,7 @@ test('private store/club scoping and offer evidence govern foreground notices; a
   await lists.write(user,'save-list',{listId:'week',name:'בבית',items:[item],revision:0,operationId:'list'});
   const check={scope:ownerScope(user),listId:'week',itemId:'milk',region:'region-a',storeId,releaseId:release};
   assert.equal((await account.offers(user,check)).state,'disabled');
-  await write('notifications',1,{settings:{kinds:['promotion','price-drop'],minDropCents:50}});
+  await write('notifications',1,{settings:{kinds:['promotion','price-drop'],minDropCents:200}});
   const timing={status:'fresh',source_timestamp:iso(appTime-1000)};
   const promotion={id:'p1',club_id:'same',eligibility:'club_quote',starts_at:iso(appTime-1000),ends_at:iso(appTime+60000),
     offer_total_cents:1200,minimum_basket_cents:null};
@@ -96,10 +96,19 @@ test('private store/club scoping and offer evidence govern foreground notices; a
     promotions:[promotion],promotion_freshness:timing};
   reply={release_id:release,schema_version:1,at:iso(appTime),shelf_fresh_hours:24,generated_at:iso(appTime-5000),currency:'ILS',lines:[
     {product_id:product,unit:'package',quantity:'2',stores:{[storeId]:cell}}]};
-  history={release_id:release,history_input_loaded:true,events:[
+  history={product_id:product,release_id:release,history_input_loaded:true,events:[
     {store_id:storeId,observed_at:iso(appTime-1000),before_cents:900,after_cents:700,same_basis:true}]};
   await write('loyalty',2,{retailerId:'different-chain',clubId:'same',membershipState:'declared'});
   assert.deepEqual((await account.offers(user,check)).candidates.map(c=>c.kind),['price-drop']);
+  const observed=history.events[0];
+  for (const variation of [{before_cents:800}, {same_basis:false}, {identity_transition:'entered'}]) {
+    history.events=[{...observed,...variation}];
+    assert.deepEqual((await account.offers(user,check)).candidates,[]);
+  }
+  history.events=[observed];
+  history.product_id='another-package';
+  assert.deepEqual((await account.offers(user,check)).candidates,[]);
+  history.product_id=product;
   await write('loyalty',3,{retailerId:'7290000000000',clubId:'same',membershipState:'declared'});
   const both=await account.offers(user,check);
   assert.deepEqual(both.candidates.map(c=>c.kind),['promotion','price-drop']);
@@ -235,4 +244,34 @@ test('weekly aggregates use the server clock, deduplicate retries, expire and er
   assert.ok(weeks.every(row=>row.samples===1 && row.completedWithinMinute===1 && row.totalClarifications===2));
   await write('consents',16,{settings:{measurement:false}});
   assert.equal((await account.read(user,'profile')).profile.measurementWeeks,undefined);
+});
+
+test('AC-413/414 recurring selection preserves milk, omits bread and requires fresh review after concurrent edits',async t=>{
+  const {store,account,write,lists}=await fixture(t);
+  await lists.write(user,'save-list',{listId:'week',name:'שבועי',items:[item],revision:0,operationId:'create'});
+  await write('consents',1,{settings:{learning:true,personalization:true}});
+  const bread={...egg,id:'bread',name:'לחם',productId:'d'.repeat(32)};
+  const trip=i=>({sessionId:'s'+i,receipts:[{closedAt:iso(appTime+i),items:[item,egg,bread]}]});
+  const ledger={'trip:s1':trip(1),'trip:alias':trip(1)};
+  await store.set(purchaseKey(user),ledger);
+  const read=()=>account.read(user,'suggestions','week');
+  assert.equal((await read()).suggestions.length,0);
+  ledger['trip:s2']=trip(2);
+  await store.set(purchaseKey(user),ledger);
+  const initial=await read();
+  assert.equal(initial.suggestions.find(x=>x.productId===product).alreadyPresent,true);
+  const selected=[{suggestionId:initial.suggestions.find(x=>x.productId===egg.productId).suggestionId,quantity:1}];
+  const apply=snapshot=>write('apply-recurring',snapshot.revision,{listId:'week',listRevision:snapshot.listRevision,
+    consentRevision:snapshot.consentRevision,selected});
+  await lists.write(user,'save-list',{listId:'week',name:'עדכני',items:[item],revision:2,operationId:'edit'});
+  await assert.rejects(apply(initial),status(409));
+  const current=await read();
+  await apply(current);
+  await apply(current);
+  const saved=await lists.read(user,'list','week');
+  assert.equal(saved.name,'עדכני');
+  assert.deepEqual(saved.items.map(x=>[x.productId,x.quantity]),[[product,2],[egg.productId,1]]);
+  ledger['trip:s3']={sessionId:'s3',receipts:[{closedAt:iso(appTime+3),items:[{...bread,unit:'g'}]}]};
+  await store.set(purchaseKey(user),ledger);
+  assert.equal((await read()).suggestions.some(x=>x.productId===bread.productId),false);
 });

@@ -7,7 +7,7 @@ import { shoppingScanSession } from '../../../sdk/client.mjs';
 import { shoppingPath } from './contexts';
 import { formatQuantity, friendlyError, localDate } from './Planning';
 import { PromotionReview } from './promotion-review';
-import { openStores, scopedLines, type Device } from './journal';
+import { openStores, scopedLines, shelfLine, type Device } from './journal';
 import { aggregateEstimate, moneyInput } from './model';
 import type { Decision, Estimate, Line, Receipt, Session, SessionCommand, Visit } from './model';
 import { useVisitLayout, useVisitWakeLock } from './visit-preferences';
@@ -57,11 +57,38 @@ function AmountHero({ cents, label, children, green = false }: { cents: number |
   </section>;
 }
 
+export function PaymentDifference({ session }: { session: Session }) {
+  const paid = session.totals.actualPaidCents;
+  const planned = session.totals.original.totalCents;
+  if (!session.finished || session.remaining.lines.length || paid == null || planned == null ||
+      !session.original.lines.length || session.receipts.some(receipt => receipt.items.length &&
+        (receipt.paymentScope !== 'collected_items' || receipt.paidCents == null ||
+         ('privateEligibilityUsed' in receipt && receipt.privateEligibilityUsed)))) return null;
+  const tally = new Map<string, number>();
+  const key = (line: Line) => JSON.stringify([line.needId ?? line.id, line.productId, line.unit,
+    line.requirements ?? null, line.condition ?? null, line.packageTarget ?? null]);
+  for (const line of session.original.lines) {
+    if (!line.productId || line.estimateCents == null) return null;
+    tally.set(key(line), (tally.get(key(line)) ?? 0) + line.quantity);
+  }
+  for (const line of session.receipts.flatMap(receipt => receipt.items)) {
+    const left = tally.get(key(line));
+    if (left == null || line.quantity > left) return null;
+    tally.set(key(line), left - line.quantity);
+  }
+  if ([...tally.values()].some(value => value !== 0)) return null;
+  if (paid === planned) return <p>התשלום המדווח תואם לתכנון המקורי</p>;
+  return <p>התשלום המדווח {paid > planned ? 'גבוה' : 'נמוך'} מהתכנון המקורי ב־<Money cents={Math.abs(paid - planned)}/></p>;
+}
+
 function Receipts({ receipts, storeName }: { receipts: Receipt[]; storeName: Props['storeName'] }) {
   return <div className="shopping-paper">
     {receipts.map((receipt, index) => <div className="shopping-line shopping-between" key={receipt.storeId ?? index}>
       <div><strong>{storeName(receipt.storeId)}</strong><div className="subtle">{receipt.items.length} צרכים נקנו · אומדן <Money cents={meaningfulAmount(receipt.estimate)}/></div></div>
-      <strong>{moneyOrUnknown(receipt.paidCents)}</strong>
+      <div><strong>{moneyOrUnknown(receipt.paidCents)}</strong>
+        {receipt.paidCents != null && receipt.paymentScope === 'includes_other_items' && <div className="subtle">כלל מוצרים אחרים</div>}
+        {receipt.paidCents != null && receipt.paymentScope === 'collected_items' && <div className="subtle">רק הפריטים שנאספו</div>}
+      </div>
     </div>)}
   </div>;
 }
@@ -84,8 +111,8 @@ function QuantitySheet({ row, quantity, close, submit, busy }: { row: Line; quan
       void submit(parsed);
     }}>
       <p>תוכננו {formatQuantity(row)}. איסוף חלקי משאיר את הכמות שלא נאספה פתוחה.</p>
-      <label>כמה נאסף ({unitName(row.unit)})<input type="number" inputMode="numeric" min={0} max={max} step={1} dir="ltr" value={value} onChange={event => setValue(event.target.value)}/></label>
-      {Number(value) > row.quantity && <label className="shopping-check-label"><input type="checkbox" checked={excess} onChange={e => setExcess(e.target.checked)}/> אישור עודף המשקל</label>}
+      <label>כמה נאסף ({unitName(row.unit)})<input type="number" inputMode="numeric" min={0} max={max} step={1} dir="ltr" value={value} onChange={event => { setValue(event.target.value); setExcess(false); }}/></label>
+      {Number(value) > row.quantity && <label className="shopping-check-label"><input type="checkbox" checked={excess} onChange={e => setExcess(e.target.checked)}/> אישור עודף המשקל · {formatQuantity({ ...row, quantity: Number(value) - row.quantity })}</label>}
       {requiresCheck && <label className="shopping-check-label"><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)}/>
         {row.condition ? 'בדקתי שהתנאי לרכישה מתקיים' : 'בדקתי שהמוצר עומד בדרישות שבחרתי'}</label>}
       {validation && <Notice tone="error">{validation}</Notice>}
@@ -101,9 +128,14 @@ function Inspection({ row, session, storeId, execute, busy }: { row: Line; sessi
   const [error, setError] = useState('');
   const price = moneyInput(value);
   const basis = row.unit === 'g' ? 'kg' : row.unit === 'ml' ? 'litre' : row.unit;
+  const valid = price != null && Number.isSafeInteger(price) && price > 0;
+  const observations = valid ? [{ id: row.id, storeId, unitCents: price, basis }, ...(session.shelfObservations ?? [])] : [];
+  const observed = valid ? shelfLine(row, observations).estimateCents : null;
+  const difference = observed != null && row.estimateCents != null ? observed - row.estimateCents : null;
+  const projected = valid ? aggregateEstimate(session.remaining.lines.map(line => shelfLine(line, observations))).totalCents : null;
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (Number.isNaN(price)) { setError('יש להזין מחיר תקין עם עד שתי ספרות אחרי הנקודה.'); return; }
+    if (price != null && !valid) { setError('יש להזין מחיר חיובי עם עד שתי ספרות אחרי הנקודה.'); return; }
     const checked = await execute({ action: 'observe-shelf', observation: { id: row.id, storeId, unitCents: price, basis } });
     if (checked) navigate(shoppingPath('/shop', session.sessionId));
   }
@@ -114,6 +146,9 @@ function Inspection({ row, session, storeId, execute, busy }: { row: Line; sessi
     <div className="shopping-paper">
       <div className="shopping-line shopping-between"><span>מחיר ליחידה במחירון המקורי</span><strong><Money cents={row.unitCents}/></strong></div>
       <div className="shopping-line shopping-between"><span>המחיר על המדף</span><strong><Money cents={Number.isFinite(price) ? price : null}/></strong></div>
+      {observed != null && <div className="shopping-line shopping-between"><span>לכמות בתוכנית</span><strong><Money cents={observed}/></strong></div>}
+      {difference != null && <div className="shopping-line shopping-between"><span>{difference < 0 ? 'הפחתה' : 'תוספת'} לעומת מחיר השורה</span><strong><Money cents={Math.abs(difference)}/></strong></div>}
+      {projected != null && <div className="shopping-line shopping-between"><span>אומדן יתרת הקנייה לפי המדף</span><strong><Money cents={projected}/></strong></div>}
     </div>
     <Notice tone="warning">מחיר מדף מדווח אינו תשלום בפועל. תנאי מבצע תלויי כמות ומדף ייבדקו בסיכום.</Notice>
     {error && <Notice tone="error">{error}</Notice>}
@@ -376,6 +411,7 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
   const [query] = useSearchParams();
   const [quantity, setQuantity] = useState<Line | null>(null);
   const [menu, setMenu] = useState<Line | null>(null);
+  const [hideCollected, setHideCollected] = useState(false);
   const [globalMenu, setGlobalMenu] = useState(false);
   const [filter, setFilter] = useState('');
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
@@ -393,6 +429,10 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
   const visitKey = JSON.stringify([session.sessionId, store]);
   const wake = useVisitWakeLock(page === '/shop' && stores.length && !session.finished ? visitKey : null);
   const visitLayout = useVisitLayout(device, 'visit-layout:' + (store ?? 'manual:' + session.sessionId));
+  // Only picks observed after explicit opt-in in this visit. Persist a layout only on Save.
+  const [learning, setLearning] = useState<{ key: string; picks: string[] }>();
+  const learningHere = learning?.key === visitKey;
+  useEffect(() => setLearning(undefined), [visitKey, device]);
   const groupOf = (item: Line) => visitLayout.layout.departments[item.productId ?? item.id] ?? department(item.name);
   const requestedVisit = query.get('visit');
   const closedVisit = page === '/checkout/close' && requestedVisit !== null && session.receipts.some(receipt =>
@@ -407,12 +447,20 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
   const openUnallocated = session.remaining.lines.filter(row => row.storeId === null && store !== null && !session.cart?.some(pick => pick.id === row.id));
   const available = [...new Set(baseLines.map(groupOf))];
   const groups = [...new Set([...visitLayout.layout.order.filter(group => available.includes(group)), ...available])];
+  const observed = [...new Set((learningHere ? learning.picks : []).flatMap(id => {
+    const row = baseLines.find(item => item.id === id);
+    return row && pickedById.has(id) ? [groupOf(row)] : [];
+  }))];
   const visit: Visit = session.visits?.find(value => value.storeId === store) ?? { storeId: store, allocatedNeeds: baseLines.length, fullyCollectedNeeds: 0, cart: emptyEstimate };
   const estimate = visit.cart;
   const row = session.remaining.lines.find(value => value.id === query.get('need'));
   const done = session.totals.needs.fullyPurchased;
   const requested = session.totals.needs.requested;
-  const planned = aggregateEstimate(session.remaining.lines.filter(value => value.storeId === store));
+  const planned = aggregateEstimate(session.remaining.lines.filter(value => value.storeId === store).map(line => shelfLine(line, session.shelfObservations)));
+  useEffect(() => {
+    setGlobalMenu(false);
+    setMenu(null);
+  }, [page, visitKey]);
   const percent = visit.allocatedNeeds ? 100 * visit.fullyCollectedNeeds / visit.allocatedNeeds : 0;
   useEffect(() => {
     setFilter('');
@@ -420,6 +468,7 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
     setDepartmentDraft(null);
     setHaptics(false);
     setSkipping(false);
+    setHideCollected(false);
     setRetained([]);
   }, [store, session.sessionId]);
 
@@ -427,6 +476,11 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
     const result = await execute({ action: 'collect', pick: { id: row.id, quantity, storeId: store } });
     if (result) {
       setQuantity(null);
+      if (learningHere) setLearning(previous => {
+        if (!previous || previous.key !== visitKey) return previous;
+        const picks = quantity > 0 ? [...new Set([...previous.picks, row.id])] : previous.picks.filter(id => id !== row.id);
+        return { ...previous, picks };
+      });
       if (haptics && quantity > 0) {
         try { navigator.vibrate?.(24); }
         catch { /* Collection is already saved if device feedback is unavailable. */ }
@@ -545,6 +599,7 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
           <strong className="shopping-green-text">{done} מתוך {requested} צרכים נקנו · {session.receipts.length} סניפים</strong>
           <div className="shopping-amount-label"><span className="shopping-hero-money">{moneyOrUnknown(paid)}</span>{paid !== null && <span className="subtle">שולם לפי דיווח</span>}</div>
           {session.totals.receiptsWithoutAmount > 0 && <p className="subtle">{session.totals.receiptsWithoutAmount} ביקורים ללא תשלום מדווח{session.totals.knownPaidCents != null && <> · דווח חלקית <Money cents={session.totals.knownPaidCents}/></>}.</p>}
+          <PaymentDifference session={session}/>
           {session.finishedAt && <p className="subtle">{localDate(session.finishedAt)}</p>}
           {session.totals.reportedComparison?.differenceCents != null && session.totals.reportedComparison.differenceCents > 0
             ? <p>הפרש מול אומדן לסל שקול <Money cents={session.totals.reportedComparison.differenceCents}/></p>
@@ -593,6 +648,7 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
           {groupLines.map(item => {
             const count = pickedById.get(item.id) ?? 0;
             const complete = count >= item.quantity;
+            if (complete && hideCollected) return null;
             return <div className="shopping-line shopping-pick" key={item.id}>
               <button type="button" className="shopping-collect-button" aria-label={(complete ? 'החזרה למדף: ' : 'סימון איסוף: ') + item.name} aria-pressed={complete} disabled={busy}
                 onClick={() => (item.unit === 'g' || item.condition || item.requirements && !item.approval) && !complete ? setQuantity(item) : void collect(item, complete ? 0 : item.quantity)}>
@@ -601,8 +657,9 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
               <div className="shopping-identity"><ProductThumb name={item.name} category={group === 'ניקיון וטואלטיקה' ? 'ניקוי' : group}/><div>
                 <strong className={complete ? 'shopping-collected' : undefined}>{item.name}</strong>
                 {complete && <span className="shopping-tag shopping-positive">נאסף</span>}
-                <div className="subtle">{formatQuantity(item)} · אומדן <Money cents={item.estimateCents}/></div>
-                {count > 0 && !complete && <div className="shopping-warning-text"><bdi>{count}</bdi> נאספו, היתרה פתוחה</div>}
+                <div className="subtle">{count > item.quantity && 'בתכנון '}{formatQuantity(item)} · אומדן <Money cents={shelfLine(item, session.shelfObservations).estimateCents}/></div>
+                {count > 0 && !complete && <div className="shopping-warning-text">{formatQuantity({ ...item, quantity: count })} נאספו, היתרה פתוחה · {formatQuantity({ ...item, quantity: item.quantity - count })}</div>}
+                {count > item.quantity && <div className="shopping-warning-text">נאספו {formatQuantity({ ...item, quantity: count })} · עודף {formatQuantity({ ...item, quantity: count - item.quantity })}</div>}
               </div></div>
               <button id={'shopping-actions-' + item.id} type="button" aria-label={'פעולות עבור ' + item.name} className="shopping-icon" onClick={() => setMenu(item)}><Icon name="more_horiz"/></button>
             </div>;
@@ -628,6 +685,9 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
     {globalMenu && <Sheet title="אפשרויות בסניף" onClose={() => setGlobalMenu(false)}><div className="shopping-stack">
       <ButtonLink tone="secondary" to={forSession('/transition')}>סניפים ויתרה</ButtonLink>
       <ButtonLink tone="secondary" to={shoppingPath('/plan', session.sessionId, { replan: true })}>תכנון יתרה</ButtonLink>
+      <Button tone="secondary" aria-pressed={hideCollected} onClick={() => { setHideCollected(!hideCollected); setGlobalMenu(false); }}>
+        {hideCollected ? 'הצגת פריטים שנאספו' : 'הסתרת פריטים שנאספו'}
+      </Button>
       {groups.length > 1 && <Button tone="secondary" onClick={() => { setOrderDraft(groups); setGlobalMenu(false); }}>סדר מחלקות</Button>}
       {wake.supported && <Button tone="secondary" aria-pressed={wake.enabled} onClick={wake.toggle}>שמירת המסך דולק</Button>}
       {typeof navigator.vibrate === 'function' && <Button tone="secondary" aria-pressed={haptics} onClick={() => setHaptics(value => !value)}>רטט קצר אחרי איסוף</Button>}
@@ -635,6 +695,23 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
       <ButtonLink tone="quiet" to="/">השהיה וחזרה לבית</ButtonLink>
     </div></Sheet>}
     {orderDraft && <Sheet title="סדר מחלקות" onClose={closeOrder}><div className="shopping-stack">
+      {store && <label className="shopping-check-label"><input type="checkbox" checked={learningHere}
+        onChange={event => {
+          setLearning(event.target.checked ? { key: visitKey, picks: [] } : undefined);
+          if (!event.target.checked) setOrderDraft(groups);
+        }}/>הצעת סדר לפי האיסוף מעכשיו בביקור הזה בלבד</label>}
+      {learningHere && observed.length > 1 && <Button tone="secondary" onClick={() =>
+        setOrderDraft([...observed, ...groups.filter(group => !observed.includes(group))])}>
+        הצעת סדר לפי האיסוף · {observed.join(' ← ')}
+      </Button>}
+      {visitLayout.layout.previous && <Button tone="quiet" onClick={async () => {
+        const snapshot = visitLayout.layout;
+        if (await visitLayout.save(current => {
+          if (JSON.stringify(snapshot) !== JSON.stringify(current)) throw Error('layout_changed');
+          const { previous, ...rest } = current;
+          return { ...rest, order: previous ?? current.order };
+        })) closeOrder();
+      }}>ביטול שינוי הסדר האחרון</Button>}
       {orderDraft.map((group, index) => <div key={group} className="shopping-line shopping-between">
         <strong>{group}</strong><div className="shopping-row-actions">
           <Button tone="quiet" disabled={index === 0} aria-label={'מעלה · ' + group} onClick={() => moveGroup(index, -1)}>מעלה</Button>
@@ -643,7 +720,7 @@ export function VisitScreens({ page, device, session, currentStore, chooseStore,
       </div>)}
       {visitLayout.error && <Notice tone="warning">{visitLayout.error}</Notice>}
       <Button onClick={async () => {
-        if (await visitLayout.save(current => ({ ...current, order: [...orderDraft, ...current.order.filter(group => !orderDraft.includes(group))] }))) {
+        if (await visitLayout.save(current => ({ ...current, previous: current.order, order: [...orderDraft, ...current.order.filter(group => !orderDraft.includes(group))] }))) {
           closeOrder();
         }
       }}>שמירת הסדר</Button>

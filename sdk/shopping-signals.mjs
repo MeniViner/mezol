@@ -2,7 +2,9 @@ import { verifiedPromotion } from './offer-eligibility.mjs';
 
 // Evaluate a conditional need from a just-read, store-specific public basket cell.
 // Loyalty memberships stay in the caller's private account or guest context.
-export function promotionCondition(reply, productId, storeId, { clubIds = [], now = Date.now() } = {}) {
+/** @param {{clubIds?: string[], now?: number}} [options] */
+export function promotionCondition(reply, productId, storeId, options = {}) {
+  const { clubIds = [], now = Date.now() } = options;
   const unknown = (reason) => ({ state: 'unknown', reason, promotion_id: null });
   const evaluated = Date.parse(reply?.at);
   if (!Number.isFinite(now) || !Number.isFinite(evaluated) || now < evaluated || now - evaluated > 300_000)
