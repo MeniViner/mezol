@@ -358,7 +358,14 @@ export function Clarifications({ target }: { target?: string }) {
   const { target: destination, save, returnTo, missing } = useListTarget(target);
   const write = useWrite();
   const items = destination?.items ?? [];
-  const open = items.filter(row => !row.productId && !['deferred', 'flexible'].includes(readIntent(row)?.status));
+  const [review, setReview] = useState<Need>();
+  const open = items.filter(row => !row.productId && (readIntent(row)?.condition || !['deferred', 'flexible'].includes(readIntent(row)?.status)));
+  async function confirmChange() {
+    if (!review || !items.includes(review)) return;
+    const updated: Need = { ...review, condition: null, kind: 'unresolved',
+      intent: { ...readIntent(review), condition: null, status: 'open' } };
+    if (await write.run(async () => { await save(items.map(item => item === review ? updated : item)); })) setReview(undefined);
+  }
   async function decide(row: Need, decision: 'defer' | 'flexible') {
     await write.run(async () => {
       const input = row.intent ? row : { ...row, intent: { raw: row.name, status: 'open', action: 'add' } };
@@ -373,17 +380,24 @@ export function Clarifications({ target }: { target?: string }) {
           {!open.length && <p className="mz-empty">אין פריטים פתוחים לבירור.</p>}
           {open.map(row => <article className="mz-preview-row" key={row.id}>
             <div className="mz-list-stack-4"><strong>{row.name}</strong>
-              <span className="subtle">{readIntent(row)?.condition ? 'הצורך מותנה, ונדרש מידע על המבצע לפני השוואה.' : 'לבחור אריזה מדויקת או להשאיר את הבחירה להמשך?'}</span>
+              <span className="subtle">{readIntent(row)?.condition ? (readIntent(row).status === 'deferred' ? 'התנאי נדחה או אינו מתקיים. מחוץ לתוכנית.' : readIntent(row).condition === 'promotion' ? 'הצורך מותנה, ונדרש מידע על המבצע לפני השוואה.' : 'התנאי לא אומת. מחוץ לתוכנית.') : 'לבחור אריזה מדויקת או להשאיר את הבחירה להמשך?'}</span>
             </div>
             <div className="mz-choice-row">
               {!readIntent(row)?.condition && <ButtonLink tone="secondary" to={targetPath('/search', destination?.id, { q: row.name, need: row.id })}>חיפוש מוצר</ButtonLink>}
               {!readIntent(row)?.condition && !readIntent(row)?.reference && <Button tone="secondary" disabled={write.busy} onClick={() => decide(row, 'flexible')}>גמיש</Button>}
-              <Button tone="quiet" disabled={write.busy} onClick={() => decide(row, 'defer')}>אחליט בהמשך</Button>
+              {readIntent(row)?.condition && readIntent(row).action === 'add' && <Button tone="secondary" disabled={write.busy} onClick={() => setReview(row)}>בדקתי שהתנאי מתקיים</Button>}
+              {readIntent(row)?.status !== 'deferred' && <Button tone="quiet" disabled={write.busy} onClick={() => decide(row, 'defer')}>{readIntent(row)?.condition ? 'התנאי לא מתקיים' : 'אחליט בהמשך'}</Button>}
             </div>
           </article>)}
         </div>
       </Section>}
       {write.error && <Notice tone="error">{write.error}</Notice>}
+      {review && <Sheet title="אישור שינוי התנאי" onClose={() => setReview(undefined)}>
+        <p>{readIntent(review).raw}</p>
+        <p>האישור יסיר את התנאי מהרשימה ויכלול את {review.name} כצורך רגיל. אין כאן אימות של הנחה או סימון איסוף.</p>
+        <Button disabled={write.busy || !items.includes(review)} onClick={() => void confirmChange()}>אישור הסרת התנאי</Button>
+        <Button tone="quiet" onClick={() => setReview(undefined)}>ביטול</Button>
+      </Sheet>}
       <ButtonLink tone="primary" to={returnTo}>חזרה לרשימה</ButtonLink>
     </Page>
   </>;

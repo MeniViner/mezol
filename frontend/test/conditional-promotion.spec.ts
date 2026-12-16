@@ -1,0 +1,50 @@
+import { expect, test } from '@playwright/test';
+
+test('PE-T19 conditional cola stays outside shopping until the shopper confirms a change', async ({page}) => {
+  const button = (name:string) => page.getByRole('button',{name,exact:true});
+  await page.goto('/add');
+  await page.getByRole('textbox',{name:'מה צריך לקנות?'}).fill('לחם ביתי, קולה אם יש מבצע');
+  await button('סקירת רשימת המוצרים').click();
+  await expect(page.getByText('רק אם יש מבצע מתאים')).toBeVisible();
+  await button('הוספת 2 פריטים לרשימה').click();
+  await expect(button('עריכת כמות קולה')).toBeVisible();
+  await page.goto('/compare');
+  await expect(page.getByText(/צרכים מותנים מחוץ לתוכנית · קולה/)).toBeVisible();
+  await expect(page.getByText(/· 1 צרכים/)).toBeVisible();
+  await page.getByRole('link',{name:'בדיקת התנאים'}).click();
+  await expect(page.getByText(/הצורך מותנה/)).toBeVisible();
+  await button('התנאי לא מתקיים').click();
+  await expect(page.getByText(/התנאי נדחה או אינו מתקיים/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/התנאי נדחה או אינו מתקיים/)).toBeVisible();
+  await button('בדקתי שהתנאי מתקיים').click();
+  await button('ביטול').click();
+  await expect(page.getByText(/התנאי נדחה או אינו מתקיים/)).toBeVisible();
+  await button('בדקתי שהתנאי מתקיים').click();
+  await button('אישור הסרת התנאי').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto('/compare');
+  await expect(page.getByText(/· 2 צרכים/)).toBeVisible();
+  await expect(page.getByText(/צרכים מותנים מחוץ לתוכנית/)).toHaveCount(0);
+});
+
+test('unverified promotion never becomes a mandatory pick in an offline list-only visit', async ({page,context}) => {
+  const button = (name:string) => page.getByRole('button',{name,exact:true});
+  await page.goto('/add');
+  await page.getByRole('textbox',{name:'מה צריך לקנות?'}).fill('לחם ביתי, קולה אם יש מבצע');
+  await button('סקירת רשימת המוצרים').click();
+  await button('הוספת 2 פריטים לרשימה').click();
+  await expect(button('עריכת כמות קולה')).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByRole('link',{name:/צרכים מותנים מחוץ לתוכנית/})).toBeVisible();
+  await page.goto('/compare');
+  await button('קנייה מהרשימה ללא מחירון').click();
+  await page.getByRole('checkbox',{name:'להמשיך עם הצרכים הפתוחים'}).check();
+  await button('אישור ותחילת קנייה').click();
+  await expect(button('סימון איסוף: לחם ביתי')).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(button('סימון איסוף: לחם ביתי')).toBeVisible();
+  await expect(button('סימון איסוף: קולה')).toHaveCount(0);
+  await expect(page.locator('.shopping-progress')).toContainText('נאספו 0 מתוך 1');
+});

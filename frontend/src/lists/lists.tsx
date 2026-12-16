@@ -4,7 +4,7 @@ import { parseShoppingText } from '../../../sdk/client.mjs';
 import { useApp, type Draft, type Need } from '../app';
 import { Button, ButtonLink, Card, Icon, Money, Notice, Page, ProductThumb, Sheet, TopBar } from '../ui';
 import { OpenShoppingContexts, shoppingPath } from '../shopping/contexts';
-import { usePlanningQuote } from '../shopping/planning-quote';
+import { usePlanningQuote, pendingCondition } from '../shopping/planning-quote';
 import { categoryFor, needStatuses, readQuantity, units } from './model';
 import { GettingStarted } from './getting-started';
 import { regionLabel } from './nearby-region';
@@ -142,13 +142,15 @@ function FixedLists({ lists, active, planning }: { lists: Draft[]; active?: bool
 function HomePlanning({ draft, unresolved, announce }: { draft: Draft; unresolved: number; announce: Announce }) {
   const { mode, setMode, online } = useApp();
   const { grouped, directory, error, loading, stale, retry, retryAfterSeconds, settings } = usePlanningQuote({ enabled: !unresolved });
+  const pending = draft.items.filter(pendingCondition).length;
+  const included = draft.items.length - pending;
   const quote = grouped?.result;
   const route = quote?.recommended;
   const total = route?.complete ? route.product_estimate_cents : route?.known_estimate_cents;
   const covered = route?.assignments.reduce((count, row) => count + (grouped?.groups[row.line_index]?.length ?? 0), 0) ?? 0;
   const issues = unresolved ? unresolved + ' פריטים לבירור' : stale && route ? 'מוצג אומדן קודם · נדרש רענון'
-    : error || !online ? 'המחירים לא זמינים כרגע' : route?.complete ? 'נמצא מחיר לכל ' + draft.items.length + ' הפריטים'
-      : route ? 'מידע חלקי · נמצא מחיר ל־' + covered + ' מתוך ' + draft.items.length : 'הרשימה מוכנה להשוואה';
+    : error || !online ? 'המחירים לא זמינים כרגע' : route?.complete ? 'נמצא מחיר לכל ' + included + ' הפריטים'
+      : route ? 'מידע חלקי · נמצא מחיר ל־' + covered + ' מתוך ' + included : 'הרשימה מוכנה להשוואה';
   return <>
     <section className="mz-list-stack-12">
       <div className="mz-section-head"><h1>{draft.name}</h1><small className="subtle">{draft.items.length} צרכים</small></div>
@@ -166,6 +168,7 @@ function HomePlanning({ draft, unresolved, announce }: { draft: Draft; unresolve
           </span>
           {route && <small className="subtle">{route.stop_count} סניפים</small>}
         </div>
+        {pending > 0 && <Link className="subtle" to="/clarify">{pending} צרכים מותנים מחוץ לתוכנית</Link>}
         {typeof total === 'number' ? <div className="mz-list-stack-4">
           <div className="mz-inline-wrap"><Money className="mz-price-display" cents={total} />
             <span className="subtle">{route?.complete ? 'מחיר מוצרים משוער' : 'סכום חלקי'}</span>
@@ -208,7 +211,7 @@ export function Home({ announce }: { announce: Announce }) {
   const items = draft?.items ?? [];
   const unresolved = items.filter(row => {
     const status = (row.intent as { status?: string } | undefined)?.status;
-    return status === 'requires_review' || status === 'conditional';
+    return !pendingCondition(row) && (status === 'requires_review' || status === 'conditional');
   }).length;
   const total = Math.max(0, active?.total ?? 0);
   const collected = Math.max(0, Math.min(total, active?.collected ?? 0));

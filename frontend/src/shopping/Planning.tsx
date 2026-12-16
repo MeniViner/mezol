@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../app';
 import { excludedStores, readPolicy, reviewRequiredPreferences } from './preferences';
-import { asChange, declaredStoreMemberships, friendlyError, fromDraft, usePlanningQuote } from './planning-quote';
+import { asChange, declaredStoreMemberships, friendlyError, fromDraft, pendingCondition, usePlanningQuote } from './planning-quote';
 export { friendlyError, storeLabel } from './planning-quote';
 import { Button, ButtonLink, Card, Icon, Money, Notice, Page, ProductThumb, Sheet, TopBar } from '../ui';
 import { aggregateEstimate, chooseRoute, guestPlan, moneyInput, planBasket } from './model';
@@ -163,7 +163,8 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
   const activeId = active?.sessionId;
   const activeRevision = active?.revision;
   const title = draft?.name || 'קנייה';
-  const needs = active ? active.remaining.lines : replan ? [] : draft?.items ?? [];
+  const pending = active || replan ? [] : draft?.items.filter(pendingCondition) ?? [];
+  const needs = active ? active.remaining.lines : replan ? [] : draft?.items.filter(row => !pendingCondition(row)) ?? [];
   const privateCartReview = Boolean(identity && active?.cart?.length && active.remaining.settings.stores.length);
   const quote = usePlanningQuote({ active, enabled: !replan || Boolean(active), directoryOnly: privateCartReview, locks });
   const { policy, grouped, settings, max, directory, selectedStores, availableRegions, planningRegions, selected, holds } = quote;
@@ -232,7 +233,7 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
       }
       if (identity && !policy) throw new Error('יש לטעון את הדרישות המחייבות מהחשבון לפני אישור.');
       const queryRegions = [...new Set(selectedStores.map(row => row.region))];
-      const list = active?.remaining.lines.map(asChange) ?? draft?.items.map(fromDraft) ?? [];
+      const list = active?.remaining.lines.map(asChange) ?? draft?.items.filter(row => !pendingCondition(row)).map(fromDraft) ?? [];
       const open = privateCartReview ? list.filter(row => (active?.cart?.find(pick => pick.id === row.id)?.quantity ?? 0) < row.quantity) : list;
       const validation = listOnly || privateCartReview
         ? await reviewRequiredPreferences(api, policy, open, privateCartReview ? directory?.release ?? null : null, queryRegions) : null;
@@ -317,6 +318,9 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
   }}>רענון מחירים</Button>;
   const notice = <>
     {remoteNotice}
+    {!!pending.length && <Notice>צרכים מותנים מחוץ לתוכנית · {pending.map(row => row.name).join(', ')}
+      <ButtonLink tone="secondary" to="/clarify">בדיקת התנאים</ButtonLink>
+    </Notice>}
     {(error || quote.error) && <Notice tone="error">{error || quote.error}</Notice>}
     {!!holds.length && <Notice tone="warning">הדרישות המחייבות טרם אומתו עבור {holds.join(', ')}. הצרכים נשארים פתוחים ללא מחיר.</Notice>}
     {!online && <Notice tone="warning">אין חיבור לרשת. אפשר להמשיך מהרשימה.</Notice>}

@@ -36,6 +36,11 @@ export function friendlyError(error: unknown) {
   return 'לא ניתן היה להשלים את הפעולה. הנתונים הקודמים נשמרו ככל שהיו זמינים.';
 }
 
+// A parsed condition is pending until the shopper explicitly changes the draft.
+export function pendingCondition(row: Draft['items'][number]) {
+  return Boolean((row.intent as { condition?: string } | undefined)?.condition);
+}
+
 export function fromDraft(row: Draft['items'][number]): Need {
   const unit = row.unit === 'kg' ? 'g' : row.unit === 'l' ? 'ml' : row.unit;
   const quantity = row.unit === 'kg' || row.unit === 'l' ? Math.round(row.quantity * 1000) : row.quantity;
@@ -163,7 +168,7 @@ export function usePlanningQuote({ active, enabled = true, directoryOnly = false
   const settings = selection.settings;
   const max = mode === 'convenience' ? 1 : settings.max;
   const draftId = draft?.id;
-  const items = useMemo(() => remaining ? remaining.lines.map(asChange) : (draft?.items ?? []).map(fromDraft), [remaining, draft?.items]);
+  const items = useMemo(() => remaining ? remaining.lines.map(asChange) : (draft?.items ?? []).filter(row => !pendingCondition(row)).map(fromDraft), [remaining, draft?.items]);
   const requestKey = JSON.stringify([contextKey, items, active?.revision, directoryOnly, selection.stores, selection.exception, preferredStores, locks, max, settings]);
   const [result, setResult] = useState<{ key: string; reply: Grouped }>();
   const [holds, setHolds] = useState<{ key: string; names: string[] }>();
