@@ -135,6 +135,7 @@ export function Household({ services, session }: { services: AccountServices; se
   const [note, setNote] = useState('');
   const [shareUrl, setShareUrl] = useState('');
   const [inviting, setInviting] = useState(false);
+  const creation = useRef<{ uid: string; name: string; id: string } | null>(null);
   const lock = useRef(false);
   const firebase = services.hostedFixture ? undefined : services.firebase;
   const uid = services.identity?.uid;
@@ -224,7 +225,7 @@ export function Household({ services, session }: { services: AccountServices; se
     </div> : !bind ? <Notice tone="info">משקי בית זמינים כששירות Firebase מחובר בסביבה הזו.</Notice> : <>
       <div className="ac-segment" role="group" aria-label="מרחב קנייה">
         <button type="button" aria-pressed={tab === 'private'} onClick={() => setTab('private')}>פרטי</button>
-        <button type="button" aria-pressed={tab === 'shared'} onClick={() => setTab('shared')}>{data?.home.name ?? 'משק בית'}</button>
+        <button type="button" aria-pressed={tab === 'shared'} onClick={() => setTab('shared')}>{data?.home.id === homeId ? data.home.name : 'משק בית'}</button>
       </div>
       {tab === 'private' ? <Section title="מרחב פרטי">
         <div className="ac-group">
@@ -245,14 +246,21 @@ export function Household({ services, session }: { services: AccountServices; se
           </Section>
           <form className="ac-form ac-inline-editor" onSubmit={e => {
             e.preventDefault();
-            const id = crypto.randomUUID();
+            const name = newHome.trim();
+            if (!uid || !name) return;
             void act(async () => {
-              await (bind(uid!, id) as unknown as HomeClient).createHome(newHome.trim());
+              // Reuse the document key when the first commit lost its acknowledgement.
+              if (creation.current?.uid !== uid || creation.current.name !== name)
+                creation.current = { uid, name, id: crypto.randomUUID() };
+              const { id } = creation.current;
+              await (bind(uid, id) as unknown as HomeClient).createHome(name);
+              creation.current = null;
+              setNewHome('');
               open({ home: id });
             });
           }}>
             <label>שם משק הבית<input value={newHome} onChange={e => setNewHome(e.target.value)} maxLength={80} required /></label>
-            <Button type="submit" disabled={busy}>יצירת משק בית</Button>
+            <Button type="submit" disabled={busy || !newHome.trim()}>יצירת משק בית</Button>
           </form>
           <form className="ac-form ac-inline-editor" onSubmit={e => { e.preventDefault(); open({ home: openHome.trim() }); }}>
             <label>קוד משק בית שקיבלת<input dir="ltr" value={openHome} pattern={idPattern} onChange={e => setOpenHome(e.target.value)} required /></label>
@@ -265,6 +273,7 @@ export function Household({ services, session }: { services: AccountServices; se
           {Date.parse(invitation.expiresAt.timestampValue) > Date.now()
             ? <Button disabled={busy} onClick={() => void act(async () => { await client!.accept(invitation.issuedAt); reload(); })}>אישור הצטרפות</Button>
             : <Notice tone="warning">תוקף ההזמנה פג. אפשר לבקש הזמנה חדשה ממנהל משק הבית.</Notice>}
+          <Button tone="quiet" onClick={() => open({})}>ביטול</Button>
         </Section>}
         {data && client && <>
           <div className="ac-inline-actions">
@@ -349,7 +358,12 @@ export function Household({ services, session }: { services: AccountServices; se
               </select></label>}
               <Button type="submit" tone="secondary" disabled={busy}>יצירת רשימה משותפת</Button>
             </form>}
-            {!data.owner && (<div className="ac-inline-actions">
+            {data.owner ? <div className="ac-inline-actions">
+              {confirm !== 'leave' ? <Button tone="quiet" onClick={() => setConfirm('leave')}>יציאה ממשק הבית</Button> :
+                <Notice tone="warning">לפני היציאה יש להעביר את ניהול משק הבית לחבר פעיל ולהמתין לאישורו.
+                  <Button tone="quiet" onClick={() => setConfirm(null)}>ביטול</Button>
+                </Notice>}
+            </div> : (<div className="ac-inline-actions">
               {confirm !== 'leave' ? <Button tone="quiet" onClick={() => setConfirm('leave')}>יציאה ממשק הבית</Button> :
                 <><Button tone="danger" disabled={busy} onClick={() => void act(async () => { await client.leave(); open({}); })}>אישור יציאה</Button>
                   <Button tone="quiet" onClick={() => setConfirm(null)}>ביטול</Button></>}

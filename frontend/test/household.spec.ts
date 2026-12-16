@@ -77,6 +77,10 @@ test(bothOffline ? 'HH-T13 two offline shoppers resolve the actual quantity with
     await page.getByRole('button', { name: 'יצירת הזמנה' }).click();
     await expect(page.getByLabel('קישור להזמנה')).toHaveValue(share);
     await member.reload();
+    await expect(member.getByRole('button', { name: 'אישור הצטרפות' })).toBeVisible();
+    await expect(member.getByText('משק בית לבדיקת שיתוף')).toHaveCount(0);
+    await member.getByRole('button', { name: 'ביטול', exact:true }).click();
+    await member.goto(share);
     await member.getByRole('button', { name: 'אישור הצטרפות' }).click();
     await expect(member.getByRole('button', { name: 'משק בית לבדיקת שיתוף', exact: true })).toBeVisible();
 
@@ -177,4 +181,39 @@ test('J16 account screens fit a narrow viewport, with keyboard focus and dark th
     const result = await new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
     expect(result.violations.map(row => row.id)).toEqual([]);
   }
+});
+
+test('HH-T02/09 lost creation receipt retries one home and the last owner cannot abandon it', async ({page}) => {
+  test.skip(!isolated, 'Requires Auth and Firestore emulators.');
+  await register(page, 'home-retry');
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    let dropped = false;
+    window.fetch = async (url, init) => {
+      const result = await original(url, init);
+      if (!dropped && String(url).endsWith(':commit') && result.ok && String(init?.body).includes('בית יחיד לבדיקת אישור')) {
+        dropped = true;
+        throw new TypeError('lost commit receipt');
+      }
+      return result;
+    };
+  });
+  await page.goto('/account/household');
+  const name = 'בית יחיד לבדיקת אישור';
+  await page.getByLabel('שם משק הבית').fill(name);
+  const create = page.getByRole('button', {name: 'יצירת משק בית'});
+  await create.click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await create.click();
+  await expect(page.getByRole('button', {name, exact:true})).toBeVisible();
+  const url = page.url();
+  await page.getByRole('button', {name:'יציאה ממשק הבית'}).click();
+  await expect(page.getByText(/לפני היציאה יש להעביר/)).toBeVisible();
+  await expect(page.getByRole('button', {name:'אישור יציאה'})).toHaveCount(0);
+  await page.getByRole('button', {name:'בחירת משק בית'}).click();
+  await expect(page.getByRole('heading', {name:'משקי הבית שלי'})).toBeVisible();
+  const homes = page.getByRole('button', {name:new RegExp(name)});
+  await expect(homes).toHaveCount(1);
+  await homes.click();
+  await expect(page).toHaveURL(url);
 });

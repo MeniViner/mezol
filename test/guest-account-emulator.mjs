@@ -186,9 +186,31 @@ test('real Chromium contexts recover guest transfer, suppress offline learning a
   const homeId='home-'+randomUUID(),listId='shared',sessionId='s',visitId='a';
   const bind=user=>householdClient({project,emulatorHost:firestore,getIdentity:async()=>({uid:user.localId,idToken:user.idToken})})(user.localId,homeId);
   const owner=bind(alice), member=bind(bob);
+  // A member joins with both a saved private list and an active personal shop.
+  const base=(await api('account/v1/profile',bob)).data;
+  const privateName='רשימת בוב פרטית';
+  assert.equal((await api('lists/v1/save-list',bob,{revision:base.revision,operationId:'private-save',
+    listId:'private',name:privateName,items:[{id:'milk',name:'חלב'}]})).status,200);
+  const basket={sessionId:'private-trip',revision:0,basket:{settings:{stores:[{id:'north',region:'demo'}]},
+    changes:[{id:'milk',name:'חלב',productId:null,quantity:2,unit:'package'}]}};
+  const previewTrip=await api('purchases/v1/preview',bob,basket);
+  assert.equal(previewTrip.status,200);
+  const confirmed=await api('purchases/v1/confirm',bob,{...basket,operationId:'private-start',token:previewTrip.data.token});
+  assert.equal(confirmed.status,200);
+  const privateSession='purchases/v1/session?sessionId=private-trip';
+  const beforeJoin=await api(privateSession,bob);
+  assert.equal(beforeJoin.status,200);
   await owner.createHome('קנייה משותפת');
   const invitation=await owner.invite(bob.localId,'member',new Date(Date.now()+600_000).toISOString());
   await member.accept(invitation.data.issuedAt);
+  const memberExport=(await api('account/v1/export',bob)).data;
+  assert.deepEqual(memberExport.lists.map(row=>row.name),[privateName]);
+  for (const secret of [alice.localId,alice.idToken,bob.idToken,'שבועי','emulator-only-integration'])
+    assert.ok(!JSON.stringify(memberExport).includes(secret));
+  assert.deepEqual(await api(privateSession,bob),beforeJoin);
+  assert.equal((await api(privateSession,alice)).status,404);
+  assert.equal((await api('lists/v1/list?id=private',alice)).status,404);
+  assert.deepEqual((await owner.ownedLists({size:10})).rows,[]);
   await owner.createList(listId,'בבית');
   await owner.putItem(listId,'milk',{name:'חלב',quantity:2,unit:'package',revision:0,operationId:'make-milk'});
   await owner.createSession(listId,sessionId);

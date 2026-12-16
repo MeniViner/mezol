@@ -99,7 +99,9 @@ test('scoped list access, concurrent offline picks, explicit overage and immutab
   assert.equal((await ov.read()).data.collectedLines,1);
   await ov.mutate(pick('count-two',2,2));
   await ov.mutate({kind:'close',operationId:'paid',revision:3,paidCents:1500});
-  await assert.rejects(mv.mutate(pick('late',0,2)),conflict);
+  await assert.rejects(mv.mutate(pick('late',0,1)),conflict);
+  assert.equal((await mv.pick('milk')).data.quantity,2);
+  assert.equal((await mv.read()).data.revision,4);
   assert.equal((await ov.read()).data.paidCents,1500);
   // Use the owner's authenticated document endpoint directly to exercise the stored rule boundary.
   const root='http://'+firestore+'/v1/projects/'+project+'/databases/(default)/documents/sharedHouseholds/'+home+
