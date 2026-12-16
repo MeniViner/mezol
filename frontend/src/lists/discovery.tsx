@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { chooseNeed } from '../../../sdk/client.mjs';
+import { chooseNeed, promotionCondition } from '../../../sdk/client.mjs';
 import { reportedCount, reportedManufacturer, reportedSize } from '../../../sdk/catalog-requirements.mjs';
 import { useApp, type Need } from '../app';
 import type { components } from '../contract';
@@ -734,14 +734,33 @@ export function Barcode({ target, needId, announce }: SourceList) {
 type QuoteCell = { store: S['ScopedStore']; offer?: S['Offer'] };
 const freshLabels = { fresh: 'מחיר עדכני', aging: 'מחיר דורש רענון', stale: 'מחיר ישן', future: 'זמן המקור דורש בדיקה', unknown: 'מועד מקור לא ידוע' };
 
-function OfferRow({ row, memberships }: { row: QuoteCell; memberships: S['Membership'][] }) {
+function OfferRow({ row, memberships, quote, conditional }: {
+  row: QuoteCell; memberships: S['Membership'][]; quote: Result<S['BasketReply']>; conditional: boolean;
+}) {
+  const { online } = useApp();
+  const [, tick] = useState(0);
   const { store, offer } = row;
   const listed = offer?.price_status === 'listed' && offer.line_total_cents != null;
   const freshness = offer?.freshness.status || 'unknown';
   const stamp = toDate(offer?.freshness.source_timestamp);
-  const promo = offer?.promotions.find(entry => entry.eligibility === 'eligible' || entry.eligibility === 'club_quote' ||
-    entry.eligibility === 'membership_required' || entry.eligibility === 'basket_requirement');
+  const now = Date.now();
+  const deadline = Date.parse(quote.at) + 300001;
+  const boundary = Math.min(deadline, ...(offer?.promotions ?? []).flatMap(p =>
+    [Date.parse(p.starts_at ?? ''), Date.parse(p.ends_at ?? '')].filter(t => t > now)));
+  useEffect(() => {
+    if (!Number.isFinite(boundary) || boundary <= Date.now()) return;
+    const timer = setTimeout(() => tick(n => n + 1), boundary - Date.now() + 1);
+    return () => clearTimeout(timer);
+  }, [boundary]);
   const retailer = retailerForStore(store.id, store.gln);
+  const clubs = memberships.filter(m => m.retailerId === retailer && m.membershipState === 'declared').map(m => m.clubId);
+  const evaluated = online ? promotionCondition(quote, quote.lines[0]?.product_id, store.id, {clubIds:clubs, now}) : null;
+  const unknownClub = offer?.promotions.some(p => p.eligibility === 'club_quote' &&
+    !memberships.some(m => m.retailerId === retailer && m.clubId === p.club_id && m.membershipState !== 'unknown'));
+  const condition = evaluated?.state === 'true' ? 'true' : unknownClub ? 'unknown' : evaluated?.state ?? 'unknown';
+  const promo = offer?.promotions.find(entry => entry.id === evaluated?.promotion_id) ??
+    offer?.promotions.find(entry => entry.eligibility === 'eligible' || entry.eligibility === 'club_quote' ||
+    entry.eligibility === 'membership_required' || entry.eligibility === 'basket_requirement');
   const matching = promo?.club_id && promo.club_id !== '0' && retailer
     ? memberships.find(member => member.clubId === promo.club_id && member.retailerId === retailer)
     : undefined;
@@ -751,13 +770,15 @@ function OfferRow({ row, memberships }: { row: QuoteCell; memberships: S['Member
         {listed && <span className={'mz-tag ' + (freshness === 'fresh' ? 'mz-tag-green' : 'mz-tag-amber')}>{freshLabels[freshness]}</span>}
       </div>
       {stamp && <small className="subtle">מקור {stamp}</small>}
-      {promo && <details><summary className="mz-promo-label">{promo.eligibility === 'eligible' ? 'יש הצעת מבצע' : 'יש מבצע מותנה'}</summary>
+      {conditional && <small>{condition === 'true' ? 'התנאי מתקיים לכמות שנבחרה' :
+        condition === 'false' ? 'אין מבצע מתאים לכמות שנבחרה' : 'אין אימות לתנאי המבצע'}</small>}
+      {promo && <details><summary className="mz-promo-label">{condition === 'true' && promo.eligibility === 'eligible' ? 'יש הצעת מבצע' : 'יש מבצע מותנה'}</summary>
         <div className="mz-list-stack-4">
           {promo.description && <span>{promo.description}</span>}
-          {promo.eligibility === 'eligible' && promo.offer_total_cents !== null && freshness === 'fresh' &&
+          {condition === 'true' && promo.eligibility === 'eligible' && promo.offer_total_cents !== null && freshness === 'fresh' &&
             <span>אומדן מבצע לכמות שנבחרה <Money cents={promo.offer_total_cents} /></span>}
           {promo.eligibility !== 'eligible' && <>
-            {promo.eligibility === 'club_quote' && promo.offer_total_cents !== null && freshness === 'fresh' &&
+            {condition === 'true' && promo.eligibility === 'club_quote' && promo.offer_total_cents !== null && freshness === 'fresh' &&
               <span>אומדן מותנה לזכאים <Money cents={promo.offer_total_cents} /></span>}
             <small className="subtle">{matching?.membershipState === 'declared'
               ? 'הצהרתם על חברות במועדון. עדיין צריך לבדוק את תנאי הזכאות בקנייה.'
@@ -765,6 +786,7 @@ function OfferRow({ row, memberships }: { row: QuoteCell; memberships: S['Member
           </>}
         </div>
       </details>}
+      {promo && !conditional && condition === 'unknown' && <small className="subtle">תנאי המבצע לא אומתו. מוצג מחיר המחירון.</small>}
       {!listed && <small className="subtle">לא נמצא מחיר לכמות ולאריזה שנבחרו בסניף.</small>}
     </div>
     <div className="mz-list-stack-4 mz-price-cell">
@@ -798,7 +820,7 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
   const area = useArea(initialScope, params.has('stores') ? (params.get('stores') || '').split(',').filter(Boolean) : undefined);
   const navigate = useNavigate();
   const [productResult, setProductResult] = useState<Result<ProductReply>>();
-  const [loyalty, setLoyalty] = useState<{ scope: string; memberships: S['Membership'][] }>();
+  const [loyalty, setLoyalty] = useState<{ scope: string; quote: Result<S['BasketReply']>; memberships: S['Membership'][] }>();
   const product = productResult?.product ?? undefined;
   const [quote, setQuote] = useState<Result<S['BasketReply']>>();
   const [amount, setAmount] = useState<string | null>(null);
@@ -842,12 +864,22 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
     if (!signedIn || !scope || !online || !quote?.lines.some(line =>
       Object.values(line.stores).some(offer => offer.promotions.some(promo => promo.club_id && promo.club_id !== '0')))) return;
     const controller = new AbortController();
-    void readPolicy(api, scope, draft?.id, controller.signal).then(policy => {
-      if (!controller.signal.aborted) setLoyalty({ scope, memberships: policy.memberships });
-    }).catch(() => {
-      if (!controller.signal.aborted) setLoyalty(undefined);
-    });
-    return () => controller.abort();
+    let request = 0;
+    const refresh = () => {
+      const current = ++request;
+      setLoyalty(undefined);
+      void readPolicy(api, scope, draft?.id, controller.signal).then(policy => {
+        if (!controller.signal.aborted && current === request) {
+          setLoyalty({ scope, quote, memberships: policy.memberships });
+        }
+      }).catch(() => { /* Unknown membership does not qualify. */ });
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', refresh);
+    };
   }, [api, draft?.id, online, quote, scope, signedIn]);
 
   useEffect(() => {
@@ -1011,7 +1043,7 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
         <Icon name="storefront" /><span className="grow">בחירת סניפים{area.selected.length ? ' · ' + area.selected.length + ' סניפים' : ''}</span><Icon name="expand_more" />
       </Button>
       {quote && <Section title="הצעות בסניפים">
-        <div className="mz-item-list">{rows.map(row => <OfferRow key={row.store.id} row={row} memberships={online && loyalty?.scope === scope ? loyalty.memberships : []} />)}</div>
+        <div className="mz-item-list">{rows.map(row => <OfferRow key={row.store.id} row={row} quote={quote} conditional={oldIntent?.condition === 'promotion'} memberships={online && signedIn && loyalty?.quote === quote && loyalty.scope === scope ? loyalty.memberships : []} />)}</div>
         <small className="subtle">המחירים מבוססים על מחירוני הסניפים. מלאי פיזי בסניף לא ידוע.</small>
       </Section>}
       {product && area.selected.length > 0 && <div className="mz-choice-row">
@@ -1037,7 +1069,8 @@ export function ProductDetails({ id, target, needId, announce }: SourceList & { 
           {needId ? 'בחירת המוצר וכמות' : 'הוספה לרשימה'} ({validAmount ? numericAmount : '…'} {unit === 'kg' ? 'ק״ג' : 'אריזות'})
         </Button>
       </div>}
-      {oldIntent?.condition && <Notice tone="warning">לפני בחירת מוצר לצורך מותנה, צריך לבדוק את התנאי ברשימה.</Notice>}
+      {oldIntent?.condition && <Notice tone="warning">לפני בחירת מוצר לצורך מותנה, צריך לבדוק את התנאי ברשימה.
+        <ButtonLink tone="secondary" to={targetPath('/clarify', target)}>חזרה לבדיקת התנאי</ButtonLink></Notice>}
     </Page>
     {picker && <StorePicker area={area} close={() => setPicker(false)} />}
     {identity && product && <Sheet title="פרטי זיהוי" onClose={() => setIdentity(false)}>

@@ -383,6 +383,7 @@ export function Clarifications({ target }: { target?: string }) {
               <span className="subtle">{readIntent(row)?.condition ? (readIntent(row).status === 'deferred' ? 'התנאי נדחה או אינו מתקיים. מחוץ לתוכנית.' : readIntent(row).condition === 'promotion' ? 'הצורך מותנה, ונדרש מידע על המבצע לפני השוואה.' : 'התנאי לא אומת. מחוץ לתוכנית.') : 'לבחור אריזה מדויקת או להשאיר את הבחירה להמשך?'}</span>
             </div>
             <div className="mz-choice-row">
+              {readIntent(row)?.condition === 'promotion' && <ButtonLink tone="secondary" to={targetPath('/search', destination?.id, { q: row.name, need: row.id })}>בדיקת מבצעים בסניפים</ButtonLink>}
               {!readIntent(row)?.condition && <ButtonLink tone="secondary" to={targetPath('/search', destination?.id, { q: row.name, need: row.id })}>חיפוש מוצר</ButtonLink>}
               {!readIntent(row)?.condition && !readIntent(row)?.reference && <Button tone="secondary" disabled={write.busy} onClick={() => decide(row, 'flexible')}>גמיש</Button>}
               {readIntent(row)?.condition && readIntent(row).action === 'add' && <Button tone="secondary" disabled={write.busy} onClick={() => setReview(row)}>בדקתי שהתנאי מתקיים</Button>}
