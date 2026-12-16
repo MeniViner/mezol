@@ -8,6 +8,7 @@ const numbers = new Map(
     שני: 2,
     שתי: 2,
     שניים: 2,
+    שתיים: 2,
     שלוש: 3,
     שלושה: 3,
     ארבע: 4,
@@ -17,8 +18,11 @@ const numbers = new Map(
     שש: 6,
     שישה: 6,
     שבע: 7,
+    שבעה: 7,
     שמונה: 8,
     תשע: 9,
+    תשעה: 9,
+    עשרה: 10,
     עשר: 10,
     חצי: 0.5,
     רבע: 0.25
@@ -77,6 +81,7 @@ function word(text) {
 function amount(text) {
   if (numbers.has(text)) return numbers.get(text);
   if (text === '1/2') return 0.5;
+  if (text === '3/4') return 0.75;
   if (text === '1/4') return 0.25;
   return /^\d+(?:[.,]\d{1,3})?$/u.test(text) ? Number(text.replace(',', '.')) : null;
 }
@@ -87,6 +92,11 @@ function pieces(text) {
       const result = [];
       for (const clause of part.trim().split(/\s+(?=ו\S)/u)) {
         if (!result.length) result.push(clause);
+        // In "קילו וחצי עגבניות" the conjunction belongs to the
+        // measurement. Keep the original wording in intent.raw.
+        else if (/^ו(?:חצי|רבע)\s/u.test(clause) &&
+          /^(?:(?:\d+|שני|שתי|שלושה|שלוש)\s+)?(?:קילו|ק["״]?ג|ליטר|ליטרים)$/u.test(result.at(-1)))
+          result[result.length - 1] += ' ' + clause;
         else if (startsItem.test(clause.slice(1).replace(/^(?:[0-9]+|שני|שתי|שניים|שתיים|שלוש|שלושה|ארבע|ארבעה|חצי)\s+(?:(?:ליטר|קילו|ק״ג|גרם|חבילות|בקבוקי|בקבוקים)\s+)?/u, ''))) result.push(clause.slice(1));
         else result[result.length - 1] += ' ' + clause;
       }
@@ -192,6 +202,7 @@ function parseLine(raw) {
     approximate = true;
     name = name.replace(/(?:^|\s)בערך(?=\s|$)|(?:^|\s)כ[-־](?=\d)/u, ' ').trim();
   }
+  name = name.replace(/^שלושת רבעי (?=קילו|ק["״]?ג|ליטר)/u, '3/4 ');
   const words = name.split(/\s+/u);
   let quantity = 1,
     unit = 'piece',
@@ -226,6 +237,10 @@ function parseLine(raw) {
         if (n !== null) words.pop();
       }
     }
+  }
+  if (['kg', 'l'].includes(unit) && words.length > 1 && Number.isInteger(quantity) &&
+      ['וחצי', 'ורבע'].includes(words[0])) {
+    quantity += words.shift() === 'וחצי' ? 0.5 : 0.25;
   }
   if (
     quantity <= 0 ||

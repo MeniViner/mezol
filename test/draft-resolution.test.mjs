@@ -148,3 +148,12 @@ test('chickpeas do not imply prepared hummus dip', async () => {
   const explicit = await proposeDraft(rows('חומוס גרגרים בטבילה'), catalog(products), ['region'], []);
   assert.equal(explicit[0]?.product.id, products[0].id);
 });
+
+test('Hebrew mixed measurements remain one need and retain the source phrase', () => {
+  const needs = rows('קילו וחצי עגבניות, שני ליטרים ורבע חלב, שלושת רבעי קילו עוף, שתיים חבילות פסטה, חלב וחצי קילו תפוחים');
+  assert.deepEqual(needs.map(({name, quantity, unit}) => [name, quantity, unit]), [
+    ['עגבניות', 1.5, 'kg'], ['חלב', 2.25, 'l'], ['עוף', 0.75, 'kg'],
+    ['פסטה', 2, 'package'], ['חלב', 1, 'piece'], ['תפוחים', 0.5, 'kg'],
+  ]);
+  assert.equal(needs[0].intent.raw, 'קילו וחצי עגבניות');
+});
