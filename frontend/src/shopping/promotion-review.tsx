@@ -8,6 +8,8 @@ type Adjustment = {
   id: string;
   storeId: string;
   sourceRef?: string;
+  thresholdCents?: number;
+  qualifyingCents?: number;
   shortfallCents?: number;
   missingPackages?: { productId: string; packages: number }[];
 };
@@ -15,7 +17,7 @@ type PublishedPromotion = { id: string; endsAt: string; validThrough?: number | 
 type Transfer = {
   promotionId: string; row: Line; storeId: string; quantity: number;
 };
-type Reason = { id: string; label: string; text: string; source?: string };
+type Reason = { id: string; label: string; text: string; shortfallCents?: number; source?: string };
 const amount = (estimate: Estimate) => estimate.lines ? estimate.totalCents ?? estimate.knownSubtotalCents : null;
 
 function readAdjustments(estimate: Estimate, storeId: string) {
@@ -61,6 +63,9 @@ export function promotionChanges(session: Session, visit: Visit, now: number) {
     reasons.set(adjustment.id, {
       id: adjustment.id, label: 'תנאי המבצע טרם מתקיימים',
       text: threshold ? 'הסכום של הפריטים המזכים עדיין מתחת לסף.' : 'חלק מהאריזות הדרושות למבצע חסרות.',
+      ...(threshold && Number.isSafeInteger(adjustment.qualifyingCents) && adjustment.qualifyingCents! >= 0 &&
+        Number.isSafeInteger(adjustment.thresholdCents) && adjustment.thresholdCents! - adjustment.qualifyingCents! === shortfall &&
+        { shortfallCents: shortfall }),
       ...(typeof adjustment.sourceRef === 'string' && { source: adjustment.sourceRef }),
     });
   }
@@ -117,7 +122,7 @@ export function PromotionReview({ session, visit, busy, onTransfer }: {
     };
   }, [boundary, now]);
   const { reasons, transfers } = promotionChanges(session, visit, now);
-  const identity = JSON.stringify([session.sessionId, session.revision, visit.storeId, reasons.map(row => [row.id, row.text])]);
+  const identity = JSON.stringify([session.sessionId, session.revision, visit.storeId, reasons.map(row => [row.id, row.text, row.shortfallCents])]);
   if (!reasons.length || accepted === identity) return null;
   return <>
     <Notice tone="warning">
@@ -130,6 +135,7 @@ export function PromotionReview({ session, visit, busy, onTransfer }: {
         {reasons.map(row => <div key={row.id}>
           <strong>{row.label}</strong>
           <p>{row.text}</p>
+          {row.shortfallCents != null && <p>חסרים לסף המבצע <Money cents={row.shortfallCents}/></p>}
           {row.source && <p className="subtle">מקור · {row.source}</p>}
         </div>)}
         <div className="shopping-paper">

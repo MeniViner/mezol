@@ -65,3 +65,17 @@ it('rechecks source freshness independently of campaign end and keeps eligibilit
   expect(promotionChanges(session, visit, now + 9000).reasons[0].text).toContain('הסתיים');
   expect(nextPromotionBoundary(session, 'previous', now)).toBe(Infinity);
 });
+
+it('EX-08 distinguishes a verified ₪15 threshold gap from a ₪5 estimate change', () => {
+  const session = trip([line('food', 'current', 1)]);
+  session.totals.original = total(18000);
+  const review = (qualifyingCents: number) => {
+    const visit = { storeId:'current', allocatedNeeds:2, fullyCollectedNeeds:1,
+      cart:{ ...total(18500), basketAdjustments:[{ id:'threshold', storeId:'current', thresholdCents:20000, qualifyingCents, shortfallCents:1500 }] } };
+    return promotionChanges(session,visit,Date.now());
+  };
+  expect(review(18500).reasons[0].shortfallCents).toBe(1500);
+  expect(review(17000).reasons[0].shortfallCents).toBeUndefined();
+  expect(review(18500).transfers).toEqual([]);
+  expect(session.totals.original.totalCents).toBe(18000);
+});
