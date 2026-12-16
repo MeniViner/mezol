@@ -113,6 +113,15 @@ def link_witnesses(db, release_id, gtin):
 
 
 def summary(db, release_id):
+    # Count raw count coverage before conflict isolation. A quarantined
+    # record may ALSO lack a pack count, so decision counts cannot tell
+    # which retailers can supply evidence for exact price comparisons.
+    coverage = {gln: {"offers": total, "reported_counts": reported,
+                      "single_packs": singles} for gln, total, reported, singles in db.execute("""
+        SELECT retailer_gln, COUNT(*), COUNT(json_extract(facts,'$.pack_count')),
+               SUM(CASE WHEN json_extract(facts,'$.pack_count')=1 THEN 1 ELSE 0 END)
+        FROM aliases_v1 JOIN stores_v1 USING (release_id, store_id)
+        WHERE release_id=? GROUP BY retailer_gln""", (release_id,))}
     conflicts = dict(db.execute("""SELECT reasons, SUM(offers) FROM conflicts_v1
                                    WHERE release_id=? GROUP BY reasons""", (release_id,)))
     groups, offers = db.execute("""SELECT COUNT(DISTINCT gtin),COUNT(*) FROM witnesses_v1
@@ -129,7 +138,7 @@ def summary(db, release_id):
     ) SELECT COALESCE(SUM(pairs), 0), COUNT(*) FROM (
         SELECT (SUM(n)*SUM(n)-SUM(n*n))/2 AS pairs FROM sizes GROUP BY gtin HAVING COUNT(*)>1
     )""", (release_id,)).fetchone()
-    return {"conflicting_cross_retailer_pairs": pairs, "conflicting_cross_retailer_gtins": codes,
+    return {"count_coverage": coverage, "conflicting_cross_retailer_pairs": pairs, "conflicting_cross_retailer_gtins": codes,
             "conflict_offers": conflicts, "exact_cross_retailer_groups": exact,
             "review_groups": groups, "review_offers": offers}
 

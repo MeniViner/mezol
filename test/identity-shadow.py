@@ -181,6 +181,27 @@ class IdentityTest(unittest.TestCase):
         with self.assertRaises(IntegrityError):
             backfill(self.db, "e" * 64, [row(1, retailer_gln="9900000000099")])
 
+    def test_source_bound_catalog_and_unreported_count_conflict(self):
+        records = [row(1, brand="מותג", attributes={"fat": "3%"}, manufacturer='מחלבה בע"מ.'),
+                   row(2, quantity_in_package=None, quantity_in_package_raw="לא ידוע",
+                       name="חלב3%500מ״ל.", identity_confidence="store_scoped")]
+        self.assertEqual(backfill(self.db, RELEASE, records), {"conflict": 2})
+        report = summary(self.db, RELEASE)
+        self.assertEqual(report["conflict_offers"], {"printed_size": 2})
+        for alias, (_, store, source, product, offer) in zip(self.aliases(), records):
+            self.assertEqual(alias["gtin"], CODE)
+            self.assertEqual(alias["store_id"], store)
+            self.assertEqual(alias["retailer_sku"], offer["retailer_item_code"])
+            self.assertEqual(json.loads(alias["raw_offer"])["provenance"], offer["provenance"])
+            self.assertIsNone(alias["canonical_id"])
+            facts = json.loads(alias["facts"])
+            self.assertEqual(facts["manufacturer"], "מחלבה")
+            self.assertEqual(facts["brand"], product.get("brand"))
+            self.assertEqual(facts["attributes"], product.get("attributes"))
+            self.assertEqual(facts["package_size"], {"quantity": "1000", "unit": "ml"})
+            self.assertEqual(report["count_coverage"][source["gln"]]["reported_counts"],
+                             int(product["quantity_in_package"] is not None))
+
     def test_printed_pack_conflict_blocks_legacy_join(self):
         product = row(1)[3]
         for title in ("חלב 3% (500 מ״ל)", "חלב 3% רביעייה", "חלב 3% 4 איקס 250"):

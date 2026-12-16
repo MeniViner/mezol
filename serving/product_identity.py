@@ -9,10 +9,10 @@ from serving import model
 
 UNKNOWN = {"", "unknown", "לא ידוע", "לא ידועה", "לא צוין", "ללא מידע"}
 REGULATED = re.compile(r"(?:(?:ה?פריט|ה?מוצר|ה?מחיר) )?בפיקוח(?: מחירים)?")
-COMPANY = re.compile(r'\s+בע["״]?מ$')
+COMPANY = re.compile(r'\s+בע["״]?מ\.?$')
 MULTIPLE = re.compile(r"\d\s*(?:[x×*]|איקס)\s*\d|מארז|שישיי?ה|רביעיי?ה|שלישיי?ה|זוגייה", re.I)
 PERCENT = re.compile(r"(?<!\d)([0-9]{1,3}(?:[.,][0-9]+)?)\s*%")
-PRINTED_SIZE = re.compile(r"""(?:^|[\s(])([0-9]+(?:[.,][0-9]+)?)\s*([a-zא-ת"׳״']+)(?=[\s),;]|$)""", re.I)
+PRINTED_SIZE = re.compile(r"""(?<![\d.,])([0-9]+(?:[.,][0-9]+)?)\s*([a-zא-ת"׳״']+)(?=[\s),;.]|$)""", re.I)
 UNIT_ALIASES = {"ליטרים": "ליטר", "גרמים": "גרם", "יחי": "יחידה"}
 
 
@@ -127,16 +127,18 @@ def identity_facts(product, offer):
     # count nor treat it as total commercial net content.
     name = product.get("name") or ""
     single = product.get("weighted") is False and count == 1 and not MULTIPLE.search(name)
-    contradiction = single and title_conflict(name, size)
+    # A missing count cannot erase a contradictory printed size. Keep
+    # multipacks separate because their printed amount may be per item.
+    contradiction = (count in (None, 1) and not MULTIPLE.search(name) and title_conflict(name, size))
     net = size if single and not contradiction else None
     if not gtin:
         reason = "scoped"
     elif not size:
         reason = "unknown_size"
-    elif not count:
-        reason = "unknown_count"
     elif contradiction:
         reason = "conflict"
+    elif not count:
+        reason = "unknown_count"
     elif not net:
         reason = "ambiguous_package"
     elif product.get("identity_confidence") != "gtin_package_reported" or not text(name):
