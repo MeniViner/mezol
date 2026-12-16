@@ -118,6 +118,9 @@ class DecodedEngine(Engine):
         return value
 
     def _remember(self, key, value):
+        previous = self.decoded.pop(key, None)
+        if previous is not None:
+            self.cached_bytes -= previous[1]
         size = retained_bytes(value) + retained_bytes(key) + 128
         if size <= CACHE_BYTES:
             while self.decoded and (self.cached_bytes + size > CACHE_BYTES or len(self.decoded) >= CACHE_OBJECTS):
@@ -129,7 +132,7 @@ class DecodedEngine(Engine):
     def _selected_records(self, path, ids, project=None, *, partition=None):
         found, pending = {}, []
         file = (partition, path) if partition else path
-        for ident in ids:
+        for ident in dict.fromkeys(ids):
             key = (file, ident)
             if key in self.decoded:
                 self.decoded.move_to_end(key)
@@ -248,7 +251,15 @@ class RegionalEngine(DecodedEngine):
             self.history_selection = None
 
     def _partition(self, key, path):
-        return self._decoded((key, path), lambda: self.reader.read_partition(key, path), True)
+        # Optional catalog buckets are sparse in small regional partitions.
+        # Cache a confirmed miss only within the immutable pin. Read errors
+        # propagate, and required price and store objects never use this path
+        # for negative caching.
+        cache_key = (key, path)
+        value = self._decoded(cache_key, lambda: self.reader.read_partition(key, path), True)
+        if value is None and cache_key not in self.decoded and CATALOG.fullmatch(path):
+            self._remember(cache_key, None)
+        return value
 
     def _catalog(self, path, kind):
         found = {}

@@ -61,6 +61,32 @@ class IdentityTest(unittest.TestCase):
     def aliases(self, release=RELEASE):
         return self.db.execute("SELECT * FROM aliases_v1 WHERE release_id=? ORDER BY store_id", (release,)).fetchall()
 
+    def test_sparse_catalog_misses_are_bounded_and_release_local(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            a = write_partition(root / "a", row(1))
+            reader = RegionalReader(root / "a" / model.MANIFEST, RELEASE)
+            engine = RegionalEngine(MeteredReader(reader))
+            engine.pin({"a": a})
+            calls = []
+            def missing(key, path):
+                calls.append(path)
+                if len(calls) == 1:
+                    raise OSError("transient")
+                return None
+            reader.read_partition = missing
+            path = model.catalog_path("search", 255)
+            with self.assertRaises(OSError):
+                engine._partition("a", path)
+            for _ in range(1000):
+                self.assertIsNone(engine._partition("a", path))
+            self.assertEqual(len(calls), 2)
+            for i in range(256):
+                engine._partition("a", model.catalog_path("search", i))
+            self.assertLessEqual(len(engine.decoded), 192)
+            self.assertEqual(engine.cached_bytes, sum(v[1] for v in engine.decoded.values()))
+            self.assertLessEqual(engine.cached_bytes, 6_000_000)
+
     def test_description_veto_and_release_bound_pair_metrics(self):
         for i, name in enumerate(("חלב 3% ללא לקטוז", "חמאה 3%")):
             records = [row(1), row(2, name=name)]
