@@ -7,7 +7,7 @@ import { commercialLines, groupNeeds, moneyInput } from './model';
 import type { Comparison, Need, Session, Store } from './model';
 import { excludedStores, readPolicy, reviewRequiredPreferences, scopedComparison, type Policy } from './preferences';
 
-type Settings = { max: number; charges: string; verifiedTerms: boolean; applyLoyalty: boolean };
+type Settings = { max: number; charges: string; verifiedTerms: boolean; applyLoyalty: boolean; loyaltyRevision?: number };
 type Selection = { exception?: { revision: number; ids: string[] }; settings: Settings; regions: string[]; stores: string[] | null };
 type Availability = components['schemas']['RetailerPartitionAvailability'];
 type Directory = { release: string; stores: Store[]; unresolved: number; cursor: string | null; coverageNotice: string };
@@ -165,7 +165,10 @@ export function usePlanningQuote({ active, enabled = true, directoryOnly = false
   const cachedContext = useRef<PricingContext | undefined>(undefined);
   const visible = context?.key === contextKey ? context : undefined;
   const selectedStores = chosenStores(visible?.directory ?? null, selection, visible?.policy ?? null, active?.receipts.map(receipt => receipt.storeId) ?? [], preferredStores);
-  const settings = selection.settings;
+  // Never reuse an earlier opt-in for a changed account or branch set.
+  const settings = selection.settings.applyLoyalty &&
+    (!visible?.policy || selection.settings.loyaltyRevision !== visible.policy.revision)
+    ? { ...selection.settings, applyLoyalty: false } : selection.settings;
   const max = mode === 'convenience' ? 1 : settings.max;
   const draftId = draft?.id;
   const items = useMemo(() => remaining ? remaining.lines.map(asChange) : (draft?.items ?? []).filter(row => !pendingCondition(row)).map(fromDraft), [remaining, draft?.items]);
@@ -308,11 +311,11 @@ export function usePlanningQuote({ active, enabled = true, directoryOnly = false
     error, loading: Boolean(eligible && online && items.length && (request?.key !== requestKey || request.busy)),
     stale, grouped, retry, retryAfterSeconds: Math.max(0, Math.ceil((retryAfter - clock) / 1000)),
     setSettings: (settings: Settings) => update({ settings }),
-    setRegions: (regions: string[]) => update({ regions, stores: null, exception: undefined }),
+    setRegions: (regions: string[]) => update({ regions, stores: null, exception: undefined, settings: {...settings, applyLoyalty:false} }),
     setStores: (stores: string[]) => {
       const policy = visible?.policy;
       const ids = excludedStores(policy).filter(id => stores.includes(id));
-      update({ stores, exception: contextId && policy && ids.length ? { revision: policy.revision, ids } : undefined });
+      update({ stores, settings: {...settings, applyLoyalty:false}, exception: contextId && policy && ids.length ? { revision: policy.revision, ids } : undefined });
     },
     moreStores,
   };

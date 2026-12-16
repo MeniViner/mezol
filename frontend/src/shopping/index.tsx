@@ -14,7 +14,7 @@ import {
 } from './journal';
 import { aggregateEstimate, commercialLines, groupNeeds, guestPlan, planBasket, unpriced } from './model';
 import type { Basket, Comparison, History, Line, Need, Review, Session, SessionCommand } from './model';
-import { excludedStores, readPolicy, reviewRequiredPreferences } from './preferences';
+import { checkPriorMemberships, excludedStores, readPolicy, reviewRequiredPreferences } from './preferences';
 import './shopping.css';
 
 type Amendment = { review: Review; basket: Basket; revision: number; id: string; policyRevision?: number };
@@ -546,6 +546,7 @@ export default function ShoppingFeature() {
       if (identity) {
         if (!scope) throw new Error('יש לאמת את החשבון לפני סקירת היתרה.');
         const policy = await readPolicy(api, scope, draft?.id);
+        checkPriorMemberships(policy, remaining.settings.clubMemberships);
         if (remaining.settings.stores.some(value => excludedStores(policy).includes(value.id)))
           throw new Error('סניף בתוכנית מוחרג כעת. יש לסקור סניפים מחדש בתכנון היתרה.');
         const needs = open.map(need => need.id === row.id ? { ...need, ...change } : need);
@@ -594,6 +595,7 @@ export default function ShoppingFeature() {
         if (!online || !scope) throw new Error('אפשר להוסיף לקנייה בחשבון אחרי חיבור מחדש.');
         const policy = await readPolicy(api, scope, draft?.id);
         policyRevision = policy.revision;
+        checkPriorMemberships(policy, session.remaining.settings.clubMemberships);
         if (session.remaining.settings.stores.some(value => excludedStores(policy).includes(value.id)))
           throw new Error('סניף בתוכנית מוחרג כעת. יש לסקור סניפים מחדש בתכנון היתרה.');
         const shoppingRegions = [...new Set(session.remaining.settings.stores.map(value => value.region))];

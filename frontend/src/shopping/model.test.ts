@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { aggregateEstimate, commercialLines, groupNeeds, guestPlan, moneyInput, unpriced } from './model';
 import { readGuest, scopedLines, writeGuest, type Device } from './journal';
-import { reviewRequiredPreferences, scopedComparison, type Policy } from './preferences';
+import { checkPriorMemberships, reviewRequiredPreferences, scopedComparison, type Policy } from './preferences';
 import type { Api } from '../api';
 import type { Need, Plan } from './model';
 
@@ -134,4 +134,17 @@ test('grouped guest lines preserve whole agorot without sharing a conditional di
   } as import('./model').Route);
   expect(plan(999).lines.map(line => line.estimateCents)).toEqual([500,499]);
   expect(plan(899).lines.map(line => line.estimateCents)).toEqual([null,null]);
+});
+
+test('replanning never carries a revoked club or another chain into the remaining visit', () => {
+  const policy: Policy = {scope:'owner',revision:3,consentRevision:1,contextRef:null,preferences:[],stores:[],
+    memberships:[{retailerId:'7290027600007',clubId:'11',membershipState:'declared'}]};
+  const saved = [{storeId:'mezol:store:v1:7290027600007:2:14',clubId:'11'}];
+  expect(() => checkPriorMemberships(policy,saved)).not.toThrow();
+  expect(() => checkPriorMemberships(policy,[{...saved[0],storeId:'mezol:store:v1:7290058140886:1:56'}])).toThrow();
+  for (const state of ['unknown','notDeclared'] as const) {
+    policy.memberships[0].membershipState = state;
+    expect(() => checkPriorMemberships(policy,saved)).toThrow(/יתרת הקנייה/);
+  }
+  expect(() => checkPriorMemberships(policy,[])).not.toThrow();
 });

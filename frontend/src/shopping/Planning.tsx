@@ -463,7 +463,7 @@ export default function Planning({ page, session, onConfirm, waiting, remoteNoti
           <label className="shopping-check-label"><input type="checkbox" checked={settings.verifiedTerms}
             onChange={event => quote.setSettings({ ...settings, verifiedTerms: event.target.checked })}/> לכלול מבצעים ציבוריים מאומתים</label>
           <label className="shopping-check-label"><input type="checkbox" checked={settings.applyLoyalty && declaredMemberships.length > 0}
-            disabled={!declaredMemberships.length} onChange={event => quote.setSettings({ ...settings, applyLoyalty: event.target.checked })}/>
+            disabled={!declaredMemberships.length} onChange={event => quote.setSettings({ ...settings, applyLoyalty: event.target.checked, loyaltyRevision: policy?.revision })}/>
             לבדוק מבצעים לפי החברות שהצהרתי עליה</label>
           <p className="subtle">{declaredMemberships.length ? 'התנאים נבדקים בסקירה לחשבון, לפי הסניף והכמות. התשלום הסופי נקבע בקופה.'
             : 'לא נמצאה חברות מוצהרת שמתאימה לסניפים שנבחרו.'}</p>

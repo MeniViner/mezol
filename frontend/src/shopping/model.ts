@@ -66,7 +66,7 @@ export type Comparison = {
 };
 export type RouteKey = 'recommended' | 'best_complete_single' | 'best_complete_split' | { storeId: string } | { stopCount: number };
 export type Basket = {
-  settings?: { stores: {id: string; region: string}[]; maxStops: number; extraStopCents: number };
+  settings?: { clubMemberships?: {storeId:string; clubId:string}[]; stores: {id: string; region: string}[]; maxStops: number; extraStopCents: number };
   changes?: Need[];
   priceMode?: 'list_only';
   storeOrder?: string[];

@@ -24,6 +24,16 @@ export async function readPolicy(api: Api, scope: string, contextRef?: string, s
   }
   return policy;
 }
+export function checkPriorMemberships(policy: Policy, saved: {storeId:string; clubId:string}[] = []) {
+  for (const {storeId, clubId} of saved) {
+    const chain = storeId.match(/^mezol:store:v1:([0-9]{13}):/)?.[1];
+    if (!chain || clubId === '0' || !policy.memberships.some(entry =>
+      entry.retailerId === chain && entry.clubId === clubId && entry.membershipState === 'declared')) {
+      throw new Error('החברות במועדון השתנתה. יש לסקור את יתרת הקנייה לפני עדכון ההטבות.');
+    }
+  }
+}
+
 export const excludedStores = (policy?: Policy | null) => policy?.stores.filter(row => row.role === 'excluded').map(row => row.storeId) ?? [];
 const normalized = (value: string) => value.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu, ' ');
 
