@@ -310,3 +310,35 @@ test('J08 visit preferences save department order and release an opted-in wake l
   await page.getByRole('link', { name: 'סיום בסניף', exact: true }).click();
   await expect.poll(events).toEqual(['locked', 'vibrated', 'released']);
 });
+
+test('SH-07 unclassified item moves without drag and survives offline reload without device APIs', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    for (const key of ['wakeLock','vibrate']) Object.defineProperty(navigator,key,{value:undefined});
+  });
+  const button = (name:string) => page.getByRole('button',{name,exact:true});
+  await page.goto('/add');
+  await page.getByRole('textbox',{name:'מה צריך לקנות?'}).fill('לחם ביתי\nמטליות מטבח');
+  await button('סקירת רשימת המוצרים').click();
+  await button('הוספת 2 פריטים לרשימה').click();
+  await expect(page.locator('.mz-item-row')).toHaveCount(2);
+  await page.goto('/compare');
+  await startManual(page);
+  await button('אפשרויות קנייה').click();
+  await expect(button('שמירת המסך דולק')).toHaveCount(0);
+  await expect(button('רטט קצר אחרי איסוף')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  const menu = button('פעולות עבור מטליות מטבח');
+  const section = (name:string) => page.locator('.shopping-department').filter({has:page.getByRole('heading',{name})});
+  await expect(section('טרם סווג').getByText('מטליות מטבח',{exact:true})).toBeVisible();
+  await menu.click();
+  await button('שינוי מחלקה').click();
+  await page.getByLabel('מחלקה',{exact:true}).selectOption('ניקיון וטואלטיקה');
+  await button('שמירת המחלקה').click();
+  await expect(menu).toBeFocused();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(section('ניקיון וטואלטיקה').getByText('מטליות מטבח',{exact:true})).toBeVisible();
+  await expect(button('סימון איסוף: לחם ביתי')).toBeVisible();
+  await button('סימון איסוף: מטליות מטבח').click();
+  await expect(button('החזרה למדף: מטליות מטבח')).toBeVisible();
+});

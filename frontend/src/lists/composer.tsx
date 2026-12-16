@@ -32,7 +32,7 @@ function parse(raw: string): PreviewRow[] {
 
 function duplicateOf(need: Need, existing: Need[]) {
   const intent = readIntent(need);
-  if (intent.condition || intent.reference || intent.status !== 'open') return;
+  if (need.productId || need.note || intent.action !== 'add' || intent.condition || intent.reference || intent.status !== 'open') return;
   return existing.find(row => !row.productId && !row.note && row.unit === need.unit &&
     normalizeLabel(row.name) === normalizeLabel(need.name) &&
     readIntent(row)?.action === 'add' && readIntent(row)?.status === 'open' &&
@@ -60,6 +60,7 @@ function applyRows(rows: PreviewRow[], existing: Need[]) {
     if (action === 'remove') {
       result = result.filter(item => item.id !== targetId);
     } else {
+      if (!duplicateOf(need, [current])) throw new Error('Merge basis changed');
       const sum = Math.round((current.quantity + need.quantity) * 1000) / 1000;
       const quantity = readQuantity(String(sum), current.unit);
       if (quantity === null) throw new Error('Invalid merged quantity');
@@ -67,6 +68,17 @@ function applyRows(rows: PreviewRow[], existing: Need[]) {
     }
   }
   return result;
+}
+
+function combinedQuantity(existing: Need, rows: PreviewRow[]) {
+  const changes = rows.filter(row => row.targetId === existing.id && row.action === 'merge');
+  try {
+    const [result] = applyRows(changes, [existing]);
+    const parts = [existing.quantity, ...changes.map(row => row.need.quantity)];
+    return <small className="subtle">כמות לאחר איחוד · <bdi dir="ltr">{parts.join(' + ')} = {result.quantity}</bdi> {units[result.unit]}</small>;
+  } catch {
+    return <small>יש לבדוק את הכמות לפני האיחוד.</small>;
+  }
 }
 
 function describe(row: Need) {
@@ -289,6 +301,7 @@ export function Composer({ initial, target, announce }: { initial: string; targe
                 <div className="mz-list-stack-4">
                   <strong>{need.name} {duplicate && <small className="mz-tag mz-tag-amber">כבר ברשימה</small>}</strong>
                   <span className="subtle">{describe(need)}</span>
+                  {action === 'merge' && duplicate && targetId === duplicate.id && combinedQuantity(duplicate, rows)}
                 </div>
                 <div className="row">
                   <button type="button" className="mz-list-icon-button" aria-label={'עריכת ' + need.name} onClick={() => setEditing(need)}><Icon name="edit" /></button>

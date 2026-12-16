@@ -29,6 +29,15 @@ test('J02 Hebrew dictation returns editable text and requires preview before sav
   await expect(page.getByRole('heading', { name: 'טיוטת פענוח' })).toBeVisible();
   await page.getByRole('button', { name: 'הוספת 2 פריטים לרשימה' }).click();
   await expect(page.getByRole('button', { name: 'עריכת כמות ביצים' })).toHaveText('2 יח׳');
+  await page.goto('/add');
+  await page.getByRole('button', { name: 'הכתבה' }).click();
+  await expect(field).toHaveValue('2 ביצים');
+  await field.fill('3 ביצים');
+  await page.getByRole('button', { name: 'סקירת רשימת המוצרים' }).click();
+  await page.getByRole('button',{name:'הוספה לכמות הקיימת'}).click();
+  await expect(page.getByText('2 + 3 = 5',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'הוספת 1 פריטים לרשימה'}).click();
+  await expect(page.getByRole('button', { name: 'עריכת כמות ביצים' })).toHaveText('5 יח׳');
 });
 
 test('J02 dictation fallback leaves typed text in place when permission is denied', async ({ page }) => {
